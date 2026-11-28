@@ -155,7 +155,7 @@ details summary::-webkit-details-marker{display:none}
 </script>
 </head><body><main>
 <header>
-<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 104</span></h1>
+<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 105</span></h1>
 <div>
 <button class="icon-btn" id="btn-ref" title="רענן עכשיו">↻ רענן</button>
 <button class="icon-btn" id="btn-eid" title="החלף EID">EID</button>
@@ -1573,14 +1573,18 @@ function analyzeMacroAndEndgame(b,sim,logi,art,clv,collegg){
   phaseTip=isEnl
    ?(enlPossible?'נדרשת רמת Wormhole Dampening '+reqWD+' מתוך 25 (עם '+bestGusset.name+' ו-Clarity).':'נדרש Gusset נדיר יותר או אבני Clarity גבוהות יותר כדי להגיע ל-10B.')
    :('מתקן פעיל בביצה זו: '+(VIRT_FACILITY[curEgg]||'')+'. עלות Shift הבא: ~'+fmt(nextShiftSECost)+' SE (בוצעו '+shifts+' החלפות) — צבור לפחות +'+minRecommendedEoTGain+' EoT לפני מעבר.');
- }else if(eb>=1e19){
-  phase='LATE_GAME_MULTISTIGE';
+ }else if(eb>=1e19 && getPermitTier(b)===3){
+ phase='LATE_GAME_MULTISTIGE';
   var msPopB=(getMultistigeTargetPop(eb)/1e9).toFixed(1).replace('.0','')+'B';
   var msLegs=eb>=1e20?'3+ רגליים':'2 רגליים (Duostige)';
   phaseTitle=logi.lunarBeatsActive?'שלב 3: Late Game — Multi-Lunarstige ('+msLegs+')':'שלב 3: Late Game — Multi-Prestige ('+msLegs+')';
   phaseTip=logi.lunarBeatsActive
    ?'סט ה-Lunar Totem שלך עוקף תרנגולות רצות! הפעל 5 בוסטים, סגור ל-65+ שניות, ובצע Prestige ב-'+msPopB+' אוכלוסייה.'
    :'תפוקת SE פוחתת (^0.21) — בצע Prestige מהיר ב-'+msPopB+' תרנגולות וקפוץ חזרה ל-Universe על הבוסט הפעיל.';
+ }else if(eb>=1e19){
+ phase='LATE_GAME_PRELOAD';
+ phaseTitle=logi.lunarBeatsActive?'שלב 3: Late Game — Lunar Preload (2 סלוטים)':'שלב 3: Late Game — Preload Single-stige (2 סלוטים)';
+ phaseTip='ב-Standard Permit (2 בוסטים) עובדים ב-Preload: מלא לולים (1000x Tachyon + 10x Beacon) ואז Bird Feed + Soul Beacon.';
  }else if(eb>=1e13){
   phase='MID_GAME';
   phaseTitle='שלב 2: Mid Game — קידום ספינות, Epic ו-Diamond Trophies';
@@ -2307,17 +2311,22 @@ function analyzeBoosts(b,sim,permitTier,hab,prestigeInfo,hasAffordableResearch,a
   }
  });
 
- function bestByCat(cat,minReserve){
-  var list=owned.filter(function(x){return x.cat===cat && x.count>(minReserve||0)});
-  if(!list.length)list=owned.filter(function(x){return x.cat===cat});
-  list.sort(function(a,b){return b.power-a.power});
-  return list[0]||null;
+ function realM(x){return x.power===55?50:(x.power===1200?1000:(x.power===120?100:(x.power===12?10:x.power)));}
+ function bestByCat(cat,minReserve,prefShort){
+ var list=owned.filter(function(x){return x.cat===cat && x.count>(minReserve||0)});
+ if(!list.length)list=owned.filter(function(x){return x.cat===cat});
+ list.sort(function(a,b){
+ var d=realM(b)-realM(a);if(d)return d;
+ return prefShort?(a.power-b.power):(b.power-a.power);
+ });
+ return list[0]||null;
  }
 
- var bestFeed=bestByCat('feed',isWeekend?0:1);
- var bestTachyon=bestByCat('tachyon',isWeekend?0:2);
- var bestSoul=bestByCat('soul',0);
- var bestBeacon=bestByCat('beacon',0);
+ var bestFeed=bestByCat('feed',isWeekend?0:1,true);
+ var bestTachyon=bestByCat('tachyon',isWeekend?0:2,true);
+ var bestSoul=bestByCat('soul',0,true);
+ var bestBeacon=bestByCat('beacon',0,true);
+ var preloadBeacon=owned.filter(function(x){return x.cat==='beacon'&&x.power>=5&&x.power<=10}).sort(function(a,b){return b.power-a.power})[0]||null;
 
  var dilNote=(art && art.potentialDilithiumMult>1.01)
   ?(' טיפ חובה: הרכב קודם סט Dilithium (+'+Math.round((art.potentialDilithiumMult-1)*100)+'% זמן) לפני ההפעלה ומיד החלף לסט Prestige!')
@@ -2363,20 +2372,37 @@ function analyzeBoosts(b,sim,permitTier,hab,prestigeInfo,hasAffordableResearch,a
     recTitle='המתן עם בוסטים — טפס קודם לביצת השיא ('+eggProg.peakPrestigeName+')';
     recReason='אירוע '+prestigeMult+'x Prestige פעיל, אך אתה עדיין בביצת '+eggProg.curName+' (מתחת לביצת השיא שלך: '+eggProg.peakPrestigeName+'). התקדם קודם ל-'+eggProg.peakPrestigeName+' לפני הפעלת בוסטים של Prestige.';
    }
-  }else if(macro.phase!=='LATE_GAME_MULTISTIGE' && hab.habPct<45 && bestTachyon && (bestTachyon.power>=100 || bestTachyon.count>=4)){
-   shouldUseNow=true;
-   recCombo.push({name:bestTachyon.name,count:bestTachyon.count,useQty:1});
-   recTitle='דחיפת Prestige (שלב 1): מלא לולים עם Tachyon';
-   recReason='אירוע Prestige פעיל! מלא לולים ל-~90% עם '+bestTachyon.name+' (שמור רמת WD פתוחה) ואז הפעל Bird Feed + Soul Beacon.'+dilNote;
+  }else if(macro.phase!=='LATE_GAME_MULTISTIGE' && hab.habPct<80 && bestTachyon && (realM(bestTachyon)>=100 || bestTachyon.count>=4)){
+  shouldUseNow=true;
+  var tMin=bestTachyon.power===1200?60:(bestTachyon.power===120?120:(bestTachyon.power===12?240:(bestTachyon.power===100?20:10)));
+  var durM=((art&&art.potentialDilithiumMult)||1)*((events&&events.boostDurationMultiplier)||1);
+  var alonePop=(hab.ihrOfflinePerMin||0)*realM(bestTachyon)*tMin*durM,remPop=Math.max(0,(hab.maxCap||0)-(hab.pop||0));
+  var usePair=(alonePop<remPop*0.85 && maxBoostSlots>=2);
+  var tQty=(usePair && !preloadBeacon && bestTachyon.count>=2 && realM(bestTachyon)<=100)?2:1;
+  recCombo.push({name:bestTachyon.name,count:bestTachyon.count,useQty:tQty});
+  if(usePair && tQty===1 && preloadBeacon && tMin<=20)recCombo.push({name:preloadBeacon.name,count:preloadBeacon.count,useQty:1});
+  recTitle='דחיפת Prestige (שלב 1 — Preload): מלא לולים ('+recCombo.reduce(function(s,x){return s+x.useQty},0)+'/'+maxBoostSlots+' סלוטים)';
+  recReason='אירוע Prestige פעיל! הפעל, צא מהחווה (Calm) ומלא ל-~90% (שמור רמת WD פתוחה), ואז שלב 2: Bird Feed + Soul Beacon.'+dilNote;
   }else if((macro.phase==='LATE_GAME_MULTISTIGE' || ((!prestigeInfo.withinReach || hab.isFull) && (hab.habPct>=45 || prestigeInfo.status==='boost_then_prestige' || prestigeInfo.hitTimeWall))) && (bestFeed || bestSoul)){
-   shouldUseNow=true;
-   var usedSlots=0,isMs=(macro.phase==='LATE_GAME_MULTISTIGE');
-   if(bestTachyon && isMs && maxBoostSlots===5){recCombo.push({name:bestTachyon.name,count:bestTachyon.count,useQty:1});usedSlots++;}
-   if(bestFeed && usedSlots<maxBoostSlots){var fq=(!isMs&&maxBoostSlots===5)?Math.min(2,bestFeed.count):1;recCombo.push({name:bestFeed.name,count:bestFeed.count,useQty:fq});usedSlots+=fq;}
-   if(bestSoul && usedSlots<maxBoostSlots){var sq=(!isMs&&maxBoostSlots===5)?Math.min(2,bestSoul.count,Math.max(1,maxBoostSlots-usedSlots-1)):1;recCombo.push({name:bestSoul.name,count:bestSoul.count,useQty:sq});usedSlots+=sq;}
-   if(bestBeacon && usedSlots<maxBoostSlots){var bq=Math.min(maxBoostSlots-usedSlots,bestBeacon.count);if(bq>0){recCombo.push({name:bestBeacon.name,count:bestBeacon.count,useQty:bq});usedSlots+=bq;}}
-   var mPopB=((macro.msTargetPop||4.2e9)/1e9).toFixed(1).replace('.0','')+'B';
-   recTitle=hab.lunarBeatsActive?'הפעל סבב Multi-Lunarstige ('+usedSlots+' בוסטים)':'הפעל שילוב Prestige ('+usedSlots+' סלוטים)';
+  shouldUseNow=true;
+  var usedSlots=0,isMs=(macro.phase==='LATE_GAME_MULTISTIGE' && maxBoostSlots===5);
+  if(bestTachyon && isMs){recCombo.push({name:bestTachyon.name,count:bestTachyon.count,useQty:1});usedSlots++;}
+  var remS=maxBoostSlots-usedSlots,bestSc=-1,opt=[0,0,0];
+  var mF=bestFeed?Math.min(remS,bestFeed.count,isMs?2:Math.min(2,remS)):0;
+  var mS=bestSoul?Math.min(remS,bestSoul.count,isMs?1:Math.min(2,remS)):0;
+  var mB=bestBeacon?Math.min(remS,bestBeacon.count,2):0;
+  for(var fi=0;fi<=mF;fi++)for(var si=0;si<=mS;si++)for(var bi=0;bi<=mB;bi++){
+  if(fi+si+bi===0||fi+si+bi>remS||(bi>0&&fi===0&&si===0))continue;
+  var bm=bi>0?(bi*bestBeacon.power):1;
+  var eM=fi>0?(fi*realM(bestFeed)*bm):1,sM=si>0?(si*bestSoul.power*bm):1;
+  var sc=eM*sM*(fi>0?1.05:1)*(fi>=2?1.01:1);
+  if(sc>bestSc){bestSc=sc;opt=[fi,si,bi];}
+  }
+  if(opt[0]>0){recCombo.push({name:bestFeed.name,count:bestFeed.count,useQty:opt[0]});usedSlots+=opt[0];}
+  if(opt[1]>0){recCombo.push({name:bestSoul.name,count:bestSoul.count,useQty:opt[1]});usedSlots+=opt[1];}
+   if(opt[2]>0){recCombo.push({name:bestBeacon.name,count:bestBeacon.count,useQty:opt[2]});usedSlots+=opt[2];}
+   var mPopB=((macro.msTargetPop||4.2e9)/1e9).toFixed(1).replace('.0','')+'B',slLbl='('+usedSlots+'/'+maxBoostSlots+' סלוטים)';
+   recTitle=hab.lunarBeatsActive?(isMs?'הפעל Multi-Lunarstige '+slLbl:'הפעל Lunar Preload '+slLbl):'הפעל שילוב Prestige '+slLbl;
    recReason=hab.lunarBeatsActive
     ?'אירוע Prestige פעיל וסט ה-Lunar שלך חזק! הפעל, החלף לסט Lunar, סגור את האפליקציה ל-65+ שניות, ובצע Prestige בכל פעם שהאוכלוסייה מגיעה ל-'+mPopB+'.'+dilNote
     :'אירוע Prestige פעיל! הפעל, הרכב ארטיפקטי Prestige והרץ תרנגולות'+(isMs?' (בצע Prestige ב-'+mPopB+' בכל רגל)':' 10 דקות לפני Prestige')+'.'+dilNote;
@@ -2493,9 +2519,9 @@ var availGE=Math.max(0,(g.goldenEggsEarned||0)-(g.goldenEggsSpent||0));
   bestSupreme1000x:sup1000,bestLegendary1000x:leg1000,best1000x:sup1000||leg1000,
   best100x:pick('tachyon',100,999),spare100x:spare100x,best10xFree:pick('tachyon',1,99),
   bestBeacon10x:pick('beacon',10,49),bestBeacon5x:pick('beacon',5,9),
-  bestBeacon2x:pick('beacon',2,9),
+  bestBeacon2x:pick('beacon',2,4),
   bestMirror:pick('mirror',1,10000),
-  bestFeed:pick('feed',1,1000),
+  bestFeed:pick('feed',1,50)||pick('feed',1,1000),
   reservedNames:reservedNames
  };
 }
@@ -2571,11 +2597,12 @@ function planContractBoosts(b,c,cf,cLogi,cp,art,permitTier,elv,coll,pointsOnly,r
    combo.push({id:inv.best10xFree.id,name:inv.best10xFree.name+' (0 טוקנים!)',useQty:1,tokens:0});
   }
   if(!saveEarnBoosts && inv.bestMirror){
-   combo.push({id:inv.bestMirror.id,name:inv.bestMirror.name+' (1–2 טוקנים אם יש שחקן חזק ממך)',useQty:1,tokens:1});
-   tokensNeeded=1;
-   var fCost=inv.bestFeed?getBoostTokenCost(inv.bestFeed.id):0;
-   if(inv.bestFeed)combo.push({id:inv.bestFeed.id,name:inv.bestFeed.name,useQty:1,tokens:fCost});
-   summary='שלב פתיחה ומחקר: '+(inv.best10xFree?inv.best10xFree.name+' (חינם) + ':'')+inv.bestMirror.name+(inv.bestFeed?' + '+inv.bestFeed.name:'');
+  var mCost=getBoostTokenCost(inv.bestMirror.id),fCost=inv.bestFeed?getBoostTokenCost(inv.bestFeed.id):0;
+  combo.push({id:inv.bestMirror.id,name:inv.bestMirror.name+' ('+mCost+' טוקנים אם יש שחקן חזק ממך)',useQty:1,tokens:mCost});
+  var addFeed=!!(inv.bestFeed && combo.length<inv.maxBoostSlots);
+  if(addFeed)combo.push({id:inv.bestFeed.id,name:inv.bestFeed.name,useQty:1,tokens:fCost});
+  tokensNeeded=mCost+(addFeed?fCost:0);
+  summary='שלב פתיחה ומחקר ('+combo.length+'/'+inv.maxBoostSlots+' סלוטים): '+combo.map(function(x){return x.name.split(' (')[0]}).join(' + ');
    detailNote='הרכב '+(bestCube?bestCube.name:'Puzzle Cube')+' + '+coopArtName+' וקנה מחקרים. אם אתה השחקן החזק בקבוצה (או אין טוקנים), השתמש ב-'+(inv.bestFeed?inv.bestFeed.name+' ('+fCost+' טוקנים)':'תרנגולות רצות ידנית')+'.';
   }else if(!saveEarnBoosts && inv.bestFeed){
    var fCost2=getBoostTokenCost(inv.bestFeed.id);tokensNeeded=fCost2;
@@ -2624,12 +2651,13 @@ function planContractBoosts(b,c,cf,cLogi,cp,art,permitTier,elv,coll,pointsOnly,r
   summary='מילוי לולים מקסימלי ('+tokensNeeded+' טוקנים • 2 סלוטים • ~'+fmt(estPopGain)+'): '+inv.bestLegendary1000x.name+' + '+inv.bestBeacon10x.name;
   detailNote=prepArtNote+', ולאחר ההפעלה '+exitFarmNote+'.';
   }else if(canSpend1000x && inv.bestLegendary1000x){
-   var cT2=getBoostTokenCost(inv.bestLegendary1000x.id),hasB2=!!inv.bestBeacon2x;
-   var cB2=hasB2?getBoostTokenCost(inv.bestBeacon2x.id):0;
-   tokensNeeded=cT2+cB2;estPopGain=Math.round(baseIhrPerMin*(hasB2?20000:10000));
+   var cT2=getBoostTokenCost(inv.bestLegendary1000x.id),remP=cLogi?Math.max(0,(cLogi.maxCap||0)-(cLogi.pop||0)):1e10;
+   var needB=(baseIhrPerMin*10000<remP*0.85),pairB=needB?(inv.bestBeacon5x||inv.bestBeacon2x):null;
+   var cB2=pairB?getBoostTokenCost(pairB.id):0,bM=pairB?(pairB.power>=5?50000:20000):10000;
+   tokensNeeded=cT2+cB2;estPopGain=Math.round(baseIhrPerMin*bM);
    combo.push({id:inv.bestLegendary1000x.id,name:inv.bestLegendary1000x.name,useQty:1,tokens:cT2});
-   if(hasB2)combo.push({id:inv.bestBeacon2x.id,name:inv.bestBeacon2x.name,useQty:1,tokens:cB2});
-   summary='מילוי לולים ('+tokensNeeded+' טוקנים • ~'+fmt(estPopGain)+'): '+inv.bestLegendary1000x.name+(hasB2?' + '+inv.bestBeacon2x.name:'');
+   if(pairB)combo.push({id:pairB.id,name:pairB.name,useQty:1,tokens:cB2});
+   summary='מילוי לולים ('+tokensNeeded+' טוקנים • ~'+fmt(estPopGain)+'): '+inv.bestLegendary1000x.name+(pairB?' + '+pairB.name:'');
    detailNote=prepArtNote+', ולאחר ההפעלה '+exitFarmNote+'.';
   }else if(inv.best100x && inv.best100x.count>=2){
    var c1=getBoostTokenCost(inv.best100x.id),m1=inv.best100x.power>=120?24000:4000;
@@ -2639,13 +2667,15 @@ function planContractBoosts(b,c,cf,cLogi,cp,art,permitTier,elv,coll,pointsOnly,r
    detailNote=(!canSpend1000x&&inv.total1000xCount>0?'שומר 1000x לחוזה PE/עונתי. ':'')+prepArtNote+', ולאחר ההפעלה '+exitFarmNote+'.';
   }else if(inv.best100x){
    var c1s=getBoostTokenCost(inv.best100x.id),is2h=inv.best100x.power>=120;
-   var b2Q=inv.bestBeacon2x?((inv.maxBoostSlots>=4&&inv.bestBeacon2x.count>=3)?3:1):0;
-   var b2C=b2Q>0?b2Q*getBoostTokenCost(inv.bestBeacon2x.id):0;
-   var mult100=b2Q===3?(is2h?27000:4500):(b2Q===1?(is2h?15000:2500):(is2h?12000:2000));
+   var useB5=!!(inv.bestBeacon5x && (inv.maxBoostSlots<4 || !inv.bestBeacon2x || inv.bestBeacon2x.count<3));
+   var bItem=useB5?inv.bestBeacon5x:inv.bestBeacon2x;
+   var b2Q=bItem?(useB5?1:((inv.maxBoostSlots>=4&&bItem.count>=3)?3:1)):0;
+   var b2C=b2Q>0?b2Q*getBoostTokenCost(bItem.id):0;
+   var mult100=useB5?(is2h?36000:10000):(b2Q===3?(is2h?27000:4500):(b2Q===1?(is2h?15000:2500):(is2h?12000:2000)));
    tokensNeeded=c1s+b2C;estPopGain=Math.round(baseIhrPerMin*mult100);
    combo.push({id:inv.best100x.id,name:inv.best100x.name,useQty:1,tokens:c1s});
-   if(b2Q>0)combo.push({id:inv.bestBeacon2x.id,name:inv.bestBeacon2x.name,useQty:b2Q,tokens:b2C});
-   summary='מילוי לולים ('+tokensNeeded+' טוקנים • ~'+fmt(estPopGain)+'): '+inv.best100x.name+(b2Q>0?' + '+(b2Q>1?b2Q+'× ':'')+inv.bestBeacon2x.name:'');
+   if(b2Q>0)combo.push({id:bItem.id,name:bItem.name,useQty:b2Q,tokens:b2C});
+   summary='מילוי לולים ('+tokensNeeded+' טוקנים • ~'+fmt(estPopGain)+'): '+inv.best100x.name+(b2Q>0?' + '+(b2Q>1?b2Q+'× ':'')+bItem.name:'');
    detailNote=prepArtNote+', '+exitFarmNote+', ולאחר מכן אסוף Chicken Boxes להשלמת הלולים.';
   }else if(inv.best10xFree){
    tokensNeeded=0;estPopGain=Math.round(baseIhrPerMin*(inv.best10xFree.power>=12?2400:100));
@@ -2666,6 +2696,13 @@ function planContractBoosts(b,c,cf,cLogi,cp,art,permitTier,elv,coll,pointsOnly,r
   detailNote='הרכב '+prodSetStr+' ובצע '+runCapActive+' ריצות תרנגולות (שלח טוקנים רק לחברים שעדיין בונים — אין בונוס CS על שליחה).';
  }
 
+ var sUsed=0,capped=[];
+ combo.forEach(function(it){
+ var q=Math.min(it.useQty||1,Math.max(0,inv.maxBoostSlots-sUsed));
+ if(q>0){capped.push(Object.assign({},it,{useQty:q,tokens:getBoostTokenCost(it.id)*q}));sUsed+=q;}
+ });
+ combo=capped;
+ if(combo.length)tokensNeeded=combo.reduce(function(s,x){return s+(x.tokens||0)},0);
  var wTok=(typeof walletTokens==='number'&&!isNaN(walletTokens))?walletTokens:null;
  var totTok=(wTok!==null)?(wTok+unclaimedTokens):unclaimedTokens;
  var missWallet=(wTok!==null)?Math.max(0,tokensNeeded-wTok):null;
@@ -4342,7 +4379,7 @@ function copyDiag(){
   steps:P.bestPointsRec.playbook?P.bestPointsRec.playbook.steps:[]
  }:null;
  var diag={
- version:'v104',
+ version:'v105',
  playerState:{
    ebPercent:Number(P.logi.ebPercent.toExponential(3)),
    farmerRole:P.logi.farmerRole,
@@ -4420,6 +4457,8 @@ function copyDiag(){
     idleMinsToNext:isFinite(P.prestigeInfo.idleMinsToNext)?Number(P.prestigeInfo.idleMinsToNext.toFixed(2)):null,
     gainPct:Number(P.prestigeInfo.gainPct.toFixed(2)),
     boostShouldUseNow:P.boostInfo.shouldUseNow,
+    maxBoostSlots:P.boostInfo.maxBoostSlots,
+    boostCombo:P.boostInfo.recCombo.map(function(x){return (x.useQty>1?x.useQty+'x ':'')+x.name}),
     boostHoldForNextEgg:P.boostInfo.holdForNextEgg,
     boostHoldReason:P.boostInfo.holdReason||null,
  multistigeStrategy:P.prestigeInfo.msSim?P.prestigeInfo.msSim.strategy:null,
