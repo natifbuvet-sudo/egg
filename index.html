@@ -155,7 +155,7 @@ details summary::-webkit-details-marker{display:none}
 </script>
 </head><body><main>
 <header>
-<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 108</span></h1>
+<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 109</span></h1>
 <div>
 <button class="icon-btn" id="btn-ref" title="רענן עכשיו">↻ רענן</button>
 <button class="icon-btn" id="btn-eid" title="החלף EID">EID</button>
@@ -4322,68 +4322,102 @@ function plan(b,R){
    ?('מומלץ לשבור (רמה '+piggyLv+', +'+piggyBonusPct+'% בונוס = '+fmt(piggyTotal)+' GE) — מכסה את יעד ה-Epic/שדרוגים ('+fmt(piggyTargetGE)+' GE).')
    :('המתן עם שבירת ה-Piggy (כרגע '+fmt(piggyTotal)+' GE מתוך יעד '+fmt(piggyTargetGE)+' GE) — הגדל אותו בחינם דרך פרסי חוזים.'));
  var piggyInfo={base:piggyBase,level:piggyLv,bonusPct:piggyBonusPct,total:piggyTotal,epicLeftGE:epicLeftGE,targetGE:piggyTargetGE,shouldBreak:piggyShouldBreak,advice:piggyAdvice};
+  function normSeasonId(sid){return String(sid||'').toLowerCase().trim().replace(/[\s-]+/g,'_');}
  function seasonRank(sid){
-  var m=String(sid||'').toLowerCase().match(/^(winter|spring|summer|fall)_(\d{4})$/);
-  if(!m)return 0;
-  return Number(m[2])*10+({winter:1,spring:2,summer:3,fall:4}[m[1]]||0);
-  }
-  function getCalSeason(){
-  var d=new Date(),y=d.getUTCFullYear(),md=(d.getUTCMonth()+1)*100+d.getUTCDate();
-  if(md>=1221)return 'winter_'+(y+1);
-  if(md<321)return 'winter_'+y;
-  if(md<621)return 'spring_'+y;
-  if(md<921)return 'summer_'+y;
-  return 'fall_'+y;
-  }
-  var latestSeason=(liveCurrentSeason&&liveCurrentSeason.id)||'',bestRank=seasonRank(latestSeason);
-  if(!latestSeason){
-  archList.concat(act).concat(cs).forEach(function(ac){
-  var sid=(ac.contract&&ac.contract.seasonId)||'';
-  var rk=seasonRank(sid);
-  if(rk>bestRank){bestRank=rk;latestSeason=sid;}
-  });
-  if(!latestSeason)latestSeason=getCalSeason();
-  }
-  var seasonBestById={},seasonsInArchive={};
-  archList.forEach(function(ac){
-  var ak=ac.contract||{},aid=ac.contractIdentifier||ak.identifier||'',sid=ak.seasonId||'';
-  var cxp=Number((ac.evaluation&&ac.evaluation.cxp)||ac.cxp||0);
-  if(sid){
-  if(!seasonsInArchive[sid])seasonsInArchive[sid]={count:0,cs:0};
-  seasonsInArchive[sid].count++;seasonsInArchive[sid].cs+=Math.round(cxp);
-  if(sid===latestSeason){
-  var key=aid||('i_'+Object.keys(seasonBestById).length);
-  if(seasonBestById[key]===undefined||cxp>seasonBestById[key])seasonBestById[key]=cxp;
-  }
-  }
-  });
-  act.forEach(function(ac){
-  var ak=ac.contract||{},aid=ac.contractIdentifier||ak.identifier||'',sid=ak.seasonId||'';
-  var cxp=Number((ac.evaluation&&ac.evaluation.cxp)||ac.cxp||0);
-  if(sid===latestSeason && cxp>0 && aid && (seasonBestById[aid]===undefined||cxp>seasonBestById[aid]))seasonBestById[aid]=cxp;
-  });
-  var seasonArchCount=Object.keys(seasonBestById).length;
-  var seasonArchCS=Object.keys(seasonBestById).reduce(function(s,k){return s+(seasonBestById[k]||0)},0);
-  var seasonActiveEstCS=0;
-  CD.forEach(function(d){
-  if(!d.waitingCoop&&d.liveCoop&&d.liveCoop.estCS>0){
-  var rawC=act.filter(function(x){return ((x.contract&&x.contract.identifier)||x.contractIdentifier)===d.id})[0];
-  var sid=(rawC&&rawC.contract&&rawC.contract.seasonId)||'';
-  if(sid===latestSeason)seasonActiveEstCS+=d.liveCoop.estCS;
-  }
-  });
-  var playerGrade=(b.contracts&&b.contracts.lastGraded)||'';
-  if(!playerGrade && act.length)playerGrade=act[0].grade||'';
-  if(!playerGrade && archList.length)playerGrade=archList[archList.length-1].grade||'';
-  var gradeTargets={GRADE_C:50000,GRADE_B:100000,GRADE_A:180000,GRADE_AA:280000,GRADE_AAA:400000};
-  var seasonTargetCS=gradeTargets[playerGrade]||400000,targetSource='grade_fallback';
-  if(liveCurrentSeason && Array.isArray(liveCurrentSeason.gradeGoals)){
-  var gg=liveCurrentSeason.gradeGoals.filter(function(x){return x.grade===playerGrade})[0]||liveCurrentSeason.gradeGoals[liveCurrentSeason.gradeGoals.length-1];
-  var gls=(gg&&gg.goals)||[];
-  var peGoal=gls.filter(function(x){return x.rewardType==='EGGS_OF_PROPHECY'})[0]||gls[gls.length-1];
-  if(peGoal && Number(peGoal.cxp)>0){seasonTargetCS=Math.round(Number(peGoal.cxp));targetSource='server';}
-  }
-  var seasonalCS={seasonId:(liveCurrentSeason&&liveCurrentSeason.name)||latestSeason||'נוכחית',grade:String(playerGrade).replace('GRADE_',''),targetSource:targetSource,earnedCS:Math.round(seasonArchCS),activeEstCS:Math.round(seasonActiveEstCS),projectedCS:Math.round(seasonArchCS+seasonActiveEstCS),targetCS:seasonTargetCS,remainingCS:Math.max(0,seasonTargetCS-Math.round(seasonArchCS)),pct:Number(Math.min(100,(seasonArchCS/seasonTargetCS)*100).toFixed(1)),completedCount:seasonArchCount,seasonsInArchive:seasonsInArchive};
+ var m=normSeasonId(sid).match(/^(winter|spring|summer|fall)_(\d{4})$/);
+ if(!m)return 0;
+ return Number(m[2])*10+({winter:1,spring:2,summer:3,fall:4}[m[1]]||0);
+ }
+ function getCalSeason(){
+ var d=new Date(),y=d.getUTCFullYear(),md=(d.getUTCMonth()+1)*100+d.getUTCDate();
+ if(md>=1221)return 'winter_'+(y+1);
+ if(md<321)return 'winter_'+y;
+ if(md<621)return 'spring_'+y;
+ if(md<921)return 'summer_'+y;
+ return 'fall_'+y;
+ }
+ var latestSeason=normSeasonId((liveCurrentSeason&&liveCurrentSeason.id)||''),bestRank=seasonRank(latestSeason);
+ if(!latestSeason){
+ archList.concat(act).concat(cs).forEach(function(ac){
+ var sid=normSeasonId((ac.contract&&ac.contract.seasonId)||'');
+ var rk=seasonRank(sid);
+ if(rk>bestRank){bestRank=rk;latestSeason=sid;}
+ });
+ if(!latestSeason)latestSeason=getCalSeason();
+ }
+ var gradeOrder=['GRADE_C','GRADE_B','GRADE_A','GRADE_AA','GRADE_AAA'];
+ var gradeRankMap={GRADE_C:1,GRADE_B:2,GRADE_A:3,GRADE_AA:4,GRADE_AAA:5};
+ var seasonBestById={},seasonsInArchive={},seasonEntries=[];
+ archList.forEach(function(ac){
+ var ak=ac.contract||{},aid=ac.contractIdentifier||ak.identifier||'',sid=normSeasonId(ak.seasonId||'');
+ var cxp=Number((ac.evaluation&&ac.evaluation.cxp)||ac.cxp||0);
+ if(sid){
+ if(!seasonsInArchive[sid])seasonsInArchive[sid]={count:0,cs:0};
+ seasonsInArchive[sid].count++;seasonsInArchive[sid].cs+=Math.round(cxp);
+ if(sid===latestSeason){
+ var key=aid||('i_'+Object.keys(seasonBestById).length);
+ if(seasonBestById[key]===undefined||cxp>seasonBestById[key])seasonBestById[key]=cxp;
+ var eTs=Number(ac.timeAccepted||ac.coopSharedEndTime||ak.startTime||0);if(eTs>1e12)eTs/=1000;
+ if(ac.grade&&gradeRankMap[ac.grade])seasonEntries.push({grade:ac.grade,ts:eTs});
+ }
+ }
+ });
+ act.forEach(function(ac){
+ var ak=ac.contract||{},aid=ac.contractIdentifier||ak.identifier||'',sid=normSeasonId(ak.seasonId||'');
+ var cxp=Number((ac.evaluation&&ac.evaluation.cxp)||ac.cxp||0);
+ if(sid===latestSeason){
+ if(cxp>0 && aid && (seasonBestById[aid]===undefined||cxp>seasonBestById[aid]))seasonBestById[aid]=cxp;
+ var aTs=Number(ac.timeAccepted||ak.startTime||0);if(aTs>1e12)aTs/=1000;
+ if(ac.grade&&gradeRankMap[ac.grade])seasonEntries.push({grade:ac.grade,ts:aTs});
+ }
+ });
+ var seasonArchCount=Object.keys(seasonBestById).length;
+ var seasonArchCS=Object.keys(seasonBestById).reduce(function(s,k){return s+(seasonBestById[k]||0)},0);
+ var seasonActiveEstCS=0;
+ CD.forEach(function(d){
+ if(!d.waitingCoop&&d.liveCoop&&d.liveCoop.estCS>0){
+ var rawC=act.filter(function(x){return ((x.contract&&x.contract.identifier)||x.contractIdentifier)===d.id})[0];
+ var sid=normSeasonId((rawC&&rawC.contract&&rawC.contract.seasonId)||'');
+ if(sid===latestSeason)seasonActiveEstCS+=d.liveCoop.estCS;
+ }
+ });
+ var playerGrade=(b.contracts&&b.contracts.lastGraded)||'';
+ if(!playerGrade && act.length)playerGrade=act[0].grade||'';
+ if(!playerGrade && archList.length)playerGrade=archList[archList.length-1].grade||'';
+ seasonEntries.sort(function(x,y){
+ var tx=x.ts>0?x.ts:9e12,ty=y.ts>0?y.ts:9e12;
+ if(tx!==ty)return tx-ty;
+ return (gradeRankMap[x.grade]||9)-(gradeRankMap[y.grade]||9);
+ });
+ var seasonStartGrade=(seasonEntries.length&&seasonEntries[0].grade)||playerGrade;
+ var targetGrade=seasonStartGrade||playerGrade;
+ var gradeTargets={GRADE_C:50000,GRADE_B:100000,GRADE_A:180000,GRADE_AA:280000,GRADE_AAA:400000};
+ var seasonTargetCS=gradeTargets[targetGrade]||400000,targetSource='grade_fallback';
+ if(liveCurrentSeason && Array.isArray(liveCurrentSeason.gradeGoals)){
+ var gg=liveCurrentSeason.gradeGoals.filter(function(x){return x.grade===targetGrade})[0]||liveCurrentSeason.gradeGoals[liveCurrentSeason.gradeGoals.length-1];
+ var gls=(gg&&gg.goals)||[];
+ var peGoal=gls.filter(function(x){return x.rewardType==='EGGS_OF_PROPHECY'})[0]||gls[gls.length-1];
+ if(peGoal && Number(peGoal.cxp)>0){seasonTargetCS=Math.round(Number(peGoal.cxp));targetSource='server';}
+ }
+ var curGIdx=gradeOrder.indexOf(playerGrade);
+ var nextGRaw=(curGIdx>=0&&curGIdx<gradeOrder.length-1)?gradeOrder[curGIdx+1]:null;
+ var gradeMinEB={GRADE_B:1e4,GRADE_A:1e7,GRADE_AA:1e11,GRADE_AAA:1e15};
+ var nextEBReq=nextGRaw?(gradeMinEB[nextGRaw]||0):0;
+ var ebMet=!nextGRaw||(logi.ebPercent>=nextEBReq);
+ var recentCSList=archList.filter(function(ac){return Number((ac.evaluation&&ac.evaluation.cxp)||ac.cxp||0)>0}).slice(-8).map(function(ac){return Number((ac.evaluation&&ac.evaluation.cxp)||ac.cxp||0)});
+ var recentAvgCS=recentCSList.length?Math.round(recentCSList.reduce(function(s,x){return s+x},0)/recentCSList.length):0;
+ var promoTips=[];
+ if(!nextGRaw){
+ promoTips.push('הגעת לדרגה הגבוהה ביותר (AAA)! שמור על CS גבוה, סיום מהיר ופעילות רצופה כדי לשמר את הדרגה.');
+ }else{
+ var nextGLbl=nextGRaw.replace('GRADE_','');
+ if(!ebMet)promoTips.push('הגדל Earning Bonus: כרגע '+fmt(logi.ebPercent)+'% — לדרגה '+nextGLbl+' נדרש לפחות ~'+fmt(nextEBReq)+'% (בצע Prestige וצבור SE/PE).');
+ else promoTips.push('סף ה-Earning Bonus לדרגה '+nextGLbl+' הושג ('+fmt(logi.ebPercent)+'% ≥ '+fmt(nextEBReq)+'% ✓).');
+ promoTips.push('שפר את ממוצע ה-CS (ממוצע אחרון ~'+fmt(recentAvgCS)+' CS): הצטרף לקבוצות מהירות ב-Discord/Reddit (לא Auto-Join), הרכב Tachyon Deflector, מלא לולים מהר ובצע ריצות תרנגולות לחברים.');
+ promoTips.push('שמור על חשבון נקי: ללא נטישת חוזה אחרי 50%, ללא אי-פעילות מעל 24 שעות (Zzz) וללא תרומה נמוכה (Leeching).');
+ }
+ var gradePromotion={currentGrade:String(playerGrade).replace('GRADE_',''),seasonStartGrade:String(seasonStartGrade).replace('GRADE_',''),nextGrade:nextGRaw?nextGRaw.replace('GRADE_',''):null,ebCurrent:Number(logi.ebPercent.toExponential(2)),ebRequired:nextEBReq,ebMet:ebMet,recentAvgCS:recentAvgCS,tips:promoTips};
+ var seasonalCS={seasonId:(liveCurrentSeason&&liveCurrentSeason.name)||latestSeason||'נוכחית',grade:String(playerGrade).replace('GRADE_',''),currentGrade:String(playerGrade).replace('GRADE_',''),seasonStartGrade:String(seasonStartGrade).replace('GRADE_',''),targetSource:targetSource,earnedCS:Math.round(seasonArchCS),activeEstCS:Math.round(seasonActiveEstCS),projectedCS:Math.round(seasonArchCS+seasonActiveEstCS),targetCS:seasonTargetCS,remainingCS:Math.max(0,seasonTargetCS-Math.round(seasonArchCS)),pct:Number(Math.min(100,(seasonArchCS/seasonTargetCS)*100).toFixed(1)),completedCount:seasonArchCount,gradePromotion:gradePromotion,seasonsInArchive:seasonsInArchive};
  return {CD:CD,availContracts:availContracts,bestPointsRec:bestPointsRec,contractSlotInfo:contractSlotInfo,parallelMode:parallelMode,a:a,avail:avail,ships:ships,E:E,C:C,virt:virt,act:act.length,activeRunning:activeRunning.length,permitTier:permitTier,shipSlots:shipSlots,free:free,busy:busy2,g:g,sim:sim,db:db,fuelInfo:fuelInfo,fuelPrestigeDec:fuelPrestigeDec,shipFuelAdvice:shipFuelAdvice,logi:logi,eggProg:eggProg,cash:cash,art:art,artCtx:artCtx,isArtOptimal:isArtOptimal,stoneOpt:stoneOpt,prestigeInfo:prestigeInfo,boostInfo:boostInfo,macro:macro,trophies:trophies,events:events,collegg:collegg,geSpecRec:geSpecRec,keepOneWD:keepOneWD,piggyInfo:piggyInfo,seasonalCS:seasonalCS};
 }
 
@@ -4461,8 +4495,8 @@ function copyDiag(){
   whyPick:P.bestPointsRec.playbook?P.bestPointsRec.playbook.whyPick:'',
   steps:P.bestPointsRec.playbook?P.bestPointsRec.playbook.steps:[]
  }:null;
- var diag={
-   version:'v108',
+  var diag={
+ version:'v109',
    playerState:{
    ebPercent:Number(P.logi.ebPercent.toExponential(3)),
    farmerRole:P.logi.farmerRole,
@@ -4915,10 +4949,19 @@ var P=plan(b,R),a=P.a,h='';
  h+='<div class="status-banner hold"><b>שומר סלוטים פעיל:</b><small>בעוד '+hrs(slotInf.nextDrop.secsLeft)+' יוצא '+esc(slotInf.nextDrop.label)+'. הימנע מ-Points Replay כדי לא לתקוע סלוט.</small></div>';
  }
  if(P.seasonalCS){
- var sc=P.seasonalCS,scDone=(sc.earnedCS>=sc.targetCS);
+ var sc=P.seasonalCS,scDone=(sc.earnedCS>=sc.targetCS),gp=sc.gradePromotion||{};
+ var gLbl=(sc.seasonStartGrade && sc.currentGrade && sc.seasonStartGrade!==sc.currentGrade)
+ ?('פתיחת עונה: <b>'+esc(sc.seasonStartGrade)+'</b> (יעד PE לפי '+esc(sc.seasonStartGrade)+') • דרגה נוכחית: <b>'+esc(sc.currentGrade)+'</b>')
+ :('דרגה: <b>'+esc(sc.currentGrade||sc.grade||'—')+'</b>');
  h+='<div class="status-banner '+(scDone?'do':'hold')+'"><b>יעד עונתי (Goal 4 • PE עונתי): '+fmt(sc.earnedCS)+' / '+fmt(sc.targetCS)+' CS ('+sc.pct+'%)</b>';
  h+='<div class="prog-bar"><div class="prog-fill '+(scDone?'ok':'')+'" style="width:'+sc.pct+'%"></div></div>';
- h+='<small>עונה: '+esc(sc.seasonId)+' ('+sc.completedCount+' חוזים בארכיון)'+(sc.activeEstCS>0?' • צפי עם פעילים: <b>'+fmt(sc.projectedCS)+' CS</b>':'')+(sc.remainingCS>0?' • נותרו '+fmt(sc.remainingCS)+' CS':' • היעד הושג! ✓')+'</small></div>';
+ h+='<small>עונה: '+esc(sc.seasonId)+' • '+gLbl+' • '+sc.completedCount+' חוזים בארכיון'+(sc.activeEstCS>0?' • צפי עם פעילים: <b>'+fmt(sc.projectedCS)+' CS</b>':'')+(sc.remainingCS>0?' • נותרו '+fmt(sc.remainingCS)+' CS':' • היעד הושג! ✓')+'</small>';
+ if(gp.currentGrade){
+ var gpTitle=gp.nextGrade?('קידום דרגה ('+esc(gp.currentGrade)+' → '+esc(gp.nextGrade)+'):'):('דרגה מקסימלית ('+esc(gp.currentGrade)+'):');
+ h+='<details class="c-fold" style="margin-top:6px"><summary class="c-fold-sum"><span>'+gpTitle+' מה צריך כדי להתקדם?</span><span>▼</span></summary>';
+ h+='<div style="margin-top:4px;font-size:.79rem">'+(gp.tips||[]).map(function(t){return '• '+esc(t)}).join('<br>')+'</div></details>';
+ }
+ h+='</div>';
  }
 
  var activeNowList=P.CD.filter(function(d){return !d.waitingCoop});
