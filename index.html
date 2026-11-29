@@ -155,7 +155,7 @@ details summary::-webkit-details-marker{display:none}
 </script>
 </head><body><main>
 <header>
-<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 107</span></h1>
+<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 108</span></h1>
 <div>
 <button class="icon-btn" id="btn-ref" title="רענן עכשיו">↻ רענן</button>
 <button class="icon-btn" id="btn-eid" title="החלף EID">EID</button>
@@ -848,9 +848,10 @@ async function fetchPeriodicals(eid,b){
     var txt=(await r.text()).trim();
     if(!txt || txt.indexOf('<')===0){notes.push(endpoints[k]+':html_or_empty');continue;}
     var decoded=await decodeAuthMsg(R,Res,txt);
-    if(decoded && decoded.contracts && Array.isArray(decoded.contracts.contracts)){
-    decoded.contracts.contracts.forEach(function(ct){if(ct&&ct.identifier&&ct.name)liveContractNames[ct.identifier]=ct.name;});
-    }
+    if(decoded && decoded.contracts){
+     if(decoded.contracts.currentSeason)liveCurrentSeason=decoded.contracts.currentSeason;
+     if(Array.isArray(decoded.contracts.contracts))decoded.contracts.contracts.forEach(function(ct){if(ct&&ct.identifier&&ct.name)liveContractNames[ct.identifier]=ct.name;});
+     }
     if(decoded && decoded.events && Array.isArray(decoded.events.events)){resObj=decoded;liveEventsSyncNote='ok ('+endpoints[k]+')';break}
     else{notes.push(endpoints[k]+':no_events_field');}
    }catch(inner){notes.push(endpoints[k]+':err_'+(inner&&inner.message?inner.message:'decode'));}
@@ -1339,7 +1340,7 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
  var fShip=(adb.missionInfos||[]).filter(function(m){return m && (!m.status || m.status===0 || m.status==='FUELING')})[0]||null,shipTaking=false,fuelRemEggs=0;
  if(fShip){
   var sKeyF=fShip.ship||'CHICKEN_ONE',smF=SHIP_META[sKeyF];
-  var dkF=(fShip.durationType==='LONG'||fShip.durationType===2)?'EXTENDED':((fShip.durationType==='STANDARD'||fShip.durationType===1)?'STANDARD':'SHORT');
+  var dkF=(fShip.durationType==='EPIC'||fShip.durationType==='EXTENDED'||fShip.durationType===2)?'EXTENDED':((fShip.durationType==='LONG'||fShip.durationType==='STANDARD'||fShip.durationType===1)?'STANDARD':'SHORT');
   var reqF=(smF&&smF.fuels&&smF.fuels[dkF]&&smF.fuels[dkF][sim.eggType])||0,gotF=0;
   (fShip.fuel||[]).forEach(function(fe){if(fe&&(fe.egg===sim.eggType||(fe.egg===undefined&&sim.eggType==='EDIBLE')))gotF=Number(fe.amount||0)});
   if(reqF>0 && gotF<reqF-1){shipTaking=true;fuelRemEggs+=(reqF-gotF);}
@@ -2424,7 +2425,7 @@ function shipName(s){
  return String(s||'').split('_').map(function(w){return w.charAt(0)+w.slice(1).toLowerCase()}).join(' ');
 }
 function cleanContractName(id){return String(id||'חוזה').split('-').map(function(w){return w.charAt(0).toUpperCase()+w.slice(1)}).join(' ')}
-var liveContractNames={},CONTRACT_NAME_OVERRIDES={'memorial-2020':'Tachy-Gone'};
+var liveContractNames={},liveCurrentSeason=null,CONTRACT_NAME_OVERRIDES={'memorial-2020':'Tachy-Gone'};
 function getContractDisplayName(k,id){return CONTRACT_NAME_OVERRIDES[id]||liveContractNames[id]||(k&&k.name)||cleanContractName(id);}
 function hrs(sec){if(sec<=0)return '0 דקות';var h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60);return h>=48?Math.round(h/24)+' ימים':h+' שעות ו-'+m+' דקות'}
 
@@ -3184,26 +3185,27 @@ function detectBestShip(b,isVirt,events,hasFuelTank,curSE,permitTier){
  var sel=$('shipTarget').value;
  var db=b.artifactsDb||{};
  var vafx=(b.virtue&&b.virtue.afx)||{};
- var seenMaxIdx=0,launchCounts={},shipXP={};
+ var seenMaxIdx=0,launchCounts={},shipXP={},maxSeenLevel={};
 
- function recordShip(s,countToHistory){
+  function recordShip(s,countToHistory,dur,lvl){
   var sk=s||'CHICKEN_ONE';
   var i=SHIP_ORDER.indexOf(sk);
   if(i>seenMaxIdx)seenMaxIdx=i;
+  if(Number(lvl)>0)maxSeenLevel[sk]=Math.max(maxSeenLevel[sk]||0,Number(lvl));
   if(countToHistory){
-   launchCounts[sk]=(launchCounts[sk]||0)+1;
-   var dur=arguments[2];
-   var xpAdd=(dur==='EPIC'||dur==='EXTENDED'||dur===2)?1.8:((dur==='LONG'||dur==='STANDARD'||dur===1)?1.4:1.0);
-   shipXP[sk]=(shipXP[sk]||0)+xpAdd;
+  launchCounts[sk]=(launchCounts[sk]||0)+1;
+  var xpAdd=(dur==='EPIC'||dur==='EXTENDED'||dur===2)?1.8:((dur==='LONG'||dur==='STANDARD'||dur===1)?1.4:((dur==='TUTORIAL'||dur===3)?0:1.0));
+  shipXP[sk]=(shipXP[sk]||0)+xpAdd;
   }
- }
- var ts=getTankStorage(b,isVirt);
- (db.missionInfos||[]).forEach(function(m){var lnd=(m.status&&m.status!==0&&m.status!=='FUELING');recordShip(m.ship,lnd,m.durationType)});
- (db.missionArchive||[]).forEach(function(m){recordShip(m.ship,true,m.durationType)});
- if(isVirt){
-  (vafx.missionInfos||[]).forEach(function(m){var lnd=(m.status&&m.status!==0&&m.status!=='FUELING');recordShip(m.ship,lnd,m.durationType)});
-  (vafx.missionArchive||[]).forEach(function(m){recordShip(m.ship,true,m.durationType)});
- }
+  }
+  function isLaunched(m){return !!(m&&m.status&&m.status!==0&&m.status!==1&&m.status!=='FUELING'&&m.status!=='PREPARE_TO_LAUNCH');}
+  var ts=getTankStorage(b,isVirt);
+  (db.missionInfos||[]).forEach(function(m){recordShip(m.ship,isLaunched(m),m.durationType,m.level)});
+  (db.missionArchive||[]).forEach(function(m){recordShip(m.ship,true,m.durationType,m.level)});
+  if(isVirt){
+  (vafx.missionInfos||[]).forEach(function(m){recordShip(m.ship,isLaunched(m),m.durationType,m.level)});
+  (vafx.missionArchive||[]).forEach(function(m){recordShip(m.ship,true,m.durationType,m.level)});
+  }
  if(ts.lastFueledShip)recordShip(ts.lastFueledShip,false);
 
  var unlockedIdx=seenMaxIdx;
@@ -3282,21 +3284,23 @@ function detectBestShip(b,isVirt,events,hasFuelTank,curSE,permitTier){
   highestUnlockedShip:highestUnlockedShip,unlockedIdx:unlockedIdx,
   cappedReason:cappedReason,
   curShipLaunches:curShipLaunches,starInfo:(function(){
-   var ST={CHICKEN_ONE:[10,25],CHICKEN_NINE:[15,35,65],CHICKEN_HEAVY:[20,45,80,125],BCR:[25,60,110,175],
-    QUINTILLION_CHICKEN:[30,75,135,215,315],CORVETTE:[40,100,180,285,420],GALENGG:[50,125,225,355,520,725],
-    DEFIHENT:[60,150,270,425,620,860],VOYEGGER:[75,185,330,520,760,1050,1400],
-    HENERPRISE:[100,250,450,700,1000,1350,1750,2200],ATREGGIES:[60,150,270,420,610,840,1110,1420]};
+   var ST={CHICKEN_ONE:[10,25],CHICKEN_NINE:[10,25,50],CHICKEN_HEAVY:[10,25,50,85],BCR:[10,30,60,105],
+   QUINTILLION_CHICKEN:[10,30,60,105,165],CORVETTE:[10,30,65,115,180],GALENGG:[10,30,65,115,185,275],
+   DEFIHENT:[10,30,65,120,195,290],VOYEGGER:[10,30,65,120,195,295,420],
+   HENERPRISE:[10,25,50,90,145,220,320,450],ATREGGIES:[20,50,100,175,285,460,760,1420]};
    var arr=ST[target]||[10,25],xp=Number((shipXP[target]||0).toFixed(1)),stars=0;
    arr.forEach(function(th){if(xp>=th)stars++});
+   stars=Math.min(arr.length,Math.max(stars,maxSeenLevel[target]||0));
    var nxt=(stars<arr.length)?arr[stars]:arr[arr.length-1],xpL=preferExtended?1.8:1.0,fleet=[];
    for(var si=0;si<=unlockedIdx;si++){
-    var fk=SHIP_ORDER[si],fa=ST[fk]||[10,25],fx=Number((shipXP[fk]||0).toFixed(1)),fs=0;
-    fa.forEach(function(th){if(fx>=th)fs++});
-    fleet.push({ship:fk,launches:launchCounts[fk]||0,xp:fx,stars:fs,maxStars:fa.length});
+   var fk=SHIP_ORDER[si],fa=ST[fk]||[10,25],fx=Number((shipXP[fk]||0).toFixed(1)),fs=0;
+   fa.forEach(function(th){if(fx>=th)fs++});
+   fs=Math.min(fa.length,Math.max(fs,maxSeenLevel[fk]||0));
+   fleet.push({ship:fk,launches:launchCounts[fk]||0,xp:fx,stars:fs,maxStars:fa.length});
    }
    return {curXP:xp,curStars:stars,maxStars:arr.length,nextStarXP:nxt,fleet:fleet,
-    remStarLaunches:nxt>xp?Math.ceil((nxt-xp)/xpL):0,remMaxLaunches:Math.max(0,Math.ceil((arr[arr.length-1]-xp)/xpL))};
-  })(),
+   remStarLaunches:nxt>xp?Math.ceil((nxt-xp)/xpL):0,remMaxLaunches:Math.max(0,Math.ceil((arr[arr.length-1]-xp)/xpL))};
+   })(),
   nextShip:nextShip,nextMeta:nextMeta,nextFuelPlan:nextFuelPlan,missingLaunches:missingLaunches,missingSE:missingSE,estUnlockSec:estUnlockSec,holdShipForSE:holdShipForSE,
   preferExtended:preferExtended,durKey:durKey,missionDur:missionDur,
   fundCost:tMeta.fundCost
@@ -3779,7 +3783,7 @@ function plan(b,R){
   if(s==='RETURNED'||s==='ANALYZING'){ready++;busy2++;txt='חזרה - לאסוף'}
   else if(s==='EXPLORING'){busy2++;if(left<=0){ready++;txt='חזרה - לאסוף'}else{var h=Math.floor(left/3600),mi=Math.floor((left%3600)/60);txt='עוד '+h+' ש\' ו-'+mi+' ד\''}}
   else if(!s||s===0||s==='FUELING'||s==='PREPARE_TO_LAUNCH'){busy2++;txt=(!s||s===0||s==='FUELING')?'בתדלוק':'מוכנה לשיגור'}else return;
-  var dLbl=(m.durationType==='LONG'||m.durationType===2)?'Extended':((m.durationType==='STANDARD'||m.durationType===1)?'Standard':'Short');
+  var dLbl=(m.durationType==='EPIC'||m.durationType==='EXTENDED'||m.durationType===2)?'Extended':((m.durationType==='LONG'||m.durationType==='STANDARD'||m.durationType===1)?'Standard':'Short');
   ships.push([shipName(m.ship||'CHICKEN_ONE')+' ('+dLbl+')',txt])});
  var free=Math.max(0,shipSlots-busy2);
 
@@ -4318,26 +4322,68 @@ function plan(b,R){
    ?('מומלץ לשבור (רמה '+piggyLv+', +'+piggyBonusPct+'% בונוס = '+fmt(piggyTotal)+' GE) — מכסה את יעד ה-Epic/שדרוגים ('+fmt(piggyTargetGE)+' GE).')
    :('המתן עם שבירת ה-Piggy (כרגע '+fmt(piggyTotal)+' GE מתוך יעד '+fmt(piggyTargetGE)+' GE) — הגדל אותו בחינם דרך פרסי חוזים.'));
  var piggyInfo={base:piggyBase,level:piggyLv,bonusPct:piggyBonusPct,total:piggyTotal,epicLeftGE:epicLeftGE,targetGE:piggyTargetGE,shouldBreak:piggyShouldBreak,advice:piggyAdvice};
- var latestSeason='';
- archList.forEach(function(ac){var sid=(ac.contract&&ac.contract.seasonId)||'';if(sid&&sid>latestSeason)latestSeason=sid;});
- act.forEach(function(ac){var sid=(ac.contract&&ac.contract.seasonId)||'';if(sid&&sid>latestSeason)latestSeason=sid;});
- var seasonArchCS=0,seasonArchCount=0;
- if(latestSeason){
-  archList.forEach(function(ac){
-   var sid=(ac.contract&&ac.contract.seasonId)||'';
-   if(sid===latestSeason){seasonArchCS+=Number((ac.evaluation&&ac.evaluation.cxp)||ac.cxp||0);seasonArchCount++;}
-  });
- }
- var seasonActiveEstCS=0;
- CD.forEach(function(d){
-  if(!d.waitingCoop&&d.liveCoop&&d.liveCoop.estCS>0){
-   var rawC=act.filter(function(x){return ((x.contract&&x.contract.identifier)||x.contractIdentifier)===d.id})[0];
-   var sid=(rawC&&rawC.contract&&rawC.contract.seasonId)||'';
-   if(!latestSeason||sid===latestSeason)seasonActiveEstCS+=d.liveCoop.estCS;
+ function seasonRank(sid){
+  var m=String(sid||'').toLowerCase().match(/^(winter|spring|summer|fall)_(\d{4})$/);
+  if(!m)return 0;
+  return Number(m[2])*10+({winter:1,spring:2,summer:3,fall:4}[m[1]]||0);
   }
- });
- var seasonTargetCS=400000;
- var seasonalCS={seasonId:latestSeason||'נוכחית',earnedCS:Math.round(seasonArchCS),activeEstCS:Math.round(seasonActiveEstCS),projectedCS:Math.round(seasonArchCS+seasonActiveEstCS),targetCS:seasonTargetCS,remainingCS:Math.max(0,seasonTargetCS-Math.round(seasonArchCS)),pct:Number(Math.min(100,(seasonArchCS/seasonTargetCS)*100).toFixed(1)),completedCount:seasonArchCount};
+  function getCalSeason(){
+  var d=new Date(),y=d.getUTCFullYear(),md=(d.getUTCMonth()+1)*100+d.getUTCDate();
+  if(md>=1221)return 'winter_'+(y+1);
+  if(md<321)return 'winter_'+y;
+  if(md<621)return 'spring_'+y;
+  if(md<921)return 'summer_'+y;
+  return 'fall_'+y;
+  }
+  var latestSeason=(liveCurrentSeason&&liveCurrentSeason.id)||'',bestRank=seasonRank(latestSeason);
+  if(!latestSeason){
+  archList.concat(act).concat(cs).forEach(function(ac){
+  var sid=(ac.contract&&ac.contract.seasonId)||'';
+  var rk=seasonRank(sid);
+  if(rk>bestRank){bestRank=rk;latestSeason=sid;}
+  });
+  if(!latestSeason)latestSeason=getCalSeason();
+  }
+  var seasonBestById={},seasonsInArchive={};
+  archList.forEach(function(ac){
+  var ak=ac.contract||{},aid=ac.contractIdentifier||ak.identifier||'',sid=ak.seasonId||'';
+  var cxp=Number((ac.evaluation&&ac.evaluation.cxp)||ac.cxp||0);
+  if(sid){
+  if(!seasonsInArchive[sid])seasonsInArchive[sid]={count:0,cs:0};
+  seasonsInArchive[sid].count++;seasonsInArchive[sid].cs+=Math.round(cxp);
+  if(sid===latestSeason){
+  var key=aid||('i_'+Object.keys(seasonBestById).length);
+  if(seasonBestById[key]===undefined||cxp>seasonBestById[key])seasonBestById[key]=cxp;
+  }
+  }
+  });
+  act.forEach(function(ac){
+  var ak=ac.contract||{},aid=ac.contractIdentifier||ak.identifier||'',sid=ak.seasonId||'';
+  var cxp=Number((ac.evaluation&&ac.evaluation.cxp)||ac.cxp||0);
+  if(sid===latestSeason && cxp>0 && aid && (seasonBestById[aid]===undefined||cxp>seasonBestById[aid]))seasonBestById[aid]=cxp;
+  });
+  var seasonArchCount=Object.keys(seasonBestById).length;
+  var seasonArchCS=Object.keys(seasonBestById).reduce(function(s,k){return s+(seasonBestById[k]||0)},0);
+  var seasonActiveEstCS=0;
+  CD.forEach(function(d){
+  if(!d.waitingCoop&&d.liveCoop&&d.liveCoop.estCS>0){
+  var rawC=act.filter(function(x){return ((x.contract&&x.contract.identifier)||x.contractIdentifier)===d.id})[0];
+  var sid=(rawC&&rawC.contract&&rawC.contract.seasonId)||'';
+  if(sid===latestSeason)seasonActiveEstCS+=d.liveCoop.estCS;
+  }
+  });
+  var playerGrade=(b.contracts&&b.contracts.lastGraded)||'';
+  if(!playerGrade && act.length)playerGrade=act[0].grade||'';
+  if(!playerGrade && archList.length)playerGrade=archList[archList.length-1].grade||'';
+  var gradeTargets={GRADE_C:50000,GRADE_B:100000,GRADE_A:180000,GRADE_AA:280000,GRADE_AAA:400000};
+  var seasonTargetCS=gradeTargets[playerGrade]||400000,targetSource='grade_fallback';
+  if(liveCurrentSeason && Array.isArray(liveCurrentSeason.gradeGoals)){
+  var gg=liveCurrentSeason.gradeGoals.filter(function(x){return x.grade===playerGrade})[0]||liveCurrentSeason.gradeGoals[liveCurrentSeason.gradeGoals.length-1];
+  var gls=(gg&&gg.goals)||[];
+  var peGoal=gls.filter(function(x){return x.rewardType==='EGGS_OF_PROPHECY'})[0]||gls[gls.length-1];
+  if(peGoal && Number(peGoal.cxp)>0){seasonTargetCS=Math.round(Number(peGoal.cxp));targetSource='server';}
+  }
+  var seasonalCS={seasonId:(liveCurrentSeason&&liveCurrentSeason.name)||latestSeason||'נוכחית',grade:String(playerGrade).replace('GRADE_',''),targetSource:targetSource,earnedCS:Math.round(seasonArchCS),activeEstCS:Math.round(seasonActiveEstCS),projectedCS:Math.round(seasonArchCS+seasonActiveEstCS),targetCS:seasonTargetCS,remainingCS:Math.max(0,seasonTargetCS-Math.round(seasonArchCS)),pct:Number(Math.min(100,(seasonArchCS/seasonTargetCS)*100).toFixed(1)),completedCount:seasonArchCount,seasonsInArchive:seasonsInArchive};
  return {CD:CD,availContracts:availContracts,bestPointsRec:bestPointsRec,contractSlotInfo:contractSlotInfo,parallelMode:parallelMode,a:a,avail:avail,ships:ships,E:E,C:C,virt:virt,act:act.length,activeRunning:activeRunning.length,permitTier:permitTier,shipSlots:shipSlots,free:free,busy:busy2,g:g,sim:sim,db:db,fuelInfo:fuelInfo,fuelPrestigeDec:fuelPrestigeDec,shipFuelAdvice:shipFuelAdvice,logi:logi,eggProg:eggProg,cash:cash,art:art,artCtx:artCtx,isArtOptimal:isArtOptimal,stoneOpt:stoneOpt,prestigeInfo:prestigeInfo,boostInfo:boostInfo,macro:macro,trophies:trophies,events:events,collegg:collegg,geSpecRec:geSpecRec,keepOneWD:keepOneWD,piggyInfo:piggyInfo,seasonalCS:seasonalCS};
 }
 
@@ -4416,7 +4462,7 @@ function copyDiag(){
   steps:P.bestPointsRec.playbook?P.bestPointsRec.playbook.steps:[]
  }:null;
  var diag={
-   version:'v107',
+   version:'v108',
    playerState:{
    ebPercent:Number(P.logi.ebPercent.toExponential(3)),
    farmerRole:P.logi.farmerRole,
