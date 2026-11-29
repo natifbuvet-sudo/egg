@@ -2318,9 +2318,10 @@ function analyzeBoosts(b,sim,permitTier,hab,prestigeInfo,hasAffordableResearch,a
  });
 
  function realM(x){return x.power===55?50:(x.power===1200?1000:(x.power===120?100:(x.power===12?10:x.power)));}
+ var HARD_RES=3;
  function bestByCat(cat,minReserve,prefShort){
- var list=owned.filter(function(x){return x.cat===cat && x.count>(minReserve||0)});
- if(!list.length)list=owned.filter(function(x){return x.cat===cat});
+ var res=Math.max(HARD_RES,minReserve||0);
+ var list=owned.filter(function(x){return x.cat===cat && x.count>res});
  list.sort(function(a,b){
  var d=realM(b)-realM(a);if(d)return d;
  return prefShort?(a.power-b.power):(b.power-a.power);
@@ -2332,7 +2333,7 @@ function analyzeBoosts(b,sim,permitTier,hab,prestigeInfo,hasAffordableResearch,a
  var bestTachyon=bestByCat('tachyon',isWeekend?0:2,true);
  var bestSoul=bestByCat('soul',0,true);
  var bestBeacon=bestByCat('beacon',0,true);
- var preloadBeacon=owned.filter(function(x){return x.cat==='beacon'&&x.power>=5&&x.power<=10}).sort(function(a,b){return b.power-a.power})[0]||null;
+ var preloadBeacon=owned.filter(function(x){return x.cat==='beacon'&&x.power>=5&&x.power<=10&&x.count>HARD_RES}).sort(function(a,b){return b.power-a.power})[0]||null;
 
  var dilNote=(art && art.potentialDilithiumMult>1.01)
   ?(' טיפ חובה: הרכב קודם סט Dilithium (+'+Math.round((art.potentialDilithiumMult-1)*100)+'% זמן) לפני ההפעלה ומיד החלף לסט Prestige!')
@@ -2384,7 +2385,7 @@ function analyzeBoosts(b,sim,permitTier,hab,prestigeInfo,hasAffordableResearch,a
   var durM=((art&&art.potentialDilithiumMult)||1)*((events&&events.boostDurationMultiplier)||1);
   var alonePop=(hab.ihrOfflinePerMin||0)*realM(bestTachyon)*tMin*durM,remPop=Math.max(0,(hab.maxCap||0)-(hab.pop||0));
   var usePair=(alonePop<remPop*0.85 && maxBoostSlots>=2);
-  var tQty=(usePair && !preloadBeacon && bestTachyon.count>=2 && realM(bestTachyon)<=100)?2:1;
+  var tQty=(usePair && !preloadBeacon && (bestTachyon.count-HARD_RES)>=2 && realM(bestTachyon)<=100)?2:1;
   recCombo.push({name:bestTachyon.name,count:bestTachyon.count,useQty:tQty});
   if(usePair && tQty===1 && preloadBeacon && tMin<=20)recCombo.push({name:preloadBeacon.name,count:preloadBeacon.count,useQty:1});
   recTitle='דחיפת Prestige (שלב 1 — Preload): מלא לולים ('+recCombo.reduce(function(s,x){return s+x.useQty},0)+'/'+maxBoostSlots+' סלוטים)';
@@ -2394,9 +2395,9 @@ function analyzeBoosts(b,sim,permitTier,hab,prestigeInfo,hasAffordableResearch,a
   var usedSlots=0,isMs=(macro.phase==='LATE_GAME_MULTISTIGE' && maxBoostSlots===5);
   if(bestTachyon && isMs){recCombo.push({name:bestTachyon.name,count:bestTachyon.count,useQty:1});usedSlots++;}
   var remS=maxBoostSlots-usedSlots,bestSc=-1,opt=[0,0,0];
-  var mF=bestFeed?Math.min(remS,bestFeed.count,isMs?2:Math.min(2,remS)):0;
-  var mS=bestSoul?Math.min(remS,bestSoul.count,isMs?1:Math.min(2,remS)):0;
-  var mB=bestBeacon?Math.min(remS,bestBeacon.count,2):0;
+  var mF=bestFeed?Math.min(remS,Math.max(1,bestFeed.count-HARD_RES),isMs?2:Math.min(2,remS)):0;
+  var mS=bestSoul?Math.min(remS,Math.max(1,bestSoul.count-HARD_RES),isMs?1:Math.min(2,remS)):0;
+  var mB=bestBeacon?Math.min(remS,Math.max(1,bestBeacon.count-HARD_RES),2):0;
   for(var fi=0;fi<=mF;fi++)for(var si=0;si<=mS;si++)for(var bi=0;bi<=mB;bi++){
   if(fi+si+bi===0||fi+si+bi>remS||(bi>0&&fi===0&&si===0))continue;
   var bm=bi>0?(bi*bestBeacon.power):1;
@@ -3248,7 +3249,20 @@ function detectBestShip(b,isVirt,events,hasFuelTank,curSE,permitTier){
  var nextShip=(nextUnlockIdx<SHIP_ORDER.length)?SHIP_ORDER[nextUnlockIdx]:null;
  var nextMeta=nextShip?SHIP_META[nextShip]:null;
  var SHIP_SHORT_SECS={CHICKEN_ONE:1200,CHICKEN_NINE:1800,CHICKEN_HEAVY:2700,BCR:5400,QUINTILLION_CHICKEN:10800,
-  CORVETTE:14400,GALENGG:21600,DEFIHENT:28800,VOYEGGER:43200,HENERPRISE:86400};
+ CORVETTE:14400,GALENGG:21600,DEFIHENT:28800,VOYEGGER:43200,HENERPRISE:86400};
+ var nextFuelPlan=null;
+ if(nextMeta && nextMeta.fuels){
+ var nDur=(nextShip==='ATREGGIES'||nextShip==='HENERPRISE')?'EXTENDED':'SHORT';
+ var nMap=(nextMeta.fuels[nDur]||nextMeta.fuels.SHORT)||{};
+ var curMap=(tMeta.fuels&&(tMeta.fuels[durKey]||tMeta.fuels.SHORT))||{};
+ var nEggs=Object.keys(nMap).map(function(eg){
+ var isNew=!curMap[eg];
+ return {egg:eg,name:EGG_HE[eg]||eg,amt:nMap[eg],shared:!isNew,isNew:isNew};
+ });
+ var sharedN=nEggs.filter(function(x){return x.shared}),newN=nEggs.filter(function(x){return x.isNew});
+ nextFuelPlan={ship:nextShip,name:nextMeta.name,dur:nDur==='EXTENDED'?'Extended':'Short',
+ eggs:nEggs,sharedCount:sharedN.length,newCount:newN.length,hasOverlap:sharedN.length>0};
+ }
  var curShipKey=SHIP_ORDER[unlockedIdx]||'CHICKEN_ONE';
  var curShipLaunches=launchCounts[curShipKey]||0;
  var missingLaunches=nextMeta?Math.max(0,nextMeta.reqPrevLaunches-curShipLaunches):0;
@@ -3282,10 +3296,10 @@ function detectBestShip(b,isVirt,events,hasFuelTank,curSE,permitTier){
    return {curXP:xp,curStars:stars,maxStars:arr.length,nextStarXP:nxt,fleet:fleet,
     remStarLaunches:nxt>xp?Math.ceil((nxt-xp)/xpL):0,remMaxLaunches:Math.max(0,Math.ceil((arr[arr.length-1]-xp)/xpL))};
   })(),
-  nextShip:nextShip,nextMeta:nextMeta,missingLaunches:missingLaunches,missingSE:missingSE,estUnlockSec:estUnlockSec,holdShipForSE:holdShipForSE,
+  nextShip:nextShip,nextMeta:nextMeta,nextFuelPlan:nextFuelPlan,missingLaunches:missingLaunches,missingSE:missingSE,estUnlockSec:estUnlockSec,holdShipForSE:holdShipForSE,
   preferExtended:preferExtended,durKey:durKey,missionDur:missionDur,
   fundCost:tMeta.fundCost
- };
+  };
 }
 
 function sIdxExceedsFreeTank(shipKey){
@@ -3832,6 +3846,19 @@ function plan(b,R){
 
 
 
+ var shipFuelAdvice=null,spN=fuelInfo.shipProg;
+ if(fuelInfo.launchpadUnlocked && !macro.isVirt && spN.nextShip && spN.nextFuelPlan){
+ var nfp=spN.nextFuelPlan;
+ var shList=nfp.eggs.filter(function(x){return x.shared}).map(function(x){return x.name+' ('+fmt(x.amt)+')'});
+ var nwList=nfp.eggs.filter(function(x){return x.isNew}).map(function(x){return x.name+' ('+fmt(x.amt)+')'});
+ var worthLaunch=!spN.holdShipForSE || !nfp.hasOverlap || events.missionCapacityMultiplier>1;
+ var verdict=worthLaunch
+ ?(nfp.hasOverlap
+ ?('כדאי להמשיך לשגר '+shipName(fuelInfo.target)+' — יש חפיפה בדלק ('+shList.join(', ')+'), אך השיגורים מקדמים פתיחה/כוכבים וארטיפקטים.')
+ :('כדאי לשגר '+shipName(fuelInfo.target)+' חופשי — '+nfp.name+' דורשת דלק חדש לגמרי ('+nwList.join(', ')+') ואין בזבוז דלק מהמיכל.'))
+ :('עדיף לשמור דלק במיכל עבור '+nfp.name+' — השיגורים לפתיחה הושלמו ('+spN.curShipLaunches+'/'+spN.nextMeta.reqPrevLaunches+') וחסרים רק '+fmt(spN.missingSE)+' SE, ושתי הספינות חולקות '+shList.join(', ')+'.');
+ shipFuelAdvice={nextShip:nfp.name,dur:nfp.dur,eggs:nfp.eggs,sharedList:shList,newList:nwList,hasOverlap:nfp.hasOverlap,worthLaunch:worthLaunch,verdict:verdict};
+ }
  var fuelPrestigeDec=null;
  if(fuelInfo.launchpadUnlocked&&!macro.isVirt&&!fuelInfo.shipProg.holdShipForSE&&fuelInfo.needsPrestigeForFuel){
   var missB=fuelInfo.missingBelow.map(function(x){return x.name}).join(' → ');
@@ -3881,9 +3908,10 @@ function plan(b,R){
    var shipPrio=(events.missionCapacityMultiplier>1)?14:(onlyNeedsSE?38:22);
    var tankCyclesTxt=fuelInfo.minLaunchesInTank>0?(' • מספיק ל-'+fuelInfo.minLaunchesInTank+' שיגורים במיכל'):'';
    var shipTitle=onlyNeedsSE
-    ?('שגר '+shipName(fuelInfo.target)+' (לכוכבים/חפצים) • היעד הבא: '+shipName(spH.nextShip))
-    :('שגר ספינת '+shipName(fuelInfo.target)+' ('+durLabel+' • '+fmt(fuelInfo.fundCost)+')');
-   a.push([shipPrio,shipTitle,'דלק זמין: '+fuelInfo.reqNames+tankCyclesTxt+unlockGoalTxt+'.','epic']);
+   ?('שגר '+shipName(fuelInfo.target)+' (לכוכבים/חפצים) • היעד הבא: '+shipName(spH.nextShip))
+   :('שגר ספינת '+shipName(fuelInfo.target)+' ('+durLabel+' • '+fmt(fuelInfo.fundCost)+')');
+   var advHint=shipFuelAdvice?(' • '+shipFuelAdvice.verdict):'';
+   a.push([shipPrio,shipTitle,'דלק זמין: '+fuelInfo.reqNames+tankCyclesTxt+unlockGoalTxt+advHint,'epic']);
   }else{
    if(fuelInfo.tankBlockedFull){
  var dumpTxt=fuelInfo.dumpEggs.length?fuelInfo.dumpEggs.map(function(d){return d.name+' ('+fmt(d.excess)+')'}).join(', '):'עודפי דלק';
@@ -4309,7 +4337,7 @@ function plan(b,R){
  });
  var seasonTargetCS=400000;
  var seasonalCS={seasonId:latestSeason||'נוכחית',earnedCS:Math.round(seasonArchCS),activeEstCS:Math.round(seasonActiveEstCS),projectedCS:Math.round(seasonArchCS+seasonActiveEstCS),targetCS:seasonTargetCS,remainingCS:Math.max(0,seasonTargetCS-Math.round(seasonArchCS)),pct:Number(Math.min(100,(seasonArchCS/seasonTargetCS)*100).toFixed(1)),completedCount:seasonArchCount};
- return {CD:CD,availContracts:availContracts,bestPointsRec:bestPointsRec,contractSlotInfo:contractSlotInfo,parallelMode:parallelMode,a:a,avail:avail,ships:ships,E:E,C:C,virt:virt,act:act.length,activeRunning:activeRunning.length,permitTier:permitTier,shipSlots:shipSlots,free:free,busy:busy2,g:g,sim:sim,db:db,fuelInfo:fuelInfo,fuelPrestigeDec:fuelPrestigeDec,logi:logi,eggProg:eggProg,cash:cash,art:art,artCtx:artCtx,isArtOptimal:isArtOptimal,stoneOpt:stoneOpt,prestigeInfo:prestigeInfo,boostInfo:boostInfo,macro:macro,trophies:trophies,events:events,collegg:collegg,geSpecRec:geSpecRec,keepOneWD:keepOneWD,piggyInfo:piggyInfo,seasonalCS:seasonalCS};
+ return {CD:CD,availContracts:availContracts,bestPointsRec:bestPointsRec,contractSlotInfo:contractSlotInfo,parallelMode:parallelMode,a:a,avail:avail,ships:ships,E:E,C:C,virt:virt,act:act.length,activeRunning:activeRunning.length,permitTier:permitTier,shipSlots:shipSlots,free:free,busy:busy2,g:g,sim:sim,db:db,fuelInfo:fuelInfo,fuelPrestigeDec:fuelPrestigeDec,shipFuelAdvice:shipFuelAdvice,logi:logi,eggProg:eggProg,cash:cash,art:art,artCtx:artCtx,isArtOptimal:isArtOptimal,stoneOpt:stoneOpt,prestigeInfo:prestigeInfo,boostInfo:boostInfo,macro:macro,trophies:trophies,events:events,collegg:collegg,geSpecRec:geSpecRec,keepOneWD:keepOneWD,piggyInfo:piggyInfo,seasonalCS:seasonalCS};
 }
 
 function detKey(d,seen){
@@ -4373,6 +4401,7 @@ function copyDiag(){
  maxLaunches:P.fuelInfo.tankPlan.maxLaunchesInCap,unrelatedFuel:fmt(P.fuelInfo.tankPlan.unrelatedFuel),
  splits:P.fuelInfo.tankPlan.splits.map(function(sp){return {egg:sp.egg,ideal:fmt(sp.ideal),toAdd:fmt(sp.toAdd),excess:fmt(sp.excess)};})}:null;
  shipRec.fuelPrestigeDecision=P.fuelPrestigeDec;
+ shipRec.nextShipFuelAdvice=P.shipFuelAdvice;
  }
  var ptsRec=P.bestPointsRec?{
   id:P.bestPointsRec.id,
@@ -4470,6 +4499,7 @@ function copyDiag(){
     boostCombo:P.boostInfo.recCombo.map(function(x){return (x.useQty>1?x.useQty+'x ':'')+x.name}),
     boostHoldForNextEgg:P.boostInfo.holdForNextEgg,
     boostHoldReason:P.boostInfo.holdReason||null,
+    hardBoostReserve:3,
  multistigeStrategy:P.prestigeInfo.msSim?P.prestigeInfo.msSim.strategy:null,
  piggyBank:P.piggyInfo,
     fvAt90Pct:Number(P.logi.fvAt90Pct.toExponential(3)),
@@ -5056,6 +5086,15 @@ var P=plan(b,R),a=P.a,h='';
   var doneLbl=sp.holdShipForSE?' (הושלם ✓ — משהים שיגורים לחיסכון בדלק)':' (הושלם ✓)';
   h+='<div class="prog-bar"><div class="prog-fill '+(lPct>=100?'ok':'')+'" style="width:'+lPct.toFixed(1)+'%"></div></div>';
   h+='<small>שיגורי '+esc(shipName(sp.highestUnlockedShip))+': <b>'+sp.curShipLaunches+'/'+reqL+'</b>'+(sp.missingLaunches>0?' (נותרו '+sp.missingLaunches+etaTxt+')':doneLbl)+seTxt+'.</small></div>';
+  if(P.shipFuelAdvice){
+  var sfa=P.shipFuelAdvice;
+  var fEggsHtml=sfa.eggs.map(function(eg){
+  var tag=eg.shared?'<span class="stone-pill">חופף למיכל</span>':'<span class="tier-pill">דלק חדש</span>';
+  return '• <b>'+esc(eg.name)+':</b> '+fmt(eg.amt)+' '+tag;
+  }).join('<br>');
+  h+='<div class="status-banner '+(sfa.worthLaunch?'do':'hold')+'" style="margin-top:6px"><b>⛽ תדלוק לספינה הבאה ('+esc(sfa.nextShip)+' • '+esc(sfa.dur)+'):</b>';
+  h+='<small>'+fEggsHtml+'<br><b>המלצה:</b> '+esc(sfa.verdict)+'</small></div>';
+  }
  }else if(sp.unlockedIdx>=SHIP_ORDER.length-1){
   h+='<div class="status-banner do" style="margin-top:6px"><b>צי ספינות מלא (11/11):</b><small>פתחת את Atreggies Henliner — הספינה המתקדמת במשחק!</small></div>';
  }
