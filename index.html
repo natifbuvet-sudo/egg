@@ -155,7 +155,7 @@ details summary::-webkit-details-marker{display:none}
 </script>
 </head><body><main>
 <header>
-<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 106</span></h1>
+<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 107</span></h1>
 <div>
 <button class="icon-btn" id="btn-ref" title="רענן עכשיו">↻ רענן</button>
 <button class="icon-btn" id="btn-eid" title="החלף EID">EID</button>
@@ -2972,7 +2972,8 @@ function contractInfo(c,b,R,elv,art,now,collegg,archivedMap,boostPool){
  var dur=Number(k.lengthSeconds||0);
  if(dur>1e12)dur/=1000;
  var liveRem=csRaw?Number(csRaw.secondsRemaining||0):0;
- var liveStillRunning=!!(csRaw && liveRem>0 && !csRaw.allGoalsAchieved);
+ var liveStillRunning=!!(csRaw && liveRem>0 && !csRaw.allGoalsAchieved && !c.clearedForExit);
+ if(liveStillRunning)waitingCoop=false;
  var contractEnd=liveStillRunning?(now+liveRem):(validSharedEnd>0?validSharedEnd:((accTime>0&&dur>0)?(accTime+dur):((expTime>0&&dur>0)?(expTime+dur):0)));
  var timeExpired=false;
  if(!waitingCoop && !liveStillRunning){
@@ -3068,7 +3069,7 @@ function contractInfo(c,b,R,elv,art,now,collegg,archivedMap,boostPool){
 
  var cGoals=getContractGoals(c,b), finalGoal=cGoals.length?cGoals[cGoals.length-1]:null;
  var finalTarget=finalGoal?Number(finalGoal.targetAmount||0):0;
- var remSec=sharedEnd>now?(sharedEnd-now):0;
+ var remSec=contractEnd>now?(contractEnd-now):(sharedEnd>now?(sharedEnd-now):0);
  var effRate=cLogi?Math.min(cLogi.totalLayRate,cLogi.totalShipCap):0;
  var soloProj=(cLogi&&remSec>0)?(ownAmt+(effRate/60)*remSec):ownAmt;
  var fairShare=(finalTarget>0&&maxCoop>0)?(finalTarget/maxCoop):finalTarget;
@@ -4415,7 +4416,7 @@ function copyDiag(){
   steps:P.bestPointsRec.playbook?P.bestPointsRec.playbook.steps:[]
  }:null;
  var diag={
-   version:'v106',
+   version:'v107',
    playerState:{
    ebPercent:Number(P.logi.ebPercent.toExponential(3)),
    farmerRole:P.logi.farmerRole,
@@ -4914,8 +4915,16 @@ var P=plan(b,R),a=P.a,h='';
  }
 
  if(activeNowList.length){
-  h+='<div class="sec-sub">פעילים לביצוע עכשיו ('+activeNowList.length+')</div>';
-  activeNowList.forEach(function(d){
+ var lvlRank={alert:0,do:1,info:2};
+ activeNowList.sort(function(x,y){
+ var rx=(lvlRank[x.nextStepLevel]!==undefined?lvlRank[x.nextStepLevel]:2),ry=(lvlRank[y.nextStepLevel]!==undefined?lvlRank[y.nextStepLevel]:2);
+ if(rx!==ry)return rx-ry;
+ var px=(x.needs10B||x.hasPE)?0:(!x.pointsOnly?1:2),py=(y.needs10B||y.hasPE)?0:(!y.pointsOnly?1:2);
+ if(px!==py)return px-py;
+ return (x.timeLeft||9e9)-(y.timeLeft||9e9);
+ });
+ h+='<div class="sec-sub">פעילים לביצוע עכשיו ('+activeNowList.length+')</div>';
+ activeNowList.forEach(function(d){
    var cardCls=(d.nextStepLevel==='alert')?'alert':(d.pointsOnly?'pts':(d.needs10B?'col':'p1'));
    h+='<div class="c-card '+cardCls+'">';
    h+='<div class="c-head"><span>'+esc(d.name)+' <small>'+(d.grade?'['+esc(d.grade)+']':'')+'</small></span>';
@@ -4948,7 +4957,11 @@ var P=plan(b,R),a=P.a,h='';
  if(lc.tokenSinkRisk||(d.cfMetrics&&d.cfMetrics.habPct>=85)){
  h+='<div class="status-banner hold" style="margin:4px 0"><b>אזהרת Token Sink:</b><small>החוזה לקראת סיום / הלולים מלאים — אל תבזבז או תשלח טוקנים מיותרים (שליחה בסוף חוזה לא נותנת CS ועלולה לפגוע בציון).</small></div>';
  }
-   }
+ }else if(d.coop){
+ var pf=d.paceForecast||{},fsTxt=pf.fairShareTarget>0?(' • יעד אישי יחסי: '+fmt(pf.fairShareTarget)):'';
+ var projTxt=pf.soloProjected>d.ownAmt?(' • צפי אישי: '+fmt(pf.soloProjected)):'';
+ h+='<div class="c-meta-line"><b>מעקב אישי (נתוני קו-אופ חיים לא חזרו מהשרת):</b> תרומה שלך '+fmt(d.ownAmt)+projTxt+fsTxt+'</div>';
+ }
    h+='<div class="c-next '+d.nextStepLevel+'"><b>מה לעשות עכשיו:</b> '+esc(d.nextStep)+'</div>';
    if(d.boostPlan && d.boostPlan.tokenAlertText){
     var tCls=(d.boostPlan.canBoostNow||d.boostPlan.tokenStatus==='COLLECT_FIRST')?'do':'hold';
