@@ -155,7 +155,7 @@ details summary::-webkit-details-marker{display:none}
 </script>
 </head><body><main>
 <header>
-<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 105</span></h1>
+<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 106</span></h1>
 <div>
 <button class="icon-btn" id="btn-ref" title="רענן עכשיו">↻ רענן</button>
 <button class="icon-btn" id="btn-eid" title="החלף EID">EID</button>
@@ -1429,6 +1429,11 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
  var estFarmValueNow=(awayMins>0.1)?calcFVForPop(estPopNow).fv:estFarmValue;
 
  var farmValue=(estFarmValue>0)?estFarmValue:storedFV;
+ var fEggIdx=EGG_ORDER.indexOf(sim.eggType||''),fNxtIdx=(fEggIdx>=0&&fEggIdx<EGG_ORDER.length-1)?(fEggIdx+1):-1;
+ var fMaxIdx=EGG_ORDER.indexOf(g.maxEggReached||'');
+ var fReqFV=(fNxtIdx>0)?((fMaxIdx>=fNxtIdx)?EGG_UPGRADE_FV[fNxtIdx]:EGG_DISCOVER_FV[fNxtIdx]):0;
+ var fuelToNextEggMins=(fReqFV>0 && farmValue>0 && farmValue<fReqFV && pop>0 && totalLayRate>0)?((pop*(Math.pow(fReqFV/farmValue,1/0.6)-1))/totalLayRate):0;
+ var fuelCapReachedBeforeEgg=(fuelEtaMins>0 && (fuelToNextEggMins<=0 || fuelEtaMins<=fuelToNextEggMins));
  var fvDebug={
   storedFV:storedFV,
   estFarmValue:estFarmValue,
@@ -1476,7 +1481,7 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
   pop:pop,maxCap:maxCap,habPct:habPct,nearFull:habPct>=85,isFull:habPct>=97,
   emptyHabSlots:emptyHabSlots,unusedVehSlots:unusedVehSlots,
   totalLayRate:totalLayRate,shippedLayRate:shippedLayRate,fuelLayRate:fuelLayRate,fuelAllocPct:Math.round(fuelFrac*100),
-  fuelRemEggs:fuelRemEggs,fuelEtaMins:fuelEtaMins,isActivelyFueling:isActivelyFueling,shipTakingFuel:shipTaking,tankTakingFuel:tankTaking,
+  fuelRemEggs:fuelRemEggs,fuelEtaMins:fuelEtaMins,fuelToNextEggMins:fuelToNextEggMins,fuelCapReachedBeforeEgg:fuelCapReachedBeforeEgg,isActivelyFueling:isActivelyFueling,shipTakingFuel:shipTaking,tankTakingFuel:tankTaking,
   totalShipCap:totalShipCap,shipUtilPct:shipUtilPct,rawPct:rawPct,rawLayVsShipPct:rawLayVsShipPct,shipBottleneck:shipBottleneck,
   ebPercent:ebPercent,farmerRole:getFarmerRole(ebPercent),eotCount:eotCount,farmValue:farmValue,fvAt90Pct:fvAt90Pct,fvDebug:fvDebug,
   bonusPerSE:bonusPerSE,bonusPerPE:bonusPerPE,peCount:peCount,
@@ -1639,7 +1644,8 @@ function calcEggProgress(b,sim,logi,fuelInfo){
   canUpgradeEgg:canUpgradeEgg,alreadyDiscovered:alreadyDiscovered,
   peakPrestigeEgg:peakPrestigeEgg,peakPrestigeName:peakPrestigeName,
   belowPeakEgg:belowPeakEgg,willCrossNextEggAt90:willCrossNextEggAt90,
-  shouldFillTankFirst:shouldFillTankFirst,estActEggMins:estActEggMins,estIdleEggMins:estIdleEggMins
+  shouldFillTankFirst:shouldFillTankFirst,estActEggMins:estActEggMins,estIdleEggMins:estIdleEggMins,
+  fuelToNextEggMins:logi.fuelToNextEggMins||0,fuelCapReachedBeforeEgg:!!logi.fuelCapReachedBeforeEgg
  };
 }
 
@@ -3780,8 +3786,9 @@ function plan(b,R){
    var fastPath=macro.skipPath||(eggProg.nextName+' → Universe');
    a.push([8,'דלג מהר ל-Universe (בוסט פעיל!): '+fastPath,'שווי החווה מספיק! קפוץ מיד ל-'+eggProg.nextName+' והמשך בדילוג מהיר ל-Universe בלי לבזבז שניות בוסט.']);
   }else if(eggProg.shouldFillTankFirst){
-   a.push([10,'מלא מיכל דלק ('+eggProg.curName+') לפני שתעבור ל-'+eggProg.nextName,
-    'הביצה הבאה פתוחה! מלא קודם את מיכל הדלק לספינות ואז שדרג ביצה.','tank_full']);
+    var tEtaNote=(logi.fuelEtaMins>0)?(' (זמן משוער למילוי: ~'+fmtWait(logi.fuelEtaMins)+')'):'';
+    a.push([10,'מלא מיכל דלק ('+eggProg.curName+') לפני שתעבור ל-'+eggProg.nextName,
+      'הביצה הבאה פתוחה! מלא קודם את מיכל הדלק לספינות'+tEtaNote+' ואז שדרג ביצה.','tank_full']);
   }else{
    a.push([11,'שדרג לביצה הבאה: '+eggProg.nextName,'שווי החווה ('+fmt(eggProg.curFV)+') עבר את הסף ('+fmt(eggProg.reqFV)+')! מעבר ביצה יכפיל את ההכנסות שלך.']);
   }
@@ -4379,8 +4386,8 @@ function copyDiag(){
   steps:P.bestPointsRec.playbook?P.bestPointsRec.playbook.steps:[]
  }:null;
  var diag={
- version:'v105',
- playerState:{
+   version:'v106',
+   playerState:{
    ebPercent:Number(P.logi.ebPercent.toExponential(3)),
    farmerRole:P.logi.farmerRole,
    soulEggs:P.prestigeInfo.curSE,
@@ -4412,6 +4419,8 @@ function copyDiag(){
     rawLayVsShipPct:Number(P.logi.rawLayVsShipPct.toFixed(2)),
     fuelAllocPct:P.logi.fuelAllocPct,
     fuelEtaMins:P.logi.fuelEtaMins>0?Number(P.logi.fuelEtaMins.toFixed(1)):0,
+    fuelToNextEggMins:P.logi.fuelToNextEggMins>0?Number(P.logi.fuelToNextEggMins.toFixed(1)):0,
+    fuelCapReachedBeforeEgg:!!P.logi.fuelCapReachedBeforeEgg,
     isActivelyFueling:P.logi.isActivelyFueling,
     shipTakingFuel:P.logi.shipTakingFuel,
     tankTakingFuel:P.logi.tankTakingFuel,
@@ -4674,7 +4683,11 @@ var P=plan(b,R),a=P.a,h='';
  }
  var shipBarCls=P.logi.shipBottleneck?'bad':(P.logi.shipUtilPct>75?'':'ok');
  var shipLbl=P.logi.fuelAllocPct>0?'עומס משלוחים (בפועל למשאיות)':'עומס משלוחים (הטלה מול משאיות)';
- var etaFuelTxt=(P.logi.fuelEtaMins>0)?(' • סיום תדלוק: ~'+fmtWait(P.logi.fuelEtaMins)):'';
+ var nextEggFuelTxt=(P.logi.fuelEtaMins>0 && P.logi.fuelToNextEggMins>0 && P.eggProg.nextName && !P.eggProg.canUpgradeEgg)
+   ?(P.logi.fuelCapReachedBeforeEgg
+     ?(' • יתמלא לפני '+esc(P.eggProg.nextName)+' (~'+fmtWait(P.logi.fuelToNextEggMins)+')')
+     :(' • סף '+esc(P.eggProg.nextName)+' בעוד ~'+fmtWait(P.logi.fuelToNextEggMins))):'';
+ var etaFuelTxt=(P.logi.fuelEtaMins>0)?(' • סיום תדלוק: ~'+fmtWait(P.logi.fuelEtaMins)+nextEggFuelTxt):'';
  var shipSub=P.logi.fuelAllocPct>0
   ?('<b>'+P.logi.rawPct.toFixed(0)+'%</b> ('+P.logi.fuelAllocPct+'% לתדלוק'+etaFuelTxt+' • הטלה: '+P.logi.rawLayVsShipPct.toFixed(0)+'%)')
   :('<b>'+P.logi.rawPct.toFixed(0)+'%</b> ('+fmt(P.logi.totalLayRate/60)+'/שנ\' מתוך '+fmt(P.logi.totalShipCap/60)+'/שנ\')');
@@ -4682,15 +4695,22 @@ var P=plan(b,R),a=P.a,h='';
  h+='<div class="prog-bar"><div class="prog-fill '+shipBarCls+'" style="width:'+P.logi.shipUtilPct.toFixed(1)+'%"></div></div>';
  if(!P.macro.isVirt){
   var fpCur=($('fuelPct')?$('fuelPct').value:'auto')||'auto',fModeLbl=P.logi.isActivelyFueling?(P.logi.shipTakingFuel?'תדלוק ספינה פעיל':'תדלוק מיכל דלק פעיל'):'הקצאת ביצים לתדלוק';
+  if(P.logi.isActivelyFueling && P.logi.fuelRemEggs>0 && P.logi.fuelAllocPct>0 && P.eggProg.nextName && !P.eggProg.canUpgradeEgg)fModeLbl+=' • סף '+esc(P.eggProg.nextName)+': ~'+fmtWait(P.logi.fuelToNextEggMins);
   h+='<div class="row" style="margin:5px 0"><label style="flex:1;font-size:.78rem">'+fModeLbl+'<select onchange="$(\'fuelPct\').value=this.value;$(\'fuelPct\').onchange()" style="padding:4px 7px;font-size:.78rem">';
   h+='<option value="auto"'+(fpCur==='auto'?' selected':'')+'>אוטומטי (90% לתדלוק)</option>';
   h+='<option value="1"'+(fpCur==='1'?' selected':'')+'>100% לתדלוק</option>';
   h+='<option value="0.9"'+(fpCur==='0.9'?' selected':'')+'>90% לתדלוק</option>';
   h+='<option value="0.5"'+(fpCur==='0.5'?' selected':'')+'>50% לתדלוק</option>';
   h+='<option value="0.1"'+(fpCur==='0.1'?' selected':'')+'>10% לתדלוק</option>';
-  h+='<option value="0"'+(fpCur==='0'?' selected':'')+'>0% (כבוי)</option></select></label></div>';
- }
- h+=row('דגירה פנימית (IHR)','<b>+'+fmt(P.logi.ihrOfflinePerMin)+'/דק\'</b> אופליין (מילוי לולים: '+fmtWait(P.logi.minsToFullHabs)+')');
+    h+='<option value="0"'+(fpCur==='0'?' selected':'')+'>0% (כבוי)</option></select></label></div>';
+    if(P.logi.isActivelyFueling && P.logi.fuelRemEggs>0 && P.logi.fuelAllocPct>0 && P.eggProg.nextName && !P.eggProg.canUpgradeEgg){
+      var fHint=P.logi.fuelCapReachedBeforeEgg
+        ?'המיכל יתמלא ב-'+fmtWait(P.logi.fuelEtaMins)+' — לפני סף '+esc(P.eggProg.nextName)+' ('+fmtWait(P.logi.fuelToNextEggMins)+').'
+        :'שים לב: תגיע לסף '+esc(P.eggProg.nextName)+' בעוד ~'+fmtWait(P.logi.fuelToNextEggMins)+' (לפני מילוי המיכל ב-'+fmtWait(P.logi.fuelEtaMins)+') — תוכל לשדרג ביצה ואז לחזור להשלים תדלוק.';
+      h+='<small style="display:block;color:var(--mut);margin:-2px 0 6px">'+fHint+'</small>';
+    }
+  }
+  h+=row('דגירה פנימית (IHR)','<b>+'+fmt(P.logi.ihrOfflinePerMin)+'/דק\'</b> אופליין (מילוי לולים: '+fmtWait(P.logi.minsToFullHabs)+')');
  h+=row('ממגורות (Silos)','<b>'+P.logi.silosOwned+'/'+P.logi.maxPossibleSilos+'</b> (זמן אופליין מקסימלי: '+fmtWait(P.logi.maxSiloMins)+')');
  if(P.collegg.unlocked.length>0){
   var cTags=P.collegg.unlocked.map(function(x){return esc(x.name)+' ('+x.tier+')'}).join(', ');
