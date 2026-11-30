@@ -155,7 +155,7 @@ details summary::-webkit-details-marker{display:none}
 </script>
 </head><body><main>
 <header>
-<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 109</span></h1>
+<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 110</span></h1>
 <div>
 <button class="icon-btn" id="btn-ref" title="רענן עכשיו">↻ רענן</button>
 <button class="icon-btn" id="btn-eid" title="החלף EID">EID</button>
@@ -903,11 +903,31 @@ async function fetchPeriodicals(eid,b){
   Object.keys(syncMap).forEach(function(id){if($(id) && !manualEventOverrides[id])$(id).checked=syncMap[id]});
   if($('ev-source-note'))$('ev-source-note').innerHTML='<b>אירועים יומיים פעילים (סונכרנו אוטומטית משרתי המשחק!):</b>';
   return parsed;
- }catch(e){
-  applyDefaultEventsIfUnset();
-  return null;
- }
-}
+  }catch(e){applyDefaultEventsIfUnset();return null;}
+  }
+  var liveContractsArchive=null,archiveSyncNote='not_run';
+  async function fetchContractsArchive(eid){
+  try{
+  var R=await getRoot(),cleanEid=eid.indexOf('mk2!')===0?eid.slice(4):eid,Req=null,msg=null;
+  var rinfo={eiUserId:cleanEid,clientVersion:73,version:'1.35.8',build:'111346',platform:'IOS'};
+  try{Req=R.lookupType('ei.ContractsArchiveRequest');msg=Req.create({rinfo:rinfo,userId:cleanEid,clientVersion:73});}
+  catch(e){Req=R.lookupType('ei.BasicRequestInfo');msg=Req.create(rinfo);}
+  var Res=R.lookupType('ei.ContractsArchive'),bytes=Req.encode(msg).finish(),bin='';
+  for(var i=0;i<bytes.length;i++)bin+=String.fromCharCode(bytes[i]);
+  var b64=btoa(bin),notes=[],eps=['/proxy?endpoint=ei/get_contracts_archive','/proxy?path=/ei/get_contracts_archive','/proxy?url=https://www.auxbrain.com/ei/get_contracts_archive','/proxy/ei/get_contracts_archive'];
+  for(var k=0;k<eps.length;k++){
+  try{var r=await postTo(eps[k],b64,false);if(!r.ok)r=await postTo(eps[k],b64,true);
+  if(!r.ok){notes.push(eps[k]+':http_'+r.status);continue;}
+  var txt=(await r.text()).trim();if(!txt||txt.indexOf('<')===0){notes.push(eps[k]+':empty');continue;}
+  var dec=await decodeAuthMsg(R,Res,txt);
+  if(dec&&Array.isArray(dec.archive)){liveContractsArchive=dec.archive;archiveSyncNote='ok ('+eps[k]+', '+dec.archive.length+')';
+  dec.archive.forEach(function(ac){var ak=ac&&ac.contract;if(ak&&ak.identifier&&ak.name)liveContractNames[ak.identifier]=ak.name;});return dec.archive;}
+  notes.push(eps[k]+':no_archive');
+  }catch(er){notes.push(eps[k]+':err_'+(er&&er.message?er.message:'dec'));}
+  }
+  archiveSyncNote=notes.join(' | ')||'no_archive';return null;
+  }catch(e){archiveSyncNote='err_'+(e&&e.message?e.message:'unknown');return null;}
+  }
 
 var TH=[0,30,80,160,280,400,520,700,900,1100,1320,1560,1840];
 function homeFarm(b){var f=b.farms||[];for(var i=0;i<f.length;i++){if(f[i].farmType==='HOME')return f[i]}return f[0]||b.sim||{}}
@@ -3953,12 +3973,19 @@ function plan(b,R){
  }
 
  var cs=rawContracts;
- var archList=(b.contracts&&b.contracts.archive)||[];
- var archivedMap={};
- archList.forEach(function(ac){
-  var ak=ac.contract||{},aid=ac.contractIdentifier||ak.identifier||'';
-  if(aid)archivedMap[aid]=ac;
- });
+ var backupArchList=(b.contracts&&b.contracts.archive)||[],archivedMap={},archNoId=[];
+ function addArchItem(ac){
+ if(!ac)return;
+ var ak=ac.contract||{},aid=ac.contractIdentifier||ak.identifier||'';
+ if(!aid){archNoId.push(ac);return;}
+ var prev=archivedMap[aid];
+ if(!prev){archivedMap[aid]=ac;return;}
+ var cxpNew=Number((ac.evaluation&&ac.evaluation.cxp)||ac.cxp||0);
+ var cxpOld=Number((prev.evaluation&&prev.evaluation.cxp)||prev.cxp||0);
+ if(cxpNew>=cxpOld)archivedMap[aid]=ac;
+ }
+ backupArchList.forEach(addArchItem);(liveContractsArchive||[]).forEach(addArchItem);
+ var archList=Object.keys(archivedMap).map(function(k){return archivedMap[k]}).concat(archNoId);
 
  var act=cs.filter(function(c){return c.accepted&&!c.cancelled&&!c.coopContributionFinalized});
  var activeIds={};
@@ -4347,30 +4374,30 @@ function plan(b,R){
  }
  var gradeOrder=['GRADE_C','GRADE_B','GRADE_A','GRADE_AA','GRADE_AAA'];
  var gradeRankMap={GRADE_C:1,GRADE_B:2,GRADE_A:3,GRADE_AA:4,GRADE_AAA:5};
- var seasonBestById={},seasonsInArchive={},seasonEntries=[];
- archList.forEach(function(ac){
+ var seasonBestById={},seasonsInArchive={},seasonBestAll={},seasonEntries=[];
+ function ingestSeasonContract(ac,isArch){
+ if(!ac)return;
  var ak=ac.contract||{},aid=ac.contractIdentifier||ak.identifier||'',sid=normSeasonId(ak.seasonId||'');
+ if(!sid)return;
  var cxp=Number((ac.evaluation&&ac.evaluation.cxp)||ac.cxp||0);
- if(sid){
- if(!seasonsInArchive[sid])seasonsInArchive[sid]={count:0,cs:0};
- seasonsInArchive[sid].count++;seasonsInArchive[sid].cs+=Math.round(cxp);
+ if(!isArch && cxp<=0 && sid!==latestSeason)return;
+ if(!seasonBestAll[sid])seasonBestAll[sid]={};
+ var key=aid||('i_'+Object.keys(seasonBestAll[sid]).length);
+ if(isArch || cxp>0){if(seasonBestAll[sid][key]===undefined||cxp>seasonBestAll[sid][key])seasonBestAll[sid][key]=cxp;}
  if(sid===latestSeason){
- var key=aid||('i_'+Object.keys(seasonBestById).length);
- if(seasonBestById[key]===undefined||cxp>seasonBestById[key])seasonBestById[key]=cxp;
+ if((isArch||cxp>0)&&(seasonBestById[key]===undefined||cxp>seasonBestById[key]))seasonBestById[key]=cxp;
  var eTs=Number(ac.timeAccepted||ac.coopSharedEndTime||ak.startTime||0);if(eTs>1e12)eTs/=1000;
  if(ac.grade&&gradeRankMap[ac.grade])seasonEntries.push({grade:ac.grade,ts:eTs});
  }
  }
- });
- act.forEach(function(ac){
- var ak=ac.contract||{},aid=ac.contractIdentifier||ak.identifier||'',sid=normSeasonId(ak.seasonId||'');
- var cxp=Number((ac.evaluation&&ac.evaluation.cxp)||ac.cxp||0);
- if(sid===latestSeason){
- if(cxp>0 && aid && (seasonBestById[aid]===undefined||cxp>seasonBestById[aid]))seasonBestById[aid]=cxp;
- var aTs=Number(ac.timeAccepted||ak.startTime||0);if(aTs>1e12)aTs/=1000;
- if(ac.grade&&gradeRankMap[ac.grade])seasonEntries.push({grade:ac.grade,ts:aTs});
- }
- });
+ archList.forEach(function(ac){ingestSeasonContract(ac,true)});
+ cs.forEach(function(ac){if(ac&&!ac.cancelled)ingestSeasonContract(ac,false)});
+ Object.keys(seasonBestAll).forEach(function(sid){var mp=seasonBestAll[sid],ks=Object.keys(mp);
+ seasonsInArchive[sid]={count:ks.length,cs:ks.reduce(function(s,k){return s+Math.round(mp[k]||0)},0)};});
+
+
+
+
  var seasonArchCount=Object.keys(seasonBestById).length;
  var seasonArchCS=Object.keys(seasonBestById).reduce(function(s,k){return s+(seasonBestById[k]||0)},0);
  var seasonActiveEstCS=0;
@@ -4417,7 +4444,15 @@ function plan(b,R){
  promoTips.push('שמור על חשבון נקי: ללא נטישת חוזה אחרי 50%, ללא אי-פעילות מעל 24 שעות (Zzz) וללא תרומה נמוכה (Leeching).');
  }
  var gradePromotion={currentGrade:String(playerGrade).replace('GRADE_',''),seasonStartGrade:String(seasonStartGrade).replace('GRADE_',''),nextGrade:nextGRaw?nextGRaw.replace('GRADE_',''):null,ebCurrent:Number(logi.ebPercent.toExponential(2)),ebRequired:nextEBReq,ebMet:ebMet,recentAvgCS:recentAvgCS,tips:promoTips};
- var seasonalCS={seasonId:(liveCurrentSeason&&liveCurrentSeason.name)||latestSeason||'נוכחית',grade:String(playerGrade).replace('GRADE_',''),currentGrade:String(playerGrade).replace('GRADE_',''),seasonStartGrade:String(seasonStartGrade).replace('GRADE_',''),targetSource:targetSource,earnedCS:Math.round(seasonArchCS),activeEstCS:Math.round(seasonActiveEstCS),projectedCS:Math.round(seasonArchCS+seasonActiveEstCS),targetCS:seasonTargetCS,remainingCS:Math.max(0,seasonTargetCS-Math.round(seasonArchCS)),pct:Number(Math.min(100,(seasonArchCS/seasonTargetCS)*100).toFixed(1)),completedCount:seasonArchCount,gradePromotion:gradePromotion,seasonsInArchive:seasonsInArchive};
+ var allTimeCSMap={};
+ archList.forEach(function(ac){var ak=ac.contract||{},aid=ac.contractIdentifier||ak.identifier||'',cxp=Number((ac.evaluation&&ac.evaluation.cxp)||ac.cxp||0);if(aid)allTimeCSMap[aid]=cxp;});
+ cs.forEach(function(ac){if(!ac)return;var ak=ac.contract||{},aid=ac.contractIdentifier||ak.identifier||'',cxp=Number((ac.evaluation&&ac.evaluation.cxp)||ac.cxp||0);
+ if(aid&&cxp>0&&(allTimeCSMap[aid]===undefined||cxp>allTimeCSMap[aid]))allTimeCSMap[aid]=cxp;});
+ var totalAllTimeCS=Math.round(Object.keys(allTimeCSMap).reduce(function(s,k){return s+(allTimeCSMap[k]||0)},0)
+ +archNoId.reduce(function(s,ac){return s+Number((ac.evaluation&&ac.evaluation.cxp)||ac.cxp||0)},0));
+ var archiveDebug={syncNote:archiveSyncNote,serverArchiveCount:Array.isArray(liveContractsArchive)?liveContractsArchive.length:0,
+ backupArchiveCount:backupArchList.length,mergedArchiveCount:archList.length,totalAllTimeCS:totalAllTimeCS,seasonsSummary:seasonsInArchive};
+ var seasonalCS={seasonId:(liveCurrentSeason&&liveCurrentSeason.name)||latestSeason||'נוכחית',grade:String(playerGrade).replace('GRADE_',''),currentGrade:String(playerGrade).replace('GRADE_',''),seasonStartGrade:String(seasonStartGrade).replace('GRADE_',''),targetSource:targetSource,earnedCS:Math.round(seasonArchCS),activeEstCS:Math.round(seasonActiveEstCS),projectedCS:Math.round(seasonArchCS+seasonActiveEstCS),targetCS:seasonTargetCS,remainingCS:Math.max(0,seasonTargetCS-Math.round(seasonArchCS)),pct:Number(Math.min(100,(seasonArchCS/seasonTargetCS)*100).toFixed(1)),completedCount:seasonArchCount,gradePromotion:gradePromotion,seasonsInArchive:seasonsInArchive,archiveDebug:archiveDebug};
  return {CD:CD,availContracts:availContracts,bestPointsRec:bestPointsRec,contractSlotInfo:contractSlotInfo,parallelMode:parallelMode,a:a,avail:avail,ships:ships,E:E,C:C,virt:virt,act:act.length,activeRunning:activeRunning.length,permitTier:permitTier,shipSlots:shipSlots,free:free,busy:busy2,g:g,sim:sim,db:db,fuelInfo:fuelInfo,fuelPrestigeDec:fuelPrestigeDec,shipFuelAdvice:shipFuelAdvice,logi:logi,eggProg:eggProg,cash:cash,art:art,artCtx:artCtx,isArtOptimal:isArtOptimal,stoneOpt:stoneOpt,prestigeInfo:prestigeInfo,boostInfo:boostInfo,macro:macro,trophies:trophies,events:events,collegg:collegg,geSpecRec:geSpecRec,keepOneWD:keepOneWD,piggyInfo:piggyInfo,seasonalCS:seasonalCS};
 }
 
@@ -4496,8 +4531,8 @@ function copyDiag(){
   steps:P.bestPointsRec.playbook?P.bestPointsRec.playbook.steps:[]
  }:null;
   var diag={
- version:'v109',
-   playerState:{
+  version:'v110',
+  playerState:{
    ebPercent:Number(P.logi.ebPercent.toExponential(3)),
    farmerRole:P.logi.farmerRole,
    soulEggs:P.prestigeInfo.curSE,
@@ -4953,9 +4988,10 @@ var P=plan(b,R),a=P.a,h='';
  var gLbl=(sc.seasonStartGrade && sc.currentGrade && sc.seasonStartGrade!==sc.currentGrade)
  ?('פתיחת עונה: <b>'+esc(sc.seasonStartGrade)+'</b> (יעד PE לפי '+esc(sc.seasonStartGrade)+') • דרגה נוכחית: <b>'+esc(sc.currentGrade)+'</b>')
  :('דרגה: <b>'+esc(sc.currentGrade||sc.grade||'—')+'</b>');
+ var allCsTxt=(sc.archiveDebug&&sc.archiveDebug.totalAllTimeCS>0)?(' • סה"כ CS כללי: <b>'+fmt(sc.archiveDebug.totalAllTimeCS)+'</b> ('+sc.archiveDebug.mergedArchiveCount+' חוזים)'):'';
  h+='<div class="status-banner '+(scDone?'do':'hold')+'"><b>יעד עונתי (Goal 4 • PE עונתי): '+fmt(sc.earnedCS)+' / '+fmt(sc.targetCS)+' CS ('+sc.pct+'%)</b>';
  h+='<div class="prog-bar"><div class="prog-fill '+(scDone?'ok':'')+'" style="width:'+sc.pct+'%"></div></div>';
- h+='<small>עונה: '+esc(sc.seasonId)+' • '+gLbl+' • '+sc.completedCount+' חוזים בארכיון'+(sc.activeEstCS>0?' • צפי עם פעילים: <b>'+fmt(sc.projectedCS)+' CS</b>':'')+(sc.remainingCS>0?' • נותרו '+fmt(sc.remainingCS)+' CS':' • היעד הושג! ✓')+'</small>';
+ h+='<small>עונה: '+esc(sc.seasonId)+' • '+gLbl+' • '+sc.completedCount+' חוזים בארכיון'+allCsTxt+(sc.activeEstCS>0?' • צפי עם פעילים: <b>'+fmt(sc.projectedCS)+' CS</b>':'')+(sc.remainingCS>0?' • נותרו '+fmt(sc.remainingCS)+' CS':' • היעד הושג! ✓')+'</small>';
  if(gp.currentGrade){
  var gpTitle=gp.nextGrade?('קידום דרגה ('+esc(gp.currentGrade)+' → '+esc(gp.nextGrade)+'):'):('דרגה מקסימלית ('+esc(gp.currentGrade)+'):');
  h+='<details class="c-fold" style="margin-top:6px"><summary class="c-fold-sum"><span>'+gpTitle+' מה צריך כדי להתקדם?</span><span>▼</span></summary>';
@@ -5348,10 +5384,10 @@ async function run(eid,isAuto){
  busy=true;
  if(!isAuto){$('out').innerHTML='<p class="note">טוען נתונים מהשרת...</p>';$('sync').textContent=''}
  try{
-  if(!isAuto)sset('eid',eid);
+  if(!isAuto){sset('eid',eid);liveContractsArchive=null;archiveSyncNote='loading';}
   $('eid').value=eid;
   $('eid-bar').style.display='none';
-  var res=await Promise.all([load(eid),getRes(),fetchPeriodicals(eid,last)]);
+  var res=await Promise.all([load(eid),getRes(),fetchPeriodicals(eid,last),fetchContractsArchive(eid)]);
   last=res[0];RES=res[1];
   await fetchCoopStatuses(eid,last);
   nextPollAt=Date.now()+20000;
