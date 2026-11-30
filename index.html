@@ -155,7 +155,7 @@ details summary::-webkit-details-marker{display:none}
 </script>
 </head><body><main>
 <header>
-<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 111</span></h1>
+<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 112</span></h1>
 <div>
 <button class="icon-btn" id="btn-ref" title="רענן עכשיו">↻ רענן</button>
 <button class="icon-btn" id="btn-eid" title="החלף EID">EID</button>
@@ -3982,7 +3982,12 @@ function plan(b,R){
  if(!prev){archivedMap[aid]=ac;return;}
  var cxpNew=Number((ac.evaluation&&ac.evaluation.cxp)||ac.cxp||0);
  var cxpOld=Number((prev.evaluation&&prev.evaluation.cxp)||prev.cxp||0);
- if(cxpNew>=cxpOld)archivedMap[aid]=ac;
+ if(cxpNew>=cxpOld){
+ var mrg=Object.assign({},prev,ac);
+ if(!mrg.contract&&prev.contract)mrg.contract=prev.contract;
+ if(!mrg.timeAccepted&&prev.timeAccepted)mrg.timeAccepted=prev.timeAccepted;
+ archivedMap[aid]=mrg;
+ }
  }
  backupArchList.forEach(addArchItem);(liveContractsArchive||[]).forEach(addArchItem);
  var archList=Object.keys(archivedMap).map(function(k){return archivedMap[k]}).concat(archNoId);
@@ -4366,7 +4371,7 @@ function plan(b,R){
  var latestSeason=normSeasonId((liveCurrentSeason&&liveCurrentSeason.id)||''),bestRank=seasonRank(latestSeason);
  if(!latestSeason){
  archList.concat(act).concat(cs).forEach(function(ac){
- var sid=normSeasonId((ac.contract&&ac.contract.seasonId)||'');
+ var sid=normSeasonId((ac.evaluation&&ac.evaluation.seasonId)||(ac.contract&&ac.contract.seasonId)||'');
  var rk=seasonRank(sid);
  if(rk>bestRank){bestRank=rk;latestSeason=sid;}
  });
@@ -4377,17 +4382,21 @@ function plan(b,R){
  var seasonBestById={},seasonsInArchive={},seasonBestAll={},seasonEntries=[];
  function ingestSeasonContract(ac,isArch){
  if(!ac)return;
- var ak=ac.contract||{},aid=ac.contractIdentifier||ak.identifier||'',sid=normSeasonId(ak.seasonId||'');
+ var ak=ac.contract||{},ev=ac.evaluation||{},aid=ac.contractIdentifier||ak.identifier||'';
+ var sid=normSeasonId(ev.seasonId||ak.seasonId||'');
  if(!sid)return;
- var cxp=Number((ac.evaluation&&ac.evaluation.cxp)||ac.cxp||0);
+ if(ac.evaluation && ev.countedInSeason===false)return;
+ var cxp=Number(ev.cxp||ac.cxp||0);
  if(!isArch && cxp<=0 && sid!==latestSeason)return;
  if(!seasonBestAll[sid])seasonBestAll[sid]={};
  var key=aid||('i_'+Object.keys(seasonBestAll[sid]).length);
  if(isArch || cxp>0){if(seasonBestAll[sid][key]===undefined||cxp>seasonBestAll[sid][key])seasonBestAll[sid][key]=cxp;}
  if(sid===latestSeason){
  if((isArch||cxp>0)&&(seasonBestById[key]===undefined||cxp>seasonBestById[key]))seasonBestById[key]=cxp;
- var eTs=Number(ac.timeAccepted||ac.coopSharedEndTime||ak.startTime||0);if(eTs>1e12)eTs/=1000;
- if(ac.grade&&gradeRankMap[ac.grade])seasonEntries.push({grade:ac.grade,ts:eTs});
+ var eTs=Number(ac.timeAccepted||ac.coopSharedEndTime||ev.evaluationStartTime||ak.startTime||0);if(eTs>1e12)eTs/=1000;
+ var gCands=[ac.grade,ev.grade].filter(function(gr){return gr&&gradeRankMap[gr]});
+ if(gCands.length){gCands.sort(function(a,b){return gradeRankMap[a]-gradeRankMap[b]});
+ seasonEntries.push({grade:gCands[0],ts:eTs});}
  }
  }
  archList.forEach(function(ac){ingestSeasonContract(ac,true)});
@@ -4404,8 +4413,8 @@ function plan(b,R){
  CD.forEach(function(d){
  if(!d.waitingCoop&&d.liveCoop&&d.liveCoop.estCS>0){
  var rawC=act.filter(function(x){return ((x.contract&&x.contract.identifier)||x.contractIdentifier)===d.id})[0];
- var sid=normSeasonId((rawC&&rawC.contract&&rawC.contract.seasonId)||'');
- if(sid===latestSeason)seasonActiveEstCS+=d.liveCoop.estCS;
+ var sid=normSeasonId((rawC&&rawC.evaluation&&rawC.evaluation.seasonId)||(rawC&&rawC.contract&&rawC.contract.seasonId)||'');
+ if(sid===latestSeason)seasonActiveEstCS+=Math.max(0,d.liveCoop.estCS-(seasonBestById[d.id]||0));
  }
  });
  var playerGrade=(b.contracts&&b.contracts.lastGraded)||'';
@@ -4416,15 +4425,23 @@ function plan(b,R){
  if(tx!==ty)return tx-ty;
  return (gradeRankMap[x.grade]||9)-(gradeRankMap[y.grade]||9);
  });
- var seasonStartGrade=(seasonEntries.length&&seasonEntries[0].grade)||playerGrade;
+ var sInfos=(b.contracts&&Array.isArray(b.contracts.seasonInfos))?b.contracts.seasonInfos:[];
+ var curSI=sInfos.filter(function(si){return normSeasonId(si.id||si.seasonId)===latestSeason})[0]||null;
+ var seasonStartGrade=(curSI&&curSI.startingGrade&&gradeRankMap[curSI.startingGrade]?curSI.startingGrade:null)||(seasonEntries.length&&seasonEntries[0].grade)||playerGrade;
  var targetGrade=seasonStartGrade||playerGrade;
- var gradeTargets={GRADE_C:50000,GRADE_B:100000,GRADE_A:180000,GRADE_AA:280000,GRADE_AAA:400000};
- var seasonTargetCS=gradeTargets[targetGrade]||400000,targetSource='grade_fallback';
+ var peFb={GRADE_C:15000,GRADE_B:40000,GRADE_A:90000,GRADE_AA:165000,GRADE_AAA:260000};
+ var maxFb={GRADE_C:30000,GRADE_B:80000,GRADE_A:160000,GRADE_AA:280000,GRADE_AAA:420000};
+ var peTargetCS=peFb[targetGrade]||260000,maxTargetCS=maxFb[targetGrade]||420000,targetSource='grade_fallback',goalsTotal=5,goalsMet=0;
  if(liveCurrentSeason && Array.isArray(liveCurrentSeason.gradeGoals)){
  var gg=liveCurrentSeason.gradeGoals.filter(function(x){return x.grade===targetGrade})[0]||liveCurrentSeason.gradeGoals[liveCurrentSeason.gradeGoals.length-1];
  var gls=(gg&&gg.goals)||[];
+ if(gls.length){
+ goalsTotal=gls.length;goalsMet=gls.filter(function(x){return seasonArchCS>=Number(x.cxp||0)}).length;
  var peGoal=gls.filter(function(x){return x.rewardType==='EGGS_OF_PROPHECY'})[0]||gls[gls.length-1];
- if(peGoal && Number(peGoal.cxp)>0){seasonTargetCS=Math.round(Number(peGoal.cxp));targetSource='server';}
+ var lastGoal=gls[gls.length-1];
+ if(peGoal && Number(peGoal.cxp)>0){peTargetCS=Math.round(Number(peGoal.cxp));targetSource='server';}
+ if(lastGoal && Number(lastGoal.cxp)>0){maxTargetCS=Math.round(Number(lastGoal.cxp));targetSource='server';}
+ }
  }
  var curGIdx=gradeOrder.indexOf(playerGrade);
  var nextGRaw=(curGIdx>=0&&curGIdx<gradeOrder.length-1)?gradeOrder[curGIdx+1]:null;
@@ -4454,7 +4471,13 @@ function plan(b,R){
  var totalAllTimeCS=Math.max(rawTotalAllTimeCS,bTotalCS);
  var archiveDebug={syncNote:archiveSyncNote,serverArchiveCount:Array.isArray(liveContractsArchive)?liveContractsArchive.length:0,
  backupArchiveCount:backupArchList.length,mergedArchiveCount:archList.length,totalAllTimeCS:totalAllTimeCS,seasonsSummary:seasonsInArchive};
- var seasonalCS={seasonId:(liveCurrentSeason&&liveCurrentSeason.name)||latestSeason||'נוכחית',grade:String(playerGrade).replace('GRADE_',''),currentGrade:String(playerGrade).replace('GRADE_',''),seasonStartGrade:String(seasonStartGrade).replace('GRADE_',''),targetSource:targetSource,earnedCS:Math.round(seasonArchCS),activeEstCS:Math.round(seasonActiveEstCS),projectedCS:Math.round(seasonArchCS+seasonActiveEstCS),targetCS:seasonTargetCS,remainingCS:Math.max(0,seasonTargetCS-Math.round(seasonArchCS)),pct:Number(Math.min(100,(seasonArchCS/seasonTargetCS)*100).toFixed(1)),completedCount:seasonArchCount,gradePromotion:gradePromotion,seasonsInArchive:seasonsInArchive,archiveDebug:archiveDebug};
+ var eRnd=Math.round(seasonArchCS),bTgt=(eRnd>=peTargetCS)?maxTargetCS:peTargetCS;
+ var seasonalCS={seasonId:(liveCurrentSeason&&liveCurrentSeason.name)||latestSeason||'נוכחית',grade:String(playerGrade).replace('GRADE_',''),
+ currentGrade:String(playerGrade).replace('GRADE_',''),seasonStartGrade:String(seasonStartGrade).replace('GRADE_',''),targetSource:targetSource,
+ earnedCS:eRnd,activeEstCS:Math.round(seasonActiveEstCS),projectedCS:Math.round(seasonArchCS+seasonActiveEstCS),targetCS:peTargetCS,peTargetCS:peTargetCS,
+ maxTargetCS:maxTargetCS,remainingCS:Math.max(0,peTargetCS-eRnd),remainingMaxCS:Math.max(0,maxTargetCS-eRnd),goalsMet:goalsMet,goalsTotal:goalsTotal,
+ pct:Number(Math.min(100,(eRnd/Math.max(1,bTgt))*100).toFixed(1)),completedCount:seasonArchCount,gradePromotion:gradePromotion,
+ seasonsInArchive:seasonsInArchive,archiveDebug:archiveDebug};
  return {CD:CD,availContracts:availContracts,bestPointsRec:bestPointsRec,contractSlotInfo:contractSlotInfo,parallelMode:parallelMode,a:a,avail:avail,ships:ships,E:E,C:C,virt:virt,act:act.length,activeRunning:activeRunning.length,permitTier:permitTier,shipSlots:shipSlots,free:free,busy:busy2,g:g,sim:sim,db:db,fuelInfo:fuelInfo,fuelPrestigeDec:fuelPrestigeDec,shipFuelAdvice:shipFuelAdvice,logi:logi,eggProg:eggProg,cash:cash,art:art,artCtx:artCtx,isArtOptimal:isArtOptimal,stoneOpt:stoneOpt,prestigeInfo:prestigeInfo,boostInfo:boostInfo,macro:macro,trophies:trophies,events:events,collegg:collegg,geSpecRec:geSpecRec,keepOneWD:keepOneWD,piggyInfo:piggyInfo,seasonalCS:seasonalCS};
 }
 
@@ -4533,7 +4556,7 @@ function copyDiag(){
   steps:P.bestPointsRec.playbook?P.bestPointsRec.playbook.steps:[]
  }:null;
   var diag={
-  version:'v111',
+  version:'v112',
   playerState:{
    ebPercent:Number(P.logi.ebPercent.toExponential(3)),
    farmerRole:P.logi.farmerRole,
@@ -4986,14 +5009,21 @@ var P=plan(b,R),a=P.a,h='';
  h+='<div class="status-banner hold"><b>שומר סלוטים פעיל:</b><small>בעוד '+hrs(slotInf.nextDrop.secsLeft)+' יוצא '+esc(slotInf.nextDrop.label)+'. הימנע מ-Points Replay כדי לא לתקוע סלוט.</small></div>';
  }
  if(P.seasonalCS){
- var sc=P.seasonalCS,scDone=(sc.earnedCS>=sc.targetCS),gp=sc.gradePromotion||{};
+ var sc=P.seasonalCS,peDone=(sc.earnedCS>=sc.peTargetCS),allDone=(sc.earnedCS>=sc.maxTargetCS),gp=sc.gradePromotion||{};
  var gLbl=(sc.seasonStartGrade && sc.currentGrade && sc.seasonStartGrade!==sc.currentGrade)
- ?('פתיחת עונה: <b>'+esc(sc.seasonStartGrade)+'</b> (יעד PE לפי '+esc(sc.seasonStartGrade)+') • דרגה נוכחית: <b>'+esc(sc.currentGrade)+'</b>')
+ ?('פתיחת עונה: <b>'+esc(sc.seasonStartGrade)+'</b> (יעדים לפי '+esc(sc.seasonStartGrade)+') • דרגה נוכחית: <b>'+esc(sc.currentGrade)+'</b>')
  :('דרגה: <b>'+esc(sc.currentGrade||sc.grade||'—')+'</b>');
  var allCsTxt=(sc.archiveDebug&&sc.archiveDebug.totalAllTimeCS>0)?(' • סה"כ CS כללי: <b>'+fmt(sc.archiveDebug.totalAllTimeCS)+'</b> ('+sc.archiveDebug.mergedArchiveCount+' חוזים)'):'';
- h+='<div class="status-banner '+(scDone?'do':'hold')+'"><b>יעד עונתי (Goal 4 • PE עונתי): '+fmt(sc.earnedCS)+' / '+fmt(sc.targetCS)+' CS ('+sc.pct+'%)</b>';
- h+='<div class="prog-bar"><div class="prog-fill '+(scDone?'ok':'')+'" style="width:'+sc.pct+'%"></div></div>';
- h+='<small>עונה: '+esc(sc.seasonId)+' • '+gLbl+' • '+sc.completedCount+' חוזים בארכיון'+allCsTxt+(sc.activeEstCS>0?' • צפי עם פעילים: <b>'+fmt(sc.projectedCS)+' CS</b>':'')+(sc.remainingCS>0?' • נותרו '+fmt(sc.remainingCS)+' CS':' • היעד הושג! ✓')+'</small>';
+ var headTxt=allDone
+ ?('יעד עונתי: '+fmt(sc.earnedCS)+' / '+fmt(sc.maxTargetCS)+' CS (100% • כל '+sc.goalsTotal+'/'+sc.goalsTotal+' היעדים הושלמו! ✓)')
+ :(peDone
+ ?('יעד עונתי (PE הושג ✓ • סוף עונה): '+fmt(sc.earnedCS)+' / '+fmt(sc.maxTargetCS)+' CS ('+sc.pct+'%)')
+ :('יעד עונתי (PE עונתי): '+fmt(sc.earnedCS)+' / '+fmt(sc.peTargetCS)+' CS ('+sc.pct+'%)'));
+ var msTxt=' • PE: '+fmt(sc.peTargetCS)+(peDone?' ✓':'')+' • סוף עונה: '+fmt(sc.maxTargetCS)+(allDone?' ✓':'');
+ var remTxt=!peDone?(' • נותרו '+fmt(sc.remainingCS)+' CS ל-PE'):(!allDone?(' • נותרו '+fmt(sc.remainingMaxCS)+' CS לסיום העונה'):' • כל פרסי העונה הושלמו! ✓');
+ h+='<div class="status-banner '+(peDone?'do':'hold')+'"><b>'+headTxt+'</b>';
+ h+='<div class="prog-bar"><div class="prog-fill '+(peDone?'ok':'')+'" style="width:'+sc.pct+'%"></div></div>';
+ h+='<small>עונה: '+esc(sc.seasonId)+' • '+gLbl+msTxt+' • '+sc.completedCount+' חוזים בעונה'+allCsTxt+(sc.activeEstCS>0?' • צפי עם פעילים: <b>'+fmt(sc.projectedCS)+' CS</b>':'')+remTxt+'</small>';
  if(gp.currentGrade){
  var gpTitle=gp.nextGrade?('קידום דרגה ('+esc(gp.currentGrade)+' → '+esc(gp.nextGrade)+'):'):('דרגה מקסימלית ('+esc(gp.currentGrade)+'):');
  h+='<details class="c-fold" style="margin-top:6px"><summary class="c-fold-sum"><span>'+gpTitle+' מה צריך כדי להתקדם?</span><span>▼</span></summary>';
