@@ -155,7 +155,7 @@ details summary::-webkit-details-marker{display:none}
 </script>
 </head><body><main>
 <header>
-<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 110</span></h1>
+<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 111</span></h1>
 <div>
 <button class="icon-btn" id="btn-ref" title="רענן עכשיו">↻ רענן</button>
 <button class="icon-btn" id="btn-eid" title="החלף EID">EID</button>
@@ -914,7 +914,7 @@ async function fetchPeriodicals(eid,b){
   catch(e){Req=R.lookupType('ei.BasicRequestInfo');msg=Req.create(rinfo);}
   var Res=R.lookupType('ei.ContractsArchive'),bytes=Req.encode(msg).finish(),bin='';
   for(var i=0;i<bytes.length;i++)bin+=String.fromCharCode(bytes[i]);
-  var b64=btoa(bin),notes=[],eps=['/proxy?endpoint=ei/get_contracts_archive','/proxy?path=/ei/get_contracts_archive','/proxy?url=https://www.auxbrain.com/ei/get_contracts_archive','/proxy/ei/get_contracts_archive'];
+  var b64=btoa(bin),notes=[],eps=['/proxy?endpoint=ei_ctx/get_contracts_archive','/proxy?path=/ei_ctx/get_contracts_archive','/proxy?url=https://www.auxbrain.com/ei_ctx/get_contracts_archive','/proxy/ei_ctx/get_contracts_archive','/proxy?endpoint=ei/get_contracts_archive','/proxy?path=/ei/get_contracts_archive'];
   for(var k=0;k<eps.length;k++){
   try{var r=await postTo(eps[k],b64,false);if(!r.ok)r=await postTo(eps[k],b64,true);
   if(!r.ok){notes.push(eps[k]+':http_'+r.status);continue;}
@@ -4448,8 +4448,10 @@ function plan(b,R){
  archList.forEach(function(ac){var ak=ac.contract||{},aid=ac.contractIdentifier||ak.identifier||'',cxp=Number((ac.evaluation&&ac.evaluation.cxp)||ac.cxp||0);if(aid)allTimeCSMap[aid]=cxp;});
  cs.forEach(function(ac){if(!ac)return;var ak=ac.contract||{},aid=ac.contractIdentifier||ak.identifier||'',cxp=Number((ac.evaluation&&ac.evaluation.cxp)||ac.cxp||0);
  if(aid&&cxp>0&&(allTimeCSMap[aid]===undefined||cxp>allTimeCSMap[aid]))allTimeCSMap[aid]=cxp;});
- var totalAllTimeCS=Math.round(Object.keys(allTimeCSMap).reduce(function(s,k){return s+(allTimeCSMap[k]||0)},0)
+ var rawTotalAllTimeCS=Math.round(Object.keys(allTimeCSMap).reduce(function(s,k){return s+(allTimeCSMap[k]||0)},0)
  +archNoId.reduce(function(s,ac){return s+Number((ac.evaluation&&ac.evaluation.cxp)||ac.cxp||0)},0));
+ var bTotalCS=Math.round(Number((b.contracts&&(b.contracts.lastGradedCxp||b.contracts.cxp||b.contracts.totalCxp||b.contracts.seasonalCxp))||0));
+ var totalAllTimeCS=Math.max(rawTotalAllTimeCS,bTotalCS);
  var archiveDebug={syncNote:archiveSyncNote,serverArchiveCount:Array.isArray(liveContractsArchive)?liveContractsArchive.length:0,
  backupArchiveCount:backupArchList.length,mergedArchiveCount:archList.length,totalAllTimeCS:totalAllTimeCS,seasonsSummary:seasonsInArchive};
  var seasonalCS={seasonId:(liveCurrentSeason&&liveCurrentSeason.name)||latestSeason||'נוכחית',grade:String(playerGrade).replace('GRADE_',''),currentGrade:String(playerGrade).replace('GRADE_',''),seasonStartGrade:String(seasonStartGrade).replace('GRADE_',''),targetSource:targetSource,earnedCS:Math.round(seasonArchCS),activeEstCS:Math.round(seasonActiveEstCS),projectedCS:Math.round(seasonArchCS+seasonActiveEstCS),targetCS:seasonTargetCS,remainingCS:Math.max(0,seasonTargetCS-Math.round(seasonArchCS)),pct:Number(Math.min(100,(seasonArchCS/seasonTargetCS)*100).toFixed(1)),completedCount:seasonArchCount,gradePromotion:gradePromotion,seasonsInArchive:seasonsInArchive,archiveDebug:archiveDebug};
@@ -4531,7 +4533,7 @@ function copyDiag(){
   steps:P.bestPointsRec.playbook?P.bestPointsRec.playbook.steps:[]
  }:null;
   var diag={
-  version:'v110',
+  version:'v111',
   playerState:{
    ebPercent:Number(P.logi.ebPercent.toExponential(3)),
    farmerRole:P.logi.farmerRole,
