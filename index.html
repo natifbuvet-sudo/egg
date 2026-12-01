@@ -155,7 +155,7 @@ details summary::-webkit-details-marker{display:none}
 </script>
 </head><body><main>
 <header>
-<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 113</span></h1>
+<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 114</span></h1>
 <div>
 <button class="icon-btn" id="btn-ref" title="רענן עכשיו">↻ רענן</button>
 <button class="icon-btn" id="btn-eid" title="החלף EID">EID</button>
@@ -3273,6 +3273,9 @@ function detectBestShip(b,isVirt,events,hasFuelTank,curSE,permitTier){
  var nextMeta=nextShip?SHIP_META[nextShip]:null;
  var SHIP_SHORT_SECS={CHICKEN_ONE:1200,CHICKEN_NINE:1800,CHICKEN_HEAVY:2700,BCR:5400,QUINTILLION_CHICKEN:10800,
  CORVETTE:14400,GALENGG:21600,DEFIHENT:28800,VOYEGGER:43200,HENERPRISE:86400};
+ var isAutoShip=(!sel || sel==='auto');
+ var preferExtended=(target==='ATREGGIES' || (!isAutoShip && target==='HENERPRISE') || (target==='HENERPRISE' && curSE<5e13));
+ var durKey=preferExtended?'EXTENDED':'SHORT';
  var nextFuelPlan=null;
  if(nextMeta && nextMeta.fuels){
  var nDur=(nextShip==='ATREGGIES'||nextShip==='HENERPRISE')?'EXTENDED':'SHORT';
@@ -3292,10 +3295,7 @@ function detectBestShip(b,isVirt,events,hasFuelTank,curSE,permitTier){
  var missingSE=nextMeta?Math.max(0,nextMeta.reqSE-curSE):0;
  var estUnlockSec=missingLaunches*(SHIP_SHORT_SECS[curShipKey]||0);
 
- var isAutoShip=(!sel || sel==='auto');
  var holdShipForSE=(isAutoShip && !!nextShip && missingLaunches===0 && missingSE>0 && unlockedIdx<9 && !(events && events.missionCapacityMultiplier>1));
- var preferExtended=(target==='ATREGGIES' || (!isAutoShip && target==='HENERPRISE') || (target==='HENERPRISE' && curSE<5e13));
- var durKey=preferExtended?'EXTENDED':'SHORT';
  var missionDur=preferExtended?'Extended':'Short';
  if(events && events.missionCapacityMultiplier>1 && !preferExtended)missionDur='Short (2x Capacity!)';
 
@@ -3510,10 +3510,13 @@ function checkShipFuel(b,sim,isVirt,events,cash,logi,permitTier){
   }
  }
  var useSit=!!(sitSplits&&sitMax>0),actSplits=useSit?sitSplits:tankSplits;
+ var effCap=Math.max(0,tankCapacity-unrelatedFuel),actOne=useSit?sitOne:oneLaunchFuel;
+ var actMax=hasFuelTank&&actOne>0?Math.min(useSit?sitMax:maxLaunchesInCap,Math.floor(effCap/actOne)):0;
+ if(unrelatedFuel>0){actSplits=actSplits.map(function(sp){var idl=(costMap[sp.egg]||0)*actMax,st=tank[EGG_ORDER.indexOf(sp.egg)]||0;return {egg:sp.egg,name:sp.name,ideal:idl,toAdd:Math.max(0,idl-st),excess:Math.max(0,st-idl)};});}
  var planEggs=actSplits.map(function(sp){return {egg:sp.egg,name:sp.name,ideal:sp.ideal,toAdd:sp.toAdd,excess:sp.excess,delta:sp.excess-sp.toAdd};});
  var tankPlan={mode:useSit?'sit':'equal',pref:tankModePref,canSit:canSit,equalMaxLaunches:maxLaunchesInCap,
-  maxLaunchesInCap:useSit?sitMax:maxLaunchesInCap,oneLaunchFuel:useSit?sitOne:oneLaunchFuel,
-  unrelatedFuel:unrelatedFuel,splits:actSplits,eggs:planEggs,sitEgg:useSit?sitEggKey:null};
+ maxLaunchesInCap:actMax,oneLaunchFuel:actOne,
+ unrelatedFuel:unrelatedFuel,splits:actSplits,eggs:planEggs,sitEgg:useSit?sitEggKey:null};
  var missingBelow=fuelBreakdown.filter(function(fb){var i=EGG_ORDER.indexOf(fb.egg);return fb.missingAmt>0&&i>=0&&curEggIdx>=0&&i<curEggIdx});
  var missingAbove=fuelBreakdown.filter(function(fb){var i=EGG_ORDER.indexOf(fb.egg);return fb.missingAmt>0&&curEggIdx>=0&&i>curEggIdx});
  var totalMissingFuel=fuelBreakdown.reduce(function(s,fb){return s+fb.missingAmt},0);
@@ -4569,7 +4572,7 @@ function copyDiag(){
   }:{status:prs.status,seasonalNeedPE:prs.seasonalNeedPE,deferred:prs.deferred,
   remainingSeasonalCS:prs.remainingSeasonalCS,deferredCount:prs.deferredCount,reason:prs.reason,topDeferred:prs.topDeferred||null};
   var diag={
-  version:'v113',
+  version:'v114',
   playerState:{
    ebPercent:Number(P.logi.ebPercent.toExponential(3)),
    farmerRole:P.logi.farmerRole,
