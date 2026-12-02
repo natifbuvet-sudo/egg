@@ -155,7 +155,7 @@ details summary::-webkit-details-marker{display:none}
 </script>
 </head><body><main>
 <header>
-<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 115</span></h1>
+<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 114</span></h1>
 <div>
 <button class="icon-btn" id="btn-ref" title="רענן עכשיו">↻ רענן</button>
 <button class="icon-btn" id="btn-eid" title="החלף EID">EID</button>
@@ -1356,10 +1356,6 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
   }
  }
  var maxVehSlots=Math.min(17, 4 + extraFleet),unusedVehSlots=Math.max(0,maxVehSlots - vehs.filter(function(x){return x>=0}).length);
- var vehUsed=vehs.filter(function(x){return x>=0}).length,weakestVeh=99;
- vehs.forEach(function(v){if(v>=0&&v<weakestVeh)weakestVeh=v;});
- var canUpgradeVeh=(weakestVeh<10)||(weakestVeh===10&&!!g.hyperloopStation);
- var shipDeficitPerMin=Math.max(0,shippedLayRate-totalShipCap);
  var isHomeOrVirt=(!sim.farmType || sim.farmType==='HOME' || isVirt),adb=isVirt?((b.virtue&&b.virtue.afx)||{}):(b.artifactsDb||{});
  var fShip=(adb.missionInfos||[]).filter(function(m){return m && (!m.status || m.status===0 || m.status==='FUELING')})[0]||null,shipTaking=false,fuelRemEggs=0;
  if(fShip){
@@ -1507,8 +1503,7 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
   emptyHabSlots:emptyHabSlots,unusedVehSlots:unusedVehSlots,
   totalLayRate:totalLayRate,shippedLayRate:shippedLayRate,fuelLayRate:fuelLayRate,fuelAllocPct:Math.round(fuelFrac*100),
   fuelRemEggs:fuelRemEggs,fuelEtaMins:fuelEtaMins,fuelToNextEggMins:fuelToNextEggMins,fuelCapReachedBeforeEgg:fuelCapReachedBeforeEgg,isActivelyFueling:isActivelyFueling,shipTakingFuel:shipTaking,tankTakingFuel:tankTaking,
-  totalShipCap:totalShipCap,
-  vehUsed:vehUsed,maxVehSlots:maxVehSlots,weakestVeh:weakestVeh,canUpgradeVeh:canUpgradeVeh,shipDeficitPerMin:shipDeficitPerMin,shipUtilPct:shipUtilPct,rawPct:rawPct,rawLayVsShipPct:rawLayVsShipPct,shipBottleneck:shipBottleneck,
+  totalShipCap:totalShipCap,shipUtilPct:shipUtilPct,rawPct:rawPct,rawLayVsShipPct:rawLayVsShipPct,shipBottleneck:shipBottleneck,
   ebPercent:ebPercent,farmerRole:getFarmerRole(ebPercent),eotCount:eotCount,farmValue:farmValue,fvAt90Pct:fvAt90Pct,fvDebug:fvDebug,
   bonusPerSE:bonusPerSE,bonusPerPE:bonusPerPE,peCount:peCount,
   idleIncomePerMin:idleIncomePerMin,activeIncomePerMin:activeIncomePerMin,baseMaxRCB:baseMaxRCB,maxRCB:maxRCB,lunarMult:lunarMult,lunarBeatsActive:lunarBeatsActive,
@@ -2939,57 +2934,6 @@ function availableContractInfo(c,b,archivedMap,now,art){
  };
 }
 
-// מחירי בסיס לשדרוג/קנייה של רכב לפי סוג (אינדקס = סוג הרכב היעד).
-// מלא מהמשחק; כל עוד הערך null הקוד לא יודע אם יש מספיק כסף ויציג חלופות.
-var VEH_COST=[null,null,null,null,null,null,null,null,null,null,null,null];
-
-function shipFixPlan(L,cash,cp,vehMul,art,incomePerMin){
- if(!L||L.pop<1000||L.totalShipCap<=0||L.rawPct<85)return null;
- var plan={level:L.shipBottleneck?'alert':'info',steps:[],deficitPct:0,summary:''};
- var full=L.rawPct>=100;
- plan.deficitPct=full?Math.round(L.rawPct-100):0;
- plan.summary=(L.shipBottleneck?'צוואר בקבוק במשלוחים ('+L.rawPct.toFixed(0)+'%)':'משלוחים מתקרבים לתקרה ('+L.rawPct.toFixed(0)+'%)')
-  +(full?' — כ-'+plan.deficitPct+'% מהביצים לא נשלחות':'')
-  +' • רכבים: '+L.vehUsed+'/'+L.maxVehSlots;
- var needMoney=null,rate=Math.max(1,incomePerMin||0);
-
- // 1. מקום פנוי לרכב נוסף
- if(L.unusedVehSlots>0){
-  var addCost=2500*vehMul;
-  if(cash>=addCost)plan.steps.push('יש '+L.unusedVehSlots+' מקומות פנויים — קנה רכב נוסף ('+fmt(addCost)+', יש '+fmt(cash)+')');
-  else{plan.steps.push('יש '+L.unusedVehSlots+' מקומות פנויים אבל חסר מזומן לרכב ('+fmt(addCost)+' / '+fmt(cash)+')');needMoney=addCost-cash;}
- }else if(L.canUpgradeVeh){
-  // 2. אין מקום — שדרוג הרכב החלש ביותר
-  var nxt=L.weakestVeh+1,base=VEH_COST[nxt],uCost=(base!=null)?base*vehMul:null;
-  if(uCost===null)plan.steps.push('אין מקומות פנויים — שדרג את הרכב החלש ביותר (מחיר השדרוג לא מוגדר בטבלת VEH_COST; בדוק במשחק אם יש מספיק מזומן: '+fmt(cash)+')');
-  else if(cash>=uCost)plan.steps.push('אין מקומות פנויים — שדרג את הרכב החלש ביותר ('+fmt(uCost)+', יש '+fmt(cash)+')');
-  else{plan.steps.push('אין מקומות פנויים והשדרוג עולה '+fmt(uCost)+' (יש '+fmt(cash)+', חסרים '+fmt(uCost-cash)+')');needMoney=uCost-cash;}
- }else{
-  plan.steps.push('כל הרכבים כבר במקסימום — הדרך היחידה להגדיל משלוחים: מחקרי Shipping, Compass ואבני Quantum');
- }
-
- // 3. חלופה זולה: מחקרי shipping/fleet
- var isShipR=function(x){var c=String(x.r.categories||'');return c.indexOf('shipping_capacity')>=0||(L.unusedVehSlots===0&&c.indexOf('fleet_size')>=0);};
- var affShip=(cp&&cp.affordableList||[]).filter(isShipR)[0];
- if(affShip)plan.steps.push('בינתיים אפשר לשדרג מחקר: '+affShip.r.name+' → '+affShip.to+' ('+fmt(affShip.cost)+') — בתקציב הנוכחי');
- else if(cp&&cp.nextList){
-  var nxtShip=cp.nextList.filter(isShipR)[0];
-  if(nxtShip){var eta=Math.max(0,(nxtShip.cost-cash))/rate;
-   plan.steps.push('מחקר Shipping הבא: '+nxtShip.r.name+' → '+nxtShip.to+' ('+fmt(nxtShip.cost)+') • ~'+fmtWait(eta)+' הכנסה');}
- }
- if(needMoney!==null&&needMoney>0)plan.steps.push('זמן משוער עד שיהיה כסף לרכב: ~'+fmtWait(needMoney/rate));
-
- // 4. ארטיפקטים/אבנים
- var bo=(art&&art.bestOwned)||{};
- if(bo['INTERSTELLAR_COMPASS']&&(L.compassMissing))plan.steps.push('Compass לא מורכב בחוזה — הרכב '+bo['INTERSTELLAR_COMPASS'].name);
- var qStones=((art&&art.looseStones)||[]).filter(function(s){return s.rawName==='QUANTUM_STONE'}).reduce(function(a,s){return a+(s.qty||0)},0);
- if(qStones>0)plan.steps.push('יש '+qStones+' אבני Quantum במלאי — שבץ ב-Compass/Metronome במקום Tachyon עד שמשלוחים מתפנים');
-
- // 5. עד שנפתר
- if(full)plan.steps.push('עד שיש פתרון: אל תשקיע במחקרי הטלה/IHR — ביצים עודפות לא נשלחות ולא תורמות לחוזה');
- return plan;
-}
-
 function contractInfo(c,b,R,elv,art,now,collegg,archivedMap,boostPool){
  var k=c.contract||{},id=c.contractIdentifier||k.identifier||'';
  var name=getContractDisplayName(k,id);
@@ -3089,22 +3033,15 @@ function contractInfo(c,b,R,elv,art,now,collegg,archivedMap,boostPool){
  var anyC=(art&&art.setContract&&art.setContract[0])?art.setContract[0].name:'';
  var defLabel=defItem?defItem.name:(siabItem?(siabItem.name+' (חלופה מהמלאי)'):(anyC||'ללא Deflector במלאי'));
  var cfAlerts=[];
- var shipFix=null;
 
  if(cf && !waitingCoop){
   var cfCash=farmCash(cf);
-  var cfIdx0=(b.farms||[]).indexOf(cf);
-  var cfEq0=(cfIdx0>0&&art&&art.getSetEquippedForFarmIndex)?art.getSetEquippedForFarmIndex(cfIdx0):[];
-  var eqC=cfEq0.filter(function(x){return x.rawName==='INTERSTELLAR_COMPASS'})[0];
-  var eqM=cfEq0.filter(function(x){return x.rawName==='QUANTUM_METRONOME'})[0];
-  var haveEq=cfEq0.length>0;
   var contractArt=art?Object.assign({},art,{
-   metronomeMult:haveEq?(eqM?getMetronomeMult(eqM.level,eqM.rarity):1):(art.contractMetronomeMult||1),
-   compassMult:haveEq?(eqC?getCompassMult(eqC.level,eqC.rarity):1):(art.contractCompassMult||1),
+   metronomeMult:art.contractMetronomeMult||1,
+   compassMult:art.contractCompassMult||1,
    tachyonStoneMult:1,
    quantumStoneMult:1
   }):null;
-  var compassMissing=haveEq&&!eqC;
   cLogi=calcFarmLogistics(b,cf,lvMap(cf.commonResearch),elv,contractArt,R,collegg,permitTier,getActiveEvents());
   var cfKeepOneWD=(cLogi.habPct<95),cEv=getActiveEvents(),isCRes=(cLogi.pop<5e7);
   cp=commonPlan(R,lvMap(cf.commonResearch),false,cfCash,elv,{
@@ -3112,16 +3049,12 @@ function contractInfo(c,b,R,elv,art,now,collegg,archivedMap,boostPool){
    habPct:cLogi.habPct,lunarBeatsActive:cLogi.lunarBeatsActive,cash:cfCash,keepOneWD:cfKeepOneWD,isContractProd:!isCRes
   },cEv.commonResearchDiscount,isCRes&&art?art.puzzleCubeMult:1,(collegg&&collegg.mults&&collegg.mults.researchCost)||1);
 
-  var vehMulC=((collegg&&collegg.mults&&collegg.mults.vehCost)||1)*(1-0.05*(elv['bust_unions']||0));
-  cLogi.compassMissing=compassMissing;
-  shipFix=shipFixPlan(cLogi,cfCash,cp,vehMulC,art,Math.max(cLogi.activeIncomePerMin||0,cLogi.idleIncomePerMin||0));
   if(cp.affordableList.length){
    researchHint=cp.affordableList.slice(0,3).map(function(x){return x.r.name+' → '+x.to}).join(', ');
   }else if(cp.nextList.length){
    researchHint='הבא: '+cp.nextList[0].r.name+' → '+cp.nextList[0].to;
   }
   cfMetrics={
-   vehUsed:cLogi.vehUsed,maxVehSlots:cLogi.maxVehSlots,unusedVehSlots:cLogi.unusedVehSlots,
    pop:cLogi.pop,
    maxCap:cLogi.maxCap,
    habPct:cLogi.habPct,
@@ -3138,9 +3071,9 @@ function contractInfo(c,b,R,elv,art,now,collegg,archivedMap,boostPool){
    var cStones=optimizeStones(contractArt,cLogi);
    stoneAdvice=cStones.contractStoneAdvice+' (עומס משלוחים: '+cLogi.rawPct.toFixed(0)+'%)';
   }
-  if(shipFix){
-   cfAlerts.push(shipFix.summary);
-   if(cLogi.shipBottleneck)urgent.push([25,'משלוחים בחוזה '+name+' ('+cLogi.rawPct.toFixed(0)+'%)',shipFix.steps.slice(0,2).join(' • '),'contracts']);
+  if(cLogi.shipBottleneck){
+   cfAlerts.push('צוואר בקבוק במשלוחים ('+cLogi.shipUtilPct.toFixed(0)+'%) — קנה/שדרג משאיות');
+   if(!pointsOnly)urgent.push([25,'שחרר משלוחים בחוזה '+name+' ('+cLogi.shipUtilPct.toFixed(0)+'%)','המשאיות בחוזה עמוסות ומאטות משלוח ביצים! הוסף משאית או שדרג Shipping.','contracts']);
   }
   if(cLogi.emptyHabSlots>0 && cfCash>500){
    cfAlerts.push(cLogi.emptyHabSlots+' מקומות ריקים ללולים');
@@ -3217,12 +3150,12 @@ function contractInfo(c,b,R,elv,art,now,collegg,archivedMap,boostPool){
  }else if(boostPlan && boostPlan.unclaimedTokens>0){
   nextStep='אסוף '+boostPlan.unclaimedTokens+' טוקני בוסט בחוזה ואז: '+boostPlan.summary;
   nextStepLevel='do';
- }else if(shipFix && cLogi && cLogi.shipBottleneck){
-  nextStep=shipFix.summary+' — '+shipFix.steps.slice(0,3).join(' • ');
-  nextStepLevel='alert';
  }else if(boostPlan && boostPlan.stage==='ACTIVE_HATCHERY_BOOST'){
   nextStep=boostPlan.summary+' — '+boostPlan.detailNote;
   nextStepLevel='do';
+ }else if(cfMetrics && cfMetrics.shipBottleneck){
+  nextStep='שחרר צוואר בקבוק במשלוחים ('+cfMetrics.shipUtilPct.toFixed(0)+'%) — קנה או שדרג משאיות בחוזה';
+  nextStepLevel='alert';
  }else if(cfMetrics && cfMetrics.emptyHabSlots>0 && cfMetrics.cash>500){
   nextStep='בנה לול נוסף בחוזה ('+cfMetrics.emptyHabSlots+' מקומות ריקים)';
   nextStepLevel='alert';
@@ -3255,7 +3188,7 @@ function contractInfo(c,b,R,elv,art,now,collegg,archivedMap,boostPool){
   statusType:statusType,badgeText:badgeText,badgeClass:badgeClass,
   waitingCoop:waitingCoop,pointsOnly:pointsOnly,pointsPlaybook:pointsPlaybook,achieved:achieved,totGoals:totGoals,hasPE:rew.hasPE,needs10B:coll.needs10B,rewardsText:rew.rewardsText,
   ownAmt:ownAmt,lastRewAmt:lastRewAmt,
-  cfMetrics:cfMetrics,boostPlan:boostPlan,liveCoop:liveCoop,nextStep:nextStep,nextStepLevel:nextStepLevel,shipFix:shipFix,
+  cfMetrics:cfMetrics,boostPlan:boostPlan,liveCoop:liveCoop,nextStep:nextStep,nextStepLevel:nextStepLevel,
   actionText:actionText,researchHint:researchHint,researchPlan:cp,stoneAdvice:stoneAdvice,cfAlerts:cfAlerts,urgent:urgent
  };
 }
@@ -5203,10 +5136,6 @@ var P=plan(b,R),a=P.a,h='';
  h+='<div class="c-meta-line"><b>מעקב אישי (נתוני קו-אופ חיים לא חזרו מהשרת):</b> תרומה שלך '+fmt(d.ownAmt)+projTxt+fsTxt+'</div>';
  }
    h+='<div class="c-next '+d.nextStepLevel+'"><b>מה לעשות עכשיו:</b> '+esc(d.nextStep)+'</div>';
-   if(d.shipFix){
-    h+='<div class="status-banner '+(d.shipFix.level==='alert'?'alert':'hold')+'" style="margin:5px 0"><b>'+esc(d.shipFix.summary)+'</b><small>'
-     +d.shipFix.steps.map(function(s){return '• '+esc(s)}).join('<br>')+'</small></div>';
-   }
    if(d.boostPlan && d.boostPlan.tokenAlertText){
     var tCls=(d.boostPlan.canBoostNow||d.boostPlan.tokenStatus==='COLLECT_FIRST')?'do':'hold';
     h+='<div class="status-banner '+tCls+'" style="margin:5px 0"><b>מצב טוקנים לבוסט ('+d.boostPlan.tokensNeeded+' נדרשים):</b><small>'+esc(d.boostPlan.tokenAlertText)+'</small></div>';
