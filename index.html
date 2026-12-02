@@ -1325,11 +1325,32 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
    }
   }
  }
- var habPct=maxCap>0?Math.min(100,(pop/maxCap)*100):0;
+ var activeHabs=Math.max(1,4-emptyHabSlots);
+ var sharingLv=(elv['int_hatch_sharing']||0);
+ var sharingEffHabs=activeHabs + (4-activeHabs)*Math.min(1,0.10*sharingLv);
+ var resIhrPerHab=ihrAddPerHab * (1 + 0.05*(elv['epic_internal_incubators']||0));
+ var resIhrOnlinePerMin=resIhrPerHab * sharingEffHabs;
+ var ihrOnlinePerMin=resIhrOnlinePerMin * cm.ihr * (artInfo?artInfo.chaliceMult:1) * (artInfo?artInfo.lifeStoneMult:1) * eotMult;
+ var ihrOfflinePerMin=ihrOnlinePerMin * (1 + 0.10*(elv['int_hatch_calm']||0));
+ var silosOwned=Math.max(1,Number(sim.silosOwned)||1);
+ var maxPossibleSilos=(permitTier===3 || g.permitLevel===1)?10:2;
+ var canBuyMoreSilos=(silosOwned < maxPossibleSilos);
+ var siloCapLv=elv['silo_capacity']||0;
+ var maxSiloMins=silosOwned * (60 + 6*siloCapLv);
+ var stepTs=Number(sim.lastStepTime||b.approxTime||0);
+ var nowSec=Date.now()/1000;
+ var backupAgeSec=(stepTs>1e9)?Math.max(0,nowSec-stepTs):0;
+ var awayMins=Math.min(maxSiloMins,backupAgeSec/60);
+ var estPopNow=Math.min(maxCap,Math.floor(pop + awayMins*ihrOfflinePerMin));
+ var livePop=Math.max(pop,estPopNow);
+ var habPct=maxCap>0?Math.min(100,(livePop/maxCap)*100):0;
+ var remPop=Math.max(0,maxCap-livePop);
+ var minsToFullHabs=(remPop>0 && ihrOfflinePerMin>0)?(remPop/ihrOfflinePerMin):0;
+ var siloBottleneck=(minsToFullHabs > maxSiloMins && habPct < 97 && livePop > 1000);
 
  var layMult=resLayMult * cm.layRate * ((artInfo && artInfo.metronomeMult>1)?artInfo.metronomeMult:1) * ((artInfo && artInfo.tachyonStoneMult>1)?artInfo.tachyonStoneMult:1);
  var layRatePerChicken=2*layMult;
- var totalLayRate=pop*layRatePerChicken;
+ var totalLayRate=livePop*layRatePerChicken;
 
  var vehs=sim.vehicles||[];
  var trainLens=sim.trainLength||[];
@@ -1343,9 +1364,10 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
  }else{
   for(var j=0;j<vehs.length;j++){
    var v=vehs[j];
-   if(v===11){
-    var cars=trainLens[hlIdx]||5;
-    hlIdx++;
+ if(v===11){
+   var rawCars=(trainLens.length===vehs.length)?trainLens[j]:trainLens[hlIdx];
+   var cars=(rawCars&&rawCars>0)?rawCars:5;
+   hlIdx++;
     var carResCap=floorEps(VEH_BASE[11] * resVehBaseMult * resHoverMult * resHyperMult);
     var carActCap=floorEps(VEH_BASE[11] * resVehBaseMult * resHoverMult * resHyperMult * shipFarmMult);
     resTotalShipCap+=cars*carResCap;
@@ -1388,7 +1410,9 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
  var shippedLayRate=totalLayRate*(1-fuelFrac),fuelLayRate=totalLayRate*fuelFrac;
  var fuelEtaMins=(fuelRemEggs>0 && fuelLayRate>0)?(fuelRemEggs/fuelLayRate):0;
  var rawLayVsShipPct=totalShipCap>0?(totalLayRate/totalShipCap)*100:0,rawPct=totalShipCap>0?(shippedLayRate/totalShipCap)*100:0;
- var shipUtilPct=Math.min(100,rawPct),shipBottleneck=(pop>1000 && totalShipCap>0 && rawPct>=90),shipNearCap=(pop>1000 && totalShipCap>0 && rawPct>=80 && rawPct<90);
+ var shipUtilPct=Math.min(100,rawPct),shipBottleneck=(livePop>1000 && totalShipCap>0 && rawPct>=90),shipNearCap=(livePop>1000 && totalShipCap>0 && rawPct>=75 && rawPct<90);
+ var chickensForFullShip=(layRatePerChicken>0 && (1-fuelFrac)>0)?(totalShipCap/(layRatePerChicken*(1-fuelFrac))):0;
+ var minsToShipCap=(chickensForFullShip>livePop && chickensForFullShip<=maxCap && ihrOfflinePerMin>0)?((chickensForFullShip-livePop)/ihrOfflinePerMin):0;
 
  var curSE=Number(g.soulEggsD||g.soulEggs||0);
  var peCount=Number(g.eggsOfProphecy||0);
@@ -1403,23 +1427,12 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
  var valMult=resValMult * cm.eggVal;
  var effectiveShippedPerMin=Math.min(shippedLayRate,totalShipCap);
 
- var activeHabs=Math.max(1,4-emptyHabSlots);
- var sharingLv=(elv['int_hatch_sharing']||0);
- var sharingEffHabs=activeHabs + (4-activeHabs)*Math.min(1,0.10*sharingLv);
- var resIhrPerHab=ihrAddPerHab * (1 + 0.05*(elv['epic_internal_incubators']||0));
- var resIhrOnlinePerMin=resIhrPerHab * sharingEffHabs;
-
- var ihrOnlinePerMin=resIhrOnlinePerMin * cm.ihr * (artInfo?artInfo.chaliceMult:1) * (artInfo?artInfo.lifeStoneMult:1) * eotMult;
- var ihrOfflinePerMin=ihrOnlinePerMin * (1 + 0.10*(elv['int_hatch_calm']||0));
- var remPop=Math.max(0,maxCap-pop);
- var minsToFullHabs=(remPop>0 && ihrOfflinePerMin>0)?(remPop/ihrOfflinePerMin):0;
-
- var silosOwned=Math.max(1,Number(sim.silosOwned)||1);
- var maxPossibleSilos=(permitTier===3 || g.permitLevel===1)?10:2;
- var canBuyMoreSilos=(silosOwned < maxPossibleSilos);
- var siloCapLv=elv['silo_capacity']||0;
- var maxSiloMins=silosOwned * (60 + 6*siloCapLv);
- var siloBottleneck=(minsToFullHabs > maxSiloMins && habPct < 97 && pop > 1000);
+ var fvAtPop=calcFVForPop(livePop);
+ var estFarmValue=fvAtPop.fv;
+ var pop90=Math.max(livePop, Math.floor(maxCap * 0.90));
+ var fvAt90Pct=(pop90>0)?calcFVForPop(pop90).fv:estFarmValue;
+ var storedFV=Number(sim.farmValue||0);
+ var estFarmValueNow=estFarmValue;
 
  var baseMaxRCB=calcBaseMaxRCB(clv,elv,R);
  var resLayPerChicken=2*resLayMult;
@@ -1441,23 +1454,11 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
   };
  }
 
- var fvAtPop=calcFVForPop(pop);
- var estFarmValue=fvAtPop.fv;
- var pop90=Math.max(pop, Math.floor(maxCap * 0.90));
- var fvAt90Pct=(pop90>0)?calcFVForPop(pop90).fv:estFarmValue;
- var storedFV=Number(sim.farmValue||0);
-
- var nowSec=Date.now()/1000;
- var backupAgeSec=(b.approxTime && b.approxTime>1e9)?Math.max(0,nowSec-b.approxTime):0;
- var awayMins=Math.min(maxSiloMins,backupAgeSec/60);
- var estPopNow=Math.min(maxCap,Math.floor(pop + awayMins*ihrOfflinePerMin));
- var estFarmValueNow=(awayMins>0.1)?calcFVForPop(estPopNow).fv:estFarmValue;
-
  var farmValue=(estFarmValue>0)?estFarmValue:storedFV;
  var fEggIdx=EGG_ORDER.indexOf(sim.eggType||''),fNxtIdx=(fEggIdx>=0&&fEggIdx<EGG_ORDER.length-1)?(fEggIdx+1):-1;
  var fMaxIdx=EGG_ORDER.indexOf(g.maxEggReached||'');
  var fReqFV=(fNxtIdx>0)?((fMaxIdx>=fNxtIdx)?EGG_UPGRADE_FV[fNxtIdx]:EGG_DISCOVER_FV[fNxtIdx]):0;
- var fuelToNextEggMins=(fReqFV>0 && farmValue>0 && farmValue<fReqFV && pop>0 && totalLayRate>0)?((pop*(Math.pow(fReqFV/farmValue,1/0.6)-1))/totalLayRate):0;
+ var fuelToNextEggMins=(fReqFV>0 && farmValue>0 && farmValue<fReqFV && livePop>0 && totalLayRate>0)?((livePop*(Math.pow(fReqFV/farmValue,1/0.6)-1))/totalLayRate):0;
  var fuelCapReachedBeforeEgg=(fuelEtaMins>0 && (fuelToNextEggMins<=0 || fuelEtaMins<=fuelToNextEggMins));
  var fvDebug={
   storedFV:storedFV,
@@ -1506,7 +1507,9 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
  var vehCostMult=((cm&&cm.vehCost)||1)*(1-0.05*(elv['bust_unions']||0));
  var maxVehTier=g.hyperloopStation?11:10;
  var maxCarsPerTrain=5+(clv['graviton_coupling']||0);
- var activeVehCount=0,highestTier=0,minVehTier=99,minVehSlot=0,hlTrainCount=0,hlCarsTotal=0,minHlCars=99,minHlIdx=0,hlIter=0;
+ var activeVehCount=0,highestTier=0,minVehTier=99,minVehSlot=0,hlTrainCount=0,hlCarsTotal=0,minHlCars=99,minHlIdx=0,minHlSlot=0,hlIter=0;
+ var VEH_SLOT_MULT=[1,1.5,2.5,4.5,8,15,30,60,120,250,500,1000,2000,4500,10000,22000,50000];
+ function getVehSlotMult(sIdx){return VEH_SLOT_MULT[sIdx]||(50000*Math.pow(2.2,Math.max(0,sIdx-16)));}
  for(var vi=0;vi<vehs.length;vi++){
  var vt=vehs[vi];
  if(vt<0)continue;
@@ -1514,16 +1517,17 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
  if(vt>highestTier)highestTier=vt;
  if(vt<minVehTier){minVehTier=vt;minVehSlot=vi;}
  if(vt===11){
- var cCnt=trainLens[hlIter]||5;
+ var rawC=(trainLens.length===vehs.length)?trainLens[vi]:trainLens[hlIter];
+ var cCnt=(rawC&&rawC>0)?rawC:5;
  hlIter++;hlTrainCount++;hlCarsTotal+=cCnt;
- if(cCnt<minHlCars){minHlCars=cCnt;minHlIdx=hlIter-1;}
+ if(cCnt<minHlCars){minHlCars=cCnt;minHlIdx=hlIter-1;minHlSlot=vi;}
  }
  }
  if(activeVehCount===0)minVehTier=0;
  var cands=[];
  if(unusedVehSlots>0){
  var buyT=Math.min(maxVehTier,Math.max(1,highestTier));
- var slotSc=Math.pow(1.18,activeVehCount);
+ var slotSc=getVehSlotMult(activeVehCount);
  var buyCost=(VEH_BASE_COST[buyT]||545)*slotSc*vehCostMult;
  if(curFarmCash<buyCost){
  for(var bt=buyT-1;bt>=1;bt--){
@@ -1534,13 +1538,13 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
  cands.push({type:'NEW_SLOT',label:'הוספת '+VEH_NAME[buyT]+' (סלוט '+(activeVehCount+1)+'/'+maxVehSlots+')',cost:buyCost});
  }
  if(activeVehCount>0 && minVehTier<maxVehTier){
- var upT=minVehTier+1,upSc=Math.pow(1.18,minVehSlot);
+ var upT=minVehTier+1,upSc=getVehSlotMult(minVehSlot);
  while(upT<maxVehTier && (VEH_BASE_COST[upT+1]||Infinity)*upSc*vehCostMult<=curFarmCash)upT++;
  cands.push({type:'UPGRADE_VEH',label:'שדרוג '+VEH_NAME[minVehTier]+' → '+VEH_NAME[upT],cost:(VEH_BASE_COST[upT]||545)*upSc*vehCostMult});
  }
  if(hlTrainCount>0 && minHlCars<maxCarsPerTrain){
  var cIdx=Math.min(4,Math.max(0,minHlCars-5));
- cands.push({type:'ADD_HL_CAR',label:'הוספת קרון Hyperloop ('+(minHlCars+1)+'/'+maxCarsPerTrain+')',cost:(HL_CAR_BASE[cIdx]||2.1125e37)*Math.pow(1.18,minHlIdx)*vehCostMult});
+ cands.push({type:'ADD_HL_CAR',label:'הוספת קרון Hyperloop ('+(minHlCars+1)+'/'+maxCarsPerTrain+')',cost:(HL_CAR_BASE[cIdx]||2.1125e37)*getVehSlotMult(minHlSlot)*vehCostMult});
  }
  cands.sort(function(x,y){return x.cost-y.cost});
  var bestCand=cands[0]||null;
@@ -1563,11 +1567,11 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
  hlCarsTotal:hlCarsTotal,hlCarsMaxTotal:hlTrainCount*maxCarsPerTrain,allMaxed:allMaxed,nextVehUpgrade:nextVehUpgrade};
 
  return {
- pop:pop,maxCap:maxCap,habPct:habPct,nearFull:habPct>=85,isFull:habPct>=97,
+ pop:livePop,storedPop:pop,maxCap:maxCap,habPct:habPct,nearFull:habPct>=85,isFull:habPct>=97,
  emptyHabSlots:emptyHabSlots,unusedVehSlots:unusedVehSlots,
  totalLayRate:totalLayRate,shippedLayRate:shippedLayRate,fuelLayRate:fuelLayRate,fuelAllocPct:Math.round(fuelFrac*100),
  fuelRemEggs:fuelRemEggs,fuelEtaMins:fuelEtaMins,fuelToNextEggMins:fuelToNextEggMins,fuelCapReachedBeforeEgg:fuelCapReachedBeforeEgg,isActivelyFueling:isActivelyFueling,shipTakingFuel:shipTaking,tankTakingFuel:tankTaking,
- totalShipCap:totalShipCap,shipUtilPct:shipUtilPct,rawPct:rawPct,rawLayVsShipPct:rawLayVsShipPct,shipBottleneck:shipBottleneck,shipNearCap:shipNearCap,fleetInfo:fleetInfo,
+ totalShipCap:totalShipCap,shipUtilPct:shipUtilPct,rawPct:rawPct,rawLayVsShipPct:rawLayVsShipPct,shipBottleneck:shipBottleneck,shipNearCap:shipNearCap,minsToShipCap:minsToShipCap,fleetInfo:fleetInfo,
   ebPercent:ebPercent,farmerRole:getFarmerRole(ebPercent),eotCount:eotCount,farmValue:farmValue,fvAt90Pct:fvAt90Pct,fvDebug:fvDebug,
   bonusPerSE:bonusPerSE,bonusPerPE:bonusPerPE,peCount:peCount,
   idleIncomePerMin:idleIncomePerMin,activeIncomePerMin:activeIncomePerMin,baseMaxRCB:baseMaxRCB,maxRCB:maxRCB,lunarMult:lunarMult,lunarBeatsActive:lunarBeatsActive,
@@ -3102,12 +3106,20 @@ function contractInfo(c,b,R,elv,art,now,collegg,archivedMap,boostPool){
  var cfCash=farmCash(cf);
  var cfIdx=-1,farmsList=b.farms||[];
  for(var fi=0;fi<farmsList.length;fi++){if(farmsList[fi].farmType==='CONTRACT'&&farmsList[fi].contractId===id){cfIdx=fi;break;}}
- var cTachStoneMult=1,cQuantStoneMult=1;
+ var cTachStoneMult=1,cQuantStoneMult=1,cEqMetroMult=1,cEqCompassMult=1,cEqEmptySlots=0;
  var cfSlots=(cfIdx>0 && b.artifactsDb && b.artifactsDb.activeArtifactSets && b.artifactsDb.activeArtifactSets[cfIdx] && b.artifactsDb.activeArtifactSets[cfIdx].slots)||[];
  var invById={};((b.artifactsDb&&b.artifactsDb.inventoryItems)||[]).forEach(function(it){invById[it.itemId]=it;});
  cfSlots.forEach(function(sl){
  var it=sl&&sl.occupied&&invById[sl.itemId];
- ((it&&it.artifact&&it.artifact.stones)||[]).forEach(function(st){
+ var sp=it&&it.artifact&&it.artifact.spec;
+ var sts=(it&&it.artifact&&it.artifact.stones)||[];
+ if(sp){
+ var lv=sp.level||'INFERIOR',rr=sp.rarity||'COMMON';
+ if(sp.name==='QUANTUM_METRONOME')cEqMetroMult=Math.max(cEqMetroMult,getMetronomeMult(lv,rr));
+ if(sp.name==='INTERSTELLAR_COMPASS')cEqCompassMult=Math.max(cEqCompassMult,getCompassMult(lv,rr));
+ cEqEmptySlots+=Math.max(0,getSlotCapacity(sp)-sts.filter(function(x){return x&&x.name;}).length);
+ }
+ sts.forEach(function(st){
  if(!st||!st.name)return;
  var slv=st.level||'INFERIOR';
  if(st.name==='TACHYON_STONE')cTachStoneMult*=(TACHYON_STONE_MULT[slv]||1);
@@ -3115,8 +3127,8 @@ function contractInfo(c,b,R,elv,art,now,collegg,archivedMap,boostPool){
  });
  });
  var contractArt=art?Object.assign({},art,{
- metronomeMult:art.contractMetronomeMult||1,
- compassMult:art.contractCompassMult||1,
+ metronomeMult:cEqMetroMult,
+ compassMult:cEqCompassMult,
  tachyonStoneMult:cTachStoneMult,
  quantumStoneMult:cQuantStoneMult
  }):null;
@@ -3128,50 +3140,54 @@ function contractInfo(c,b,R,elv,art,now,collegg,archivedMap,boostPool){
  },cEv.commonResearchDiscount,isCRes&&art?art.puzzleCubeMult:1,(collegg&&collegg.mults&&collegg.mults.researchCost)||1);
 
  var fl=cLogi.fleetInfo||{},nvu=fl.nextVehUpgrade||null;
- var hasAffShipRes=cp.affordableList.some(function(x){return x.r.categories==='shipping_capacity'||x.r.categories==='fleet_size';});
+ var affShipResList=cp.affordableList.filter(function(x){return x.r.categories==='shipping_capacity'||x.r.categories==='fleet_size';});
+ var nextShipResItem=cp.nextList.filter(function(x){return x.r.categories==='shipping_capacity'||x.r.categories==='fleet_size';})[0]||null;
+ var hasAffShipRes=affShipResList.length>0;
  var hasAffValRes=cp.affordableList.some(function(x){return String(x.r.categories||'').indexOf('egg_value')>=0;});
+ var bestInvCompass=(art&&art.bestOwned&&art.bestOwned['INTERSTELLAR_COMPASS'])||null;
+ var canEquipBetterCompass=!!(bestInvCompass && (bestInvCompass.mult||1)>cEqCompassMult+0.001);
+ var looseQuantCount=(art&&art.looseStones)?art.looseStones.filter(function(s){return s.rawName==='QUANTUM_STONE'}).reduce(function(a,s){return a+(s.qty||0)},0):0;
+ var availGE=Math.max(0,((b.game&&b.game.goldenEggsEarned)||0)-((b.game&&b.game.goldenEggsSpent)||0));
  var pctStr=cLogi.rawPct.toFixed(0)+'%';
  var shipActionAdvice=null;
- if(cLogi.shipBottleneck){
+ if(cLogi.shipBottleneck || cLogi.shipNearCap){
+ var actions=[];
  if(nvu && nvu.canAfford){
- shipActionAdvice={status:'bottleneck',canAffordVeh:true,
- headline:'שחרר צוואר בקבוק במשלוחים ('+pctStr+') — קנה '+nvu.label+' ('+fmt(nvu.cost)+')',
- detail:'יש לך מספיק מזומן ('+fmt(cfCash)+') לרכישת הרכב/קרון הבא מיד.'};
- }else if(hasAffShipRes){
- var vHint=nvu&&nvu.cost>0?(' (לרכב הבא '+nvu.label+' חסרים '+fmt(nvu.missingCash)+')'):'';
- shipActionAdvice={status:'bottleneck',canAffordVeh:false,
- headline:'צוואר בקבוק במשלוחים ('+pctStr+') — קנה שדרוג Shipping עכשיו',
- detail:'המשלוחים במקסימום'+vHint+'. שדרג את מחקרי ה-Shipping שבתקציב ואל תקנה Egg Laying Rate כרגע.'};
+ actions.push('קנה/שדרג רכב מיד: '+nvu.label+' (עלות '+fmt(nvu.cost)+', יש לך '+fmt(cfCash)+')');
  }else if(nvu && nvu.needsStation){
- shipActionAdvice={status:'bottleneck',canAffordVeh:false,
- headline:'צוואר בקבוק במשלוחים ('+pctStr+') — נדרשת תחנת Hyperloop (50K GE)',
- detail:'כל הרכבים ב-Quantum Transporter. קנה Hyperloop Station או שדרג Shipping / הרכב Compass + אבני Quantum.'};
+ actions.push(availGE>=50000?'קנה Hyperloop Station ב-50,000 GE (יש לך '+fmt(availGE)+' GE) לפתיחת רכבות Hyperloop':'חסרות '+fmt(50000-availGE)+' GE לתחנת Hyperloop (50,000 GE)');
+ }else if(nvu && nvu.cost>0){
+ actions.push('הרכב/שדרוג הבא: '+nvu.label+' (עולה '+fmt(nvu.cost)+', חסר '+fmt(nvu.missingCash)+(nvu.etaMins>0?' • ~'+fmtWait(nvu.etaMins):'')+')');
  }else if(fl.allMaxed){
- shipActionAdvice={status:'bottleneck',canAffordVeh:false,
- headline:'צוואר בקבוק במשלוחים ('+pctStr+') — צי הרכבים במקסימום (17/17 Hyperloop)',
- detail:'שדרג מחקרי Shipping / Hyper Portalling או שבץ אבני Quantum / Interstellar Compass.'};
- }else{
- var costPart=nvu&&nvu.cost>0?(nvu.label+' עולה '+fmt(nvu.cost)+', יש '+fmt(cfCash)+' — חסר '+fmt(nvu.missingCash)+(nvu.etaMins>0?' (~'+fmtWait(nvu.etaMins)+')':'')):'אין מספיק מזומן לרכב הבא';
- var earnTip=hasAffValRes?'קנה בינתיים מחקרי Egg Value (להגדלת מזומן/שנייה כשהמשאיות מלאות) והרץ תרנגולות':'הרכב Compass + Quantum Stones או ארטיפקטי הכנסות (Necklace/Ankh/Vial) והרץ תרנגולות לצבירת מזומן';
- shipActionAdvice={status:'bottleneck',canAffordVeh:false,
- headline:'משלוחים במקסימום ('+pctStr+') — חסר מזומן לרכב הבא',
- detail:costPart+'. אל תקנה Egg Laying Rate (נחסם) — '+earnTip+'.'};
+ actions.push('צי הרכבים במקסימום (17/17 Hyperloop עם 10 קרונות)');
  }
- }else if(cLogi.shipNearCap){
- if(nvu && nvu.canAfford){
- shipActionAdvice={status:'near',canAffordVeh:true,
- headline:'עומס משלוחים כמעט במקסימום ('+pctStr+') — הקדם לקנות '+nvu.label+' ('+fmt(nvu.cost)+')',
- detail:'המשלוחים מתקרבים למקסימום — הרחב קיבולת עכשיו לפני שהייצור ייסתם.'};
- }else if(hasAffShipRes){
- shipActionAdvice={status:'near',canAffordVeh:false,
- headline:'עומס משלוחים כמעט במקסימום ('+pctStr+') — תעדף מחקרי Shipping',
- detail:'המשלוחים מתקרבים לתקרה — שדרג Shipping לפני הגדלת קצב הטלה.'};
- }else{
- var costPart2=nvu&&nvu.cost>0?('הרכב הבא ('+nvu.label+') עולה '+fmt(nvu.cost)+', חסר '+fmt(nvu.missingCash)):'חסר מזומן לרכב הבא';
- shipActionAdvice={status:'near',canAffordVeh:false,
- headline:'עומס משלוחים כמעט במקסימום ('+pctStr+') — צבור מזומן לרכב הבא',
- detail:costPart2+'. תעדף Egg Value / הכנסות והימנע מהגדלת הטלה עד להרחבת המשלוחים.'};
+ if(hasAffShipRes){
+ actions.push('שדרג מחקרי Shipping שבתקציב: '+affShipResList.slice(0,2).map(function(x){return x.r.name+' → '+x.to}).join(', '));
+ }else if(nextShipResItem){
+ actions.push('מחקר Shipping הבא: '+nextShipResItem.r.name+' → '+nextShipResItem.to+' (עלות '+fmt(nextShipResItem.cost)+')');
  }
+ if(canEquipBetterCompass){
+ actions.push('הרכב '+bestInvCompass.name+' בחוזה (מגדיל קיבולת משלוחים מיד)');
+ }
+ if(looseQuantCount>0 && cEqEmptySlots>0){
+ actions.push('שבץ '+Math.min(cEqEmptySlots,looseQuantCount)+' אבני Quantum בסלוטים הריקים בחוזה');
+ }else if(cTachStoneMult>1.001 && looseQuantCount>0){
+ actions.push('החלף אבני Tachyon לאבני Quantum בארטיפקטים המורכבים בחוזה');
+ }
+ if((!nvu || !nvu.canAfford) && !hasAffShipRes){
+ actions.push('קנה מחקרי Egg Value'+(hasAffValRes?' (זמינים בתקציב!)':'')+' והרץ תרנגולות / הפעל Soul Mirror לצבירת מזומן לרכב הבא');
+ }
+ actions.push('אל תקנה מחקרי Egg Laying Rate כרגע (ייחסמו בתקרת המשלוחים)');
+ var ratePair=fmt(cLogi.totalLayRate/60)+'/שנ' מתוך '+fmt(cLogi.totalShipCap/60)+'/שנ'';
+ var etaCapTxt=(!cLogi.shipBottleneck && cLogi.minsToShipCap>0)?(' • ייסתם בעוד ~'+fmtWait(cLogi.minsToShipCap)):'';
+ shipActionAdvice={
+ status:cLogi.shipBottleneck?'bottleneck':'near',
+ canAffordVeh:!!(nvu && nvu.canAfford),
+ minsToShipCap:cLogi.minsToShipCap||0,
+ headline:(cLogi.shipBottleneck?'צוואר בקבוק במשלוחים ('+pctStr+' • '+ratePair+')':'עומס משלוחים גבוה ('+pctStr+' • '+ratePair+etaCapTxt+')'),
+ detail:actions.slice(0,2).join(' • '),
+ actions:actions
+ };
  }
 
  if(cp.affordableList.length){
@@ -3201,7 +3217,7 @@ function contractInfo(c,b,R,elv,art,now,collegg,archivedMap,boostPool){
  }
  if(shipActionAdvice){
  cfAlerts.push(shipActionAdvice.headline);
- if(cLogi.shipBottleneck && !pointsOnly)urgent.push([25,shipActionAdvice.headline+' בחוזה '+name,shipActionAdvice.detail,'contracts']);
+ urgent.push([cLogi.shipBottleneck?14:18,shipActionAdvice.headline+' בחוזה '+name,shipActionAdvice.detail,'contracts']);
  }
   if(cLogi.emptyHabSlots>0 && cfCash>500){
    cfAlerts.push(cLogi.emptyHabSlots+' מקומות ריקים ללולים');
@@ -3265,7 +3281,7 @@ function contractInfo(c,b,R,elv,art,now,collegg,archivedMap,boostPool){
   actionText=coll.needs10B
    ?('הגע ל-10B אוכלוסייה בחוזה זה לנעילת בונוס Colleggtible קבוע! '+(boostPlan?boostPlan.summary:''))
    :('פעיל לפרסים ('+achieved+'/'+totGoals+' יעדים'+(timeLeft2>0?', נשארו '+hrs(timeLeft2):'')+'). '+(boostPlan?boostPlan.summary:'הרכב '+defLabel)+' ובצע עד '+runCapActive+' ריצות תרנגולות לחברים.');
-  urgent.push([(rew.hasPE||coll.needs10B)?26:31,'קדם חוזה: '+name,'הושגו '+achieved+'/'+totGoals+' יעדים'+(coll.needs10B?' (יעד Colleggtible 10B!)':(rew.hasPE?' (כולל Prophecy Egg!)':'')+'.'),'contracts']);
+  if(!shipActionAdvice)urgent.push([(rew.hasPE||coll.needs10B)?26:31,'קדם חוזה: '+name,'הושגו '+achieved+'/'+totGoals+' יעדים'+(coll.needs10B?' (יעד Colleggtible 10B!)':(rew.hasPE?' (כולל Prophecy Egg!)':'')+'.'),'contracts']);
  }
 
  if(!c.coopIdentifier){
@@ -5270,7 +5286,12 @@ var P=plan(b,R),a=P.a,h='';
  var projTxt=pf.soloProjected>d.ownAmt?(' • צפי אישי: '+fmt(pf.soloProjected)):'';
  h+='<div class="c-meta-line"><b>מעקב אישי (נתוני קו-אופ חיים לא חזרו מהשרת):</b> תרומה שלך '+fmt(d.ownAmt)+projTxt+fsTxt+'</div>';
  }
-   h+='<div class="c-next '+d.nextStepLevel+'"><b>מה לעשות עכשיו:</b> '+esc(d.nextStep)+'</div>';
+ h+='<div class="c-next '+d.nextStepLevel+'"><b>מה לעשות עכשיו:</b> '+esc(d.nextStep)+'</div>';
+   if(d.cfMetrics && d.cfMetrics.shipActionAdvice){
+   var sa=d.cfMetrics.shipActionAdvice,saCls=(sa.status==='bottleneck')?'alert':'hold';
+   var saBody=(sa.actions&&sa.actions.length)?('<ol class="playbook-list" style="margin-top:4px">'+sa.actions.map(function(st){return '<li>'+esc(st)+'</li>'}).join('')+'</ol>'):('<small>'+esc(sa.detail)+'</small>');
+   h+='<div class="status-banner '+saCls+'" style="margin:5px 0"><b>🚚 '+esc(sa.headline)+'</b>'+saBody+'</div>';
+   }
    if(d.boostPlan && d.boostPlan.tokenAlertText){
     var tCls=(d.boostPlan.canBoostNow||d.boostPlan.tokenStatus==='COLLECT_FIRST')?'do':'hold';
     h+='<div class="status-banner '+tCls+'" style="margin:5px 0"><b>מצב טוקנים לבוסט ('+d.boostPlan.tokensNeeded+' נדרשים):</b><small>'+esc(d.boostPlan.tokenAlertText)+'</small></div>';
