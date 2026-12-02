@@ -155,7 +155,7 @@ details summary::-webkit-details-marker{display:none}
 </script>
 </head><body><main>
 <header>
-<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 117.2</span></h1>
+<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 118</span></h1>
 <div>
 <button class="icon-btn" id="btn-ref" title="רענן עכשיו">↻ רענן</button>
 <button class="icon-btn" id="btn-eid" title="החלף EID">EID</button>
@@ -321,7 +321,7 @@ function calcVehicleUpgrades(vehs,trainLens,maxVehSlots,maxTrainCars,cash,elv,co
 
  function floorEps(x){return Math.floor(x+Math.max(1e-9,Math.abs(x)*1e-14));}
  function tierCapPerMin(t,cars){
- var vTierMult=(t>=10)?(resHoverMult*resHyperMult):(t===9?resHoverMult:1);
+ var vTierMult=(t===11)?(resHoverMult*resHyperMult):((t===9||t===10)?resHoverMult:1);
  if(t===11)return (cars||5)*floorEps(VEH_BASE[11]*resVehBaseMult*vTierMult*shipFarmMult);
  return floorEps(VEH_BASE[t]*resVehBaseMult*vTierMult*shipFarmMult);
  }
@@ -855,6 +855,8 @@ function getActiveEvents(){
   earningsMultiplier:cashChecked?(liveServerEvents&&liveServerEvents.earningsMultiplier>1?liveServerEvents.earningsMultiplier:2.0):1.0,
   boostDurationMultiplier:bDurChecked?(srvBDur||2.0):1.0,
   giftMultiplier:giftChecked?(srvGift||2.0):1.0,
+  habDiscount:(liveServerEvents&&liveServerEvents.habDiscount>0)?liveServerEvents.habDiscount:0.0,
+  vehicleDiscount:(liveServerEvents&&liveServerEvents.vehicleDiscount>0)?liveServerEvents.vehicleDiscount:0.0,
   fromServer:!!liveServerEvents,
   syncNote:liveEventsSyncNote,
   extraLabels:(liveServerEvents&&liveServerEvents.extraLabels)||[],
@@ -1042,8 +1044,8 @@ async function fetchPeriodicals(eid,b){
     parsed.boostDurationMultiplier=Math.max(parsed.boostDurationMultiplier,m>1?m:2.0);
    else if(t.indexOf('earnings')>=0||((t.indexOf('cash')>=0||/cash|earnings/i.test(ev.message||''))&&t.indexOf('piggy')<0))
     parsed.earningsMultiplier=Math.max(parsed.earningsMultiplier,m>1?m:2.0);
-   else if(t.indexOf('hab')>=0)parsed.extraLabels.push('-'+Math.round((discVal||0.5)*100)+'% לולים');
-   else if(t.indexOf('vehicle')>=0)parsed.extraLabels.push('-'+Math.round((discVal||0.5)*100)+'% רכבים');
+   else if(t.indexOf('hab')>=0){ parsed.habDiscount=Math.max(parsed.habDiscount||0, discVal||0.5); parsed.extraLabels.push('-'+Math.round((discVal||0.5)*100)+'% לולים'); }
+   else if(t.indexOf('vehicle')>=0){ parsed.vehicleDiscount=Math.max(parsed.vehicleDiscount||0, discVal||0.5); parsed.extraLabels.push('-'+Math.round((discVal||0.5)*100)+'% רכבים'); }
    else if(t.indexOf('gift')>=0||/generous\s*gifts|random\s*gifts|video\s*gifts/i.test(ev.message||''))
     parsed.giftMultiplier=Math.max(parsed.giftMultiplier,m>1?m:2.0);
    else if(t)parsed.extraLabels.push((m>1?m+'x ':'')+t);
@@ -1368,6 +1370,8 @@ function commonPlan(R,lv,virt,cash,elv,ctx,commonDisc,puzzleCubeMult,colleggDisc
  }
 
  buyOrder.sort(function(a,b){if(a.r.tier!==b.r.tier)return a.r.tier-b.r.tier;return b.firstScore-a.firstScore});
+ simLv=Object.assign({},lv);
+ buyOrder.forEach(function(bo){simLv[bo.r.id]=bo.to;});
  var nextShipRes=null,postOpenT=1;
  while(postOpenT<TH.length && bought(postOpenT)>=TH[postOpenT])postOpenT++;
  for(var sri=0;sri<cm.length;sri++){
@@ -1528,7 +1532,8 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
   }
  }
  var maxVehSlots=Math.min(17, 4 + extraFleet),unusedVehSlots=Math.max(0,maxVehSlots - vehs.filter(function(x){return x>=0}).length);
- var vehUp=calcVehicleUpgrades(vehs,trainLens,maxVehSlots,farmCash(sim),elv,collegg,!!g.hyperloopStation,resVehBaseMult,resHoverMult,resHyperMult,shipFarmMult);
+ var maxTrainCars=Math.min(10,5+extraTrainCars);
+ var vehUp=calcVehicleUpgrades(vehs, trainLens, maxVehSlots, maxTrainCars, farmCash(sim), elv, collegg, events, !!g.hyperloopStation, resVehBaseMult, resHoverMult, resHyperMult, shipFarmMult);
  var isHomeOrVirt=(!sim.farmType || sim.farmType==='HOME' || isVirt),adb=isVirt?((b.virtue&&b.virtue.afx)||{}):(b.artifactsDb||{});
  var fShip=(adb.missionInfos||[]).filter(function(m){return m && (!m.status || m.status===0 || m.status==='FUELING')})[0]||null,shipTaking=false,fuelRemEggs=0;
  if(fShip){
@@ -1550,7 +1555,7 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
  var isFuelEggF=(eIdxF>=0 && SHIP_ORDER.some(function(sk){var fm=SHIP_META[sk]&&SHIP_META[sk].fuels;
   return fm&&((fm.SHORT&&fm.SHORT[sim.eggType])||(fm.STANDARD&&fm.STANDARD[sim.eggType])||(fm.EXTENDED&&fm.EXTENDED[sim.eggType]))}));
  var tankOpenF=(!tankManualFull && isHomeOrVirt && eIdxF>=0 && tTotF<tCapF-1 && curTankEggF<eLimF-1);
- var tankTaking=!!(tankOpenF && (tsF.fuelingEnabled || (seF>=100000 && isFuelEggF)));
+ var tankTaking=!!(tankOpenF && tsF.fuelingEnabled); /* FIX: respect tank fuelingEnabled switch */
  if(tankTaking)fuelRemEggs+=Math.max(0,Math.min(tCapF-tTotF,eLimF-curTankEggF));
  var isActivelyFueling=!!(isHomeOrVirt && (shipTaking || tankTaking)),fSel=($('fuelPct')?$('fuelPct').value:'auto')||'auto';
  var fuelFrac=!isHomeOrVirt?0:(fSel!=='auto'?Number(fSel):(isActivelyFueling?0.90:0));
@@ -1564,19 +1569,17 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
  if(cvt===11)hlCapScan++;
  var cBase=VEH_BASE[cvt]*cUnits;
  rawCapAll+=cBase;
- var vTierMult=(cvt>=10)?(resHoverMult*resHyperMult):(cvt===9?resHoverMult:1);
+ var vTierMult=(cvt===11)?(resHoverMult*resHyperMult):((cvt===9||cvt===10)?resHoverMult:1);
  rawCapAdj+=cBase*vTierMult;
  }
- if(rawCapAll>0 && (resHoverMult>1 || resHyperMult>1)){
- totalShipCap=totalShipCap*(rawCapAdj/(rawCapAll*resHoverMult*resHyperMult));
- }
+ /* FIX: removed double hover/hyper division on totalShipCap */
  var rawLayVsShipPct=totalShipCap>0?(totalLayRate/totalShipCap)*100:0,rawPct=totalShipCap>0?(shippedLayRate/totalShipCap)*100:0;
  var shipUtilPct=Math.min(100,rawPct),shipBottleneck=(pop>1000 && totalShipCap>0 && rawPct>=90);
  var shipFreeCap=Math.max(0,totalShipCap-shippedLayRate);
  var shipOverflowRate=Math.max(0,shippedLayRate-totalShipCap);
  var shipFreePct=totalShipCap>0?Math.max(0,100-rawPct):0;
  var chickensToShipCap=(shipFreeCap>0 && layRatePerChicken>0)?Math.floor(shipFreeCap/layRatePerChicken):0;
- var minsToShipCap=(chickensToShipCap>0 && ihrOfflinePerMin>0)?(chickensToShipCap/ihrOfflinePerMin):0;
+ var minsToShipCap=0; /* FIX: computed after ihrOfflinePerMin */
  var maxTrainCars=Math.min(10,5+extraTrainCars);
  var vehCostMult=Math.max(0.05,(1-0.05*(elv['bust_unions']||0))*((collegg&&collegg.mults&&collegg.mults.vehCost)||1));
  var hasHyperloop=!!g.hyperloopStation,maxVehTier=hasHyperloop?11:10,simCashNow=farmCash(sim);
@@ -1638,6 +1641,7 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
 
  var ihrOnlinePerMin=resIhrOnlinePerMin * cm.ihr * (artInfo?artInfo.chaliceMult:1) * (artInfo?artInfo.lifeStoneMult:1) * eotMult;
  var ihrOfflinePerMin=ihrOnlinePerMin * (1 + 0.10*(elv['int_hatch_calm']||0));
+ minsToShipCap=(chickensToShipCap>0 && ihrOfflinePerMin>0)?(chickensToShipCap/ihrOfflinePerMin):0;
  var remPop=Math.max(0,maxCap-pop);
  var minsToFullHabs=(remPop>0 && ihrOfflinePerMin>0)?(remPop/ihrOfflinePerMin):0;
 
@@ -2438,8 +2442,14 @@ function analyzeArtifacts(b,permitTier,curEgg,peCount,elv,clv,R){
   if(!scProd.length&&Object.keys(avail).length){
    scProd=Object.keys(avail).map(function(k){return avail[k]}).sort(function(a,b){return (b.score||0)-(a.score||0)}).slice(0,maxArtSlots);
   }
+  var cMetro=1,cComp=1,cSlots=0;
+  scProd.forEach(function(item){
+   if(item.rawName==='QUANTUM_METRONOME')cMetro=item.mult||1;
+   if(item.rawName==='INTERSTELLAR_COMPASS')cComp=item.mult||1;
+   cSlots+=(item.slotCap||0);
+  });
   var skipList=Object.keys(skipped).filter(function(k){return !avail[k]||avail[k].score<bestOwned[k].score}).map(function(k){return skipped[k]});
-  return {bestOwned:avail,setContract:scProd,setContractResearch:pickSet(contractResKeys,avail),setContractIHR:pickSet(['TACHYON_DEFLECTOR','THE_CHALICE','ORNATE_GUSSET','DILITHIUM_MONOCLE','QUANTUM_METRONOME'],avail),skippedInOtherContracts:skipList};
+  return {bestOwned:avail,setContract:scProd,setContractResearch:pickSet(contractResKeys,avail),setContractIHR:pickSet(['TACHYON_DEFLECTOR','THE_CHALICE','ORNATE_GUSSET','DILITHIUM_MONOCLE','QUANTUM_METRONOME'],avail),contractMetronomeMult:cMetro,contractCompassMult:cComp,totalContractSlots:cSlots,skippedInOtherContracts:skipList};
  }
 
  var contractMetronomeMult=1, contractCompassMult=1;
@@ -2534,15 +2544,27 @@ function optimizeStones(art,logi){
   if(rawLay<=0 || rawShip<=0){
    contractStoneAdvice='שבץ '+Math.min(slots,availTach)+' אבני Tachyon (להאצת הטלה) ואז אזן עם Quantum כשהמשלוחים מתקרבים ל-90%.';
   }else{
-   var bestK=0,bestQ=0,bestThroughput=-1;
-   for(var k=0;k<=Math.min(slots,availTach);k++){
-    var q=Math.min(slots-k,availQuant);
-    var lay=rawLay * Math.pow(art.bestTachyonMult,k);
-    var ship=rawShip * Math.pow(art.bestQuantumMult,q);
-    var thr=Math.min(lay,ship);
-    if(thr>bestThroughput){bestThroughput=thr;bestK=k;bestQ=q;}
+   var tMult=(art.bestTachyonMult>1)?art.bestTachyonMult:1.05;
+   var qMult=(art.bestQuantumMult>1)?art.bestQuantumMult:1.05;
+   var pickBestSplit=function(maxT,maxQ){
+    var bK=0,bQ=0,bThr=-1;
+    for(var kk=0;kk<=Math.min(slots,maxT);kk++){
+     for(var qq=0;qq<=Math.min(slots-kk,maxQ);qq++){
+      var thr=Math.min(rawLay*Math.pow(tMult,kk),rawShip*Math.pow(qMult,qq));
+      if(thr>bThr*(1+1e-9)||(Math.abs(thr-bThr)<=bThr*1e-9&&(kk+qq)<(bK+bQ))){
+       bThr=thr;bK=kk;bQ=qq;
+      }
+     }
+    }
+    return {k:bK,q:bQ};
+   };
+   if(availTach<=0 && availQuant<=0){
+    var ideal=pickBestSplit(slots,slots);
+    contractStoneAdvice='אין אבני Tachyon/Quantum פנויות במלאי (יעד אידיאלי ל-'+slots+' סלוטים: '+ideal.k+'× Tachyon + '+ideal.q+'× Quantum)';
+   }else{
+    var opt=pickBestSplit(availTach,availQuant);
+    contractStoneAdvice='חלוקה אופטימלית ל-'+slots+' סלוטים (במלאי: '+availTach+' Tachyon, '+availQuant+' Quantum): '+opt.k+'× Tachyon + '+opt.q+'× Quantum';
    }
-   contractStoneAdvice='חלוקה אופטימלית ל-'+slots+' סלוטים (במלאי: '+availTach+' Tachyon, '+availQuant+' Quantum): '+bestK+'× Tachyon + '+bestQ+'× Quantum';
   }
  }
  return {useProphecy:useProphecy,prestigeStoneAdvice:prestigeStoneAdvice,contractStoneAdvice:contractStoneAdvice};
@@ -2699,12 +2721,29 @@ function formatRewardItem(g){
 
 function getContractGoals(c,b){
  var k=c.contract||{};
- var grade=c.grade || (b.contracts && b.contracts.lastGraded) || '';
+ var normG=function(g){
+  if(g===null||g===undefined||g==='')return 0;
+  if(typeof g==='number')return (g>=1&&g<=5)?Math.round(g):0;
+  var s=String(g).toUpperCase().replace(/^GRADE_/,'').trim();
+  return ({C:1,B:2,A:3,AA:4,AAA:5,'1':1,'2':2,'3':3,'4':4,'5':5})[s]||0;
+ };
+ var targetG=normG(c.grade) || normG(b&&b.contracts&&(b.contracts.currentGrade||b.contracts.grade||b.contracts.lastGraded));
+ if(!targetG && b && b.contracts){
+  var lists=[b.contracts.contracts,b.contracts.archive];
+  for(var li=0;li<lists.length && !targetG;li++){
+   var arr=lists[li];
+   if(!Array.isArray(arr))continue;
+   for(var ai=arr.length-1;ai>=0;ai--){
+    var ag=normG(arr[ai]&&arr[ai].grade);
+    if(ag){targetG=ag;break;}
+   }
+  }
+ }
  if(Array.isArray(k.gradeSpecs) && k.gradeSpecs.length){
   var matched=null;
-  if(grade){
+  if(targetG){
    for(var i=0;i<k.gradeSpecs.length;i++){
-    if(k.gradeSpecs[i].grade===grade){matched=k.gradeSpecs[i];break}
+    if(normG(k.gradeSpecs[i].grade)===targetG){matched=k.gradeSpecs[i];break;}
    }
   }
   var spec=matched || k.gradeSpecs[0];
@@ -3290,14 +3329,15 @@ function contractInfo(c,b,R,elv,art,now,collegg,archivedMap,boostPool){
  var affEggValRes=(cp&&cp.affordableList||[]).filter(function(x){return x.r&&(x.r.categories==='egg_value'||x.r.categories==='egg_laying_rate,egg_value')});
  var nextShipRes=(cp&&cp.nextShipRes)||null;
   var vehUp=cLogi.vehUp;
- var canAffordShipRes=affShipRes.length>0,canAffordVeh=!!vehUp.canAfford;
+ var canAffordShipRes=affShipRes.length>0,canAffordVeh=!!(vehUp&&(vehUp.canAfford||vehUp.bestAffordable));
  var shipFreePerMin=cLogi.shipFreeCap,shipOverflowPerMin=cLogi.shipOverflowRate;
  var shipStatusText=fmtShipStatus(cLogi.shippedLayRate,cLogi.totalShipCap,shipFreePerMin,shipOverflowPerMin,cLogi.rawPct);
  var shipTight=(cLogi.rawPct>=80);
  var shipCashWallAdvice=null;
  if(cLogi.shipBottleneck && !canAffordShipRes && !canAffordVeh){
  var cands=[];
- if(!vehUp.allMaxed && vehUp.cost>0)cands.push({type:'vehicle',name:vehUp.label,cost:vehUp.cost});
+ var nxtVeh=(vehUp&&vehUp.nextCheapest)?vehUp.nextCheapest:((vehUp&&!vehUp.allMaxed&&vehUp.cost>0)?vehUp:null);
+ if(nxtVeh && nxtVeh.cost>0)cands.push({type:'vehicle',name:nxtVeh.label||'שדרוג רכב',cost:nxtVeh.cost});
  if(nextShipRes && nextShipRes.cost>0)cands.push({type:'research',name:nextShipRes.r.name+' (לרמה '+nextShipRes.to+')',cost:nextShipRes.cost});
  cands.sort(function(a,b){return a.cost-b.cost});
  var cheapTgt=cands[0]||null;
@@ -3602,7 +3642,7 @@ function detectBestShip(b,isVirt,events,hasFuelTank,curSE,permitTier){
  var missingSE=nextMeta?Math.max(0,nextMeta.reqSE-curSE):0;
  var estUnlockSec=missingLaunches*(SHIP_SHORT_SECS[curShipKey]||0);
 
- var holdShipForSE=(isAutoShip && !!nextShip && missingLaunches===0 && missingSE>0 && unlockedIdx<9 && !(events && events.missionCapacityMultiplier>1));
+ var holdShipForSE=(isAutoShip && !!nextShip && missingLaunches===0 && missingSE>0 && unlockedIdx<9 && (!nextFuelPlan || nextFuelPlan.hasOverlap) && !(events && events.missionCapacityMultiplier>1));
  var missionDur=preferExtended?'Extended':'Short';
  if(events && events.missionCapacityMultiplier>1 && !preferExtended)missionDur='Short (2x Capacity!)';
 
@@ -4211,7 +4251,7 @@ function plan(b,R){
  shipFuelAdvice={nextShip:nfp.name,dur:nfp.dur,eggs:nfp.eggs,sharedList:shList,newList:nwList,hasOverlap:nfp.hasOverlap,worthLaunch:worthLaunch,verdict:verdict};
  }
  var fuelPrestigeDec=null;
- if(fuelInfo.launchpadUnlocked&&!macro.isVirt&&!fuelInfo.shipProg.holdShipForSE&&fuelInfo.needsPrestigeForFuel){
+ if(fuelInfo.launchpadUnlocked&&!macro.isVirt&&!fuelInfo.shipProg.holdShipForSE&&!(fuelInfo.shipProg.nextShip&&fuelInfo.shipProg.missingLaunches===0&&fuelInfo.shipProg.missingSE>0)&&fuelInfo.needsPrestigeForFuel){
   var missB=fuelInfo.missingBelow.map(function(x){return x.name}).join(' → ');
   var seAdd=prestigeInfo.unclaimedSE>0?(' (תאסוף גם +'+fmt(prestigeInfo.unclaimedSE)+' SE)'):'';
   if(macro.isEnl)fuelPrestigeDec={action:'HOLD_ENLIGHTENMENT',title:'אל תעשה Prestige לתדלוק (Enlightenment)',reason:'ביצוע Prestige יאפס את התקדמות ה-10B ב-Enlightenment.'};
@@ -4273,6 +4313,8 @@ function plan(b,R){
  a.push([24,'ספינה פנויה ('+shipName(fuelInfo.target)+' '+durLabel+') — חסר דלק במיכל','חסר: '+fuelInfo.missingDetails.join(' • ')+' (כרגע על '+fuelInfo.curEggName+').','epic']);
  }
   }
+ }else if(free>0 && !directFuelBeforeReset && fuelInfo.shipProg.holdShipForSE && shipFuelAdvice){
+  a.push([55,'שמור דלק במיכל עבור '+shipFuelAdvice.nextShip,shipFuelAdvice.verdict,'epic']);
  }
 
  if(prestigeInfo.status==='ready' || run==='ready'){
@@ -4394,7 +4436,9 @@ function plan(b,R){
   var canUpRes=R.some(function(r){return r.type==='common'&&r.categories&&r.categories.indexOf('hab_capacity')>=0
    &&(cMap[r.id]||0)<(r.levels||r.max_level||0);});
   var farmCash=Math.max(0,Number(farmObj.cashEarned||0)-Number(farmObj.cashSpent||0));
-  var hcMul=(1-0.05*(eMap['cheaper_contractors']||0))*((collegg&&collegg.mults&&collegg.mults.habCost)||1);
+  var _evH=(typeof getActiveEvents==='function')?getActiveEvents():null;
+ var evHabDisc=(_evH&&_evH.habDiscount>0)?_evH.habDiscount:0;
+ var hcMul=(1-0.05*(eMap['cheaper_contractors']||0))*((collegg&&collegg.mults&&collegg.mults.habCost)||1)*(1-evHabDisc);
   var curTier=overHab?habs[overHab.habIdx-1]:(habs.length<4?0:Math.min.apply(null,habs.filter(function(hh){return hh>=0;})));
   var nxtTier=(canUpHab&&curTier>=0&&curTier<18)?(habs.length<4&&!overHab?Math.max(1,curTier):curTier+1):-1;
   var nextHabCost=(nxtTier>=0&&nxtTier<HAB_COST.length)?(HAB_COST[nxtTier]*hcMul):null;
