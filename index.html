@@ -155,7 +155,7 @@ details summary::-webkit-details-marker{display:none}
 </script>
 </head><body><main>
 <header>
-<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 116</span></h1>
+<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 117</span></h1>
 <div>
 <button class="icon-btn" id="btn-ref" title="רענן עכשיו">↻ רענן</button>
 <button class="icon-btn" id="btn-eid" title="החלף EID">EID</button>
@@ -290,9 +290,17 @@ function getTankStorage(b,isVirt){
 var HAB_BASE=[250,500,1000,2000,5000,10000,20000,50000,100000,250000,500000,1000000,2000000,5000000,10000000,25000000,50000000,100000000,600000000];
 var HAB_COST=[0,50,150,450,1500,6000,25000,120000,600000,4e6,3e7,2.5e8,2.2e9,2e10,2e11,3e12,5e13,1.2e15,3e16];
 var VEH_BASE=[5000,15000,50000,100000,250000,500000,1000000,5000000,15000000,30000000,50000000,50000000];
-var VEH_COST=[200,1200,9000,65000,500000,4.5e6,4.5e7,5e8,6.5e9,9e10,1.4e12,2.5e13];
+var VEH_C1=[0,544.54,52870,1.496e7,4.359e9,5.8163e13,5.93971e17,5.083e21,3.3473e25,1.617e30,5.575e33,2.1125e37];
+var VEH_B5=[50,1250,1.5e5,5e7,2.5e10,5e14,1e19,1.5e23,2e27,1.5e32,1e36,5e39];
 var VEH_NAMES=['Trike','Transit Van','Pickup','10 Foot','24 Foot','Semi','Double Semi','Future Semi','Mega Semi','Hover Semi','Quantum Transporter','Hyperloop Train'];
-var TRAIN_CAR_COST=[0,0,0,0,0,5e13,1.5e14,5e14,2e15,1e16];
+var TRAIN_CAR_COST=[0,1.959e36,1.5203e37,6.6135e37,2.06794e38,5.20e38,1.15e39,2.25e39,4.05e39,6.80e39];
+function vehCopyCost(tier,ownedOfTier,mult){
+ var n=(ownedOfTier||0)+1;
+ if(tier<=0)return (n<=1?0:10*(n-1))*(mult||1);
+ var prevB=VEH_B5[tier-1],b=VEH_B5[tier],c1=VEH_C1[tier];
+ var p=Math.log((c1-prevB)/(b-prevB))/Math.log(0.2);
+ return (prevB+(b-prevB)*Math.pow(n/5,p))*(mult||1);
+}
 
 var TIER_MAP={INFERIOR:'T1',LESSER:'T2',NORMAL:'T3',GREATER:'T4'};
 var TIER_RANK={INFERIOR:1,LESSER:2,NORMAL:3,GREATER:4};
@@ -1405,6 +1413,20 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
  var fuelFrac=!isHomeOrVirt?0:(fSel!=='auto'?Number(fSel):(isActivelyFueling?0.90:0));
  var shippedLayRate=totalLayRate*(1-fuelFrac),fuelLayRate=totalLayRate*fuelFrac;
  var fuelEtaMins=(fuelRemEggs>0 && fuelLayRate>0)?(fuelRemEggs/fuelLayRate):0;
+ var rawCapAll=0,rawCapAdj=0,hlCapScan=0;
+ for(var ci=0;ci<vehs.length;ci++){
+ var cvt=vehs[ci];
+ if(cvt<0 || cvt>=VEH_BASE.length)continue;
+ var cUnits=(cvt===11)?((trainLens[hlCapScan]>0?trainLens[hlCapScan]:1)):1;
+ if(cvt===11)hlCapScan++;
+ var cBase=VEH_BASE[cvt]*cUnits;
+ rawCapAll+=cBase;
+ var vTierMult=(cvt>=10)?(resHoverMult*resHyperMult):(cvt===9?resHoverMult:1);
+ rawCapAdj+=cBase*vTierMult;
+ }
+ if(rawCapAll>0 && (resHoverMult>1 || resHyperMult>1)){
+ totalShipCap=totalShipCap*(rawCapAdj/(rawCapAll*resHoverMult*resHyperMult));
+ }
  var rawLayVsShipPct=totalShipCap>0?(totalLayRate/totalShipCap)*100:0,rawPct=totalShipCap>0?(shippedLayRate/totalShipCap)*100:0;
  var shipUtilPct=Math.min(100,rawPct),shipBottleneck=(pop>1000 && totalShipCap>0 && rawPct>=90);
  var shipFreeCap=Math.max(0,totalShipCap-shippedLayRate);
@@ -1415,30 +1437,33 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
  var maxTrainCars=Math.min(10,5+extraTrainCars);
  var vehCostMult=Math.max(0.05,(1-0.05*(elv['bust_unions']||0))*((collegg&&collegg.mults&&collegg.mults.vehCost)||1));
  var hasHyperloop=!!g.hyperloopStation,maxVehTier=hasHyperloop?11:10,simCashNow=farmCash(sim);
- var vehCands=[];
- if(unusedVehSlots>0){
- var bestNewT=-1;
- for(var vt=0;vt<=maxVehTier;vt++){if(VEH_COST[vt]*vehCostMult<=simCashNow)bestNewT=vt;}
- var buyT=bestNewT>=0?bestNewT:0,buyC=VEH_COST[buyT]*vehCostMult;
- vehCands.push({type:'BUY_SLOT',cost:buyC,canAfford:(simCashNow>=buyC),label:'קנה '+VEH_NAMES[buyT]+' בסלוט פנוי ('+unusedVehSlots+' פנויים)',unusedSlots:unusedVehSlots});
- }
+ var ownedByTier=[0,0,0,0,0,0,0,0,0,0,0,0];
  var minVehT=99,minCarCnt=99,hlScan=0;
  for(var vi=0;vi<vehs.length;vi++){
  var vt2=vehs[vi];
+ if(vt2>=0 && vt2<12)ownedByTier[vt2]++;
  if(vt2>=0 && vt2<maxVehTier && vt2<minVehT)minVehT=vt2;
  if(vt2===11){
- var cc=trainLens[hlScan]||5;hlScan++;
+ var cc=(trainLens[hlScan]>0?trainLens[hlScan]:1);hlScan++;
  if(cc<maxTrainCars && cc<minCarCnt)minCarCnt=cc;
  }
  }
+ var vehCands=[];
+ if(unusedVehSlots>0){
+ var bestNewT=-1;
+ for(var vt=0;vt<=maxVehTier;vt++){if(vehCopyCost(vt,ownedByTier[vt],vehCostMult)<=simCashNow)bestNewT=vt;}
+ var buyT=bestNewT>=0?bestNewT:1,buyC=vehCopyCost(buyT,ownedByTier[buyT],vehCostMult);
+ vehCands.push({type:'BUY_SLOT',cost:buyC,canAfford:(simCashNow>=buyC),label:'קנה '+VEH_NAMES[buyT]+' (עותק #'+(ownedByTier[buyT]+1)+') בסלוט פנוי ('+unusedVehSlots+' פנויים)',unusedSlots:unusedVehSlots});
+ }
  if(minVehT<maxVehTier){
  var bestUpT=minVehT+1;
- for(var ut=minVehT+1;ut<=maxVehTier;ut++){if(VEH_COST[ut]*vehCostMult<=simCashNow)bestUpT=ut;}
- var upC=VEH_COST[minVehT+1]*vehCostMult,affUpC=VEH_COST[bestUpT]*vehCostMult;
- vehCands.push({type:'UPGRADE_VEH',cost:(simCashNow>=upC?affUpC:upC),canAfford:(simCashNow>=upC),label:'שדרג '+VEH_NAMES[minVehT]+' → '+VEH_NAMES[simCashNow>=upC?bestUpT:(minVehT+1)],unusedSlots:unusedVehSlots});
+ for(var ut=minVehT+1;ut<=maxVehTier;ut++){if(vehCopyCost(ut,ownedByTier[ut],vehCostMult)<=simCashNow)bestUpT=ut;}
+ var upC=vehCopyCost(minVehT+1,ownedByTier[minVehT+1],vehCostMult),affUpC=vehCopyCost(bestUpT,ownedByTier[bestUpT],vehCostMult);
+ var tgtT=simCashNow>=upC?bestUpT:(minVehT+1);
+ vehCands.push({type:'UPGRADE_VEH',cost:(simCashNow>=upC?affUpC:upC),canAfford:(simCashNow>=upC),label:'שדרג '+VEH_NAMES[minVehT]+' → '+VEH_NAMES[tgtT]+' (עותק #'+(ownedByTier[tgtT]+1)+')',unusedSlots:unusedVehSlots});
  }
  if(minCarCnt<maxTrainCars){
- var carC=(TRAIN_CAR_COST[minCarCnt]||1e16)*vehCostMult;
+ var carC=(TRAIN_CAR_COST[minCarCnt]||6.8e39)*vehCostMult;
  vehCands.push({type:'ADD_TRAIN_CAR',cost:carC,canAfford:(simCashNow>=carC),label:'הוסף קרון Hyperloop ('+minCarCnt+' → '+(minCarCnt+1)+'/'+maxTrainCars+')',unusedSlots:unusedVehSlots});
  }
  var affVehCands=vehCands.filter(function(x){return x.canAfford});
@@ -4701,7 +4726,7 @@ function copyDiag(){
   }:{status:prs.status,seasonalNeedPE:prs.seasonalNeedPE,deferred:prs.deferred,
   remainingSeasonalCS:prs.remainingSeasonalCS,deferredCount:prs.deferredCount,reason:prs.reason,topDeferred:prs.topDeferred||null};
   var diag={
-  version:'v116',
+  version:'v117',
   playerState:{
    ebPercent:Number(P.logi.ebPercent.toExponential(3)),
    farmerRole:P.logi.farmerRole,
