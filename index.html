@@ -155,7 +155,7 @@ details summary::-webkit-details-marker{display:none}
 </script>
 </head><body><main>
 <header>
-<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 115</span></h1>
+<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 116</span></h1>
 <div>
 <button class="icon-btn" id="btn-ref" title="רענן עכשיו">↻ רענן</button>
 <button class="icon-btn" id="btn-eid" title="החלף EID">EID</button>
@@ -4701,7 +4701,7 @@ function copyDiag(){
   }:{status:prs.status,seasonalNeedPE:prs.seasonalNeedPE,deferred:prs.deferred,
   remainingSeasonalCS:prs.remainingSeasonalCS,deferredCount:prs.deferredCount,reason:prs.reason,topDeferred:prs.topDeferred||null};
   var diag={
-  version:'v115',
+  version:'v116',
   playerState:{
    ebPercent:Number(P.logi.ebPercent.toExponential(3)),
    farmerRole:P.logi.farmerRole,
@@ -5268,7 +5268,7 @@ var P=plan(b,R),a=P.a,h='';
  var projTxt=pf.soloProjected>d.ownAmt?(' • צפי אישי: '+fmt(pf.soloProjected)):'';
  h+='<div class="c-meta-line"><b>מעקב אישי (נתוני קו-אופ חיים לא חזרו מהשרת):</b> תרומה שלך '+fmt(d.ownAmt)+projTxt+fsTxt+'</div>';
  }
-   if(d.cfMetrics && (d.cfMetrics.shipTight || d.cfMetrics.shipBottleneck || d.cfMetrics.shipCashWallAdvice)){
+   if(d.cfMetrics){
  var sm=d.cfMetrics,vu=sm.vehUpgrade,nsr=sm.nextShipRes;
  var capLine=sm.shipFreePerHr>0
  ?('נותר מקום פנוי ל-<b>+'+fmt(sm.shipFreePerHr)+' ביצים/שעה</b> (+'+fmt(sm.shipFreePerSec)+'/שנ\')'+(sm.minsToShipCap>0?' • ייסתם בעוד <b>~'+fmtWait(sm.minsToShipCap)+'</b>':''))
