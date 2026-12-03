@@ -188,7 +188,7 @@ export function getEquippedArtifactEffects(backup, farmIdx = 0, isVirt = false, 
     return 1.10;
   }
   function chaliceVal(l, r) {
-    if (l === 'GREATER') return r === 'LEGENDARY' ? 1.40 : r === 'EPIC' ? 1.35 : r === 'RARE' ? 1.30;
+    if (l === 'GREATER') return r === 'LEGENDARY' ? 1.40 : r === 'EPIC' ? 1.35 : 1.30;
     if (l === 'NORMAL') return r === 'EPIC' ? 1.25 : r === 'RARE' ? 1.23 : 1.20;
     if (l === 'LESSER') return r === 'EPIC' ? 1.15 : 1.10;
     return 1.05;
