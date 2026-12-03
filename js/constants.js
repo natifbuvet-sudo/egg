@@ -47,6 +47,19 @@ export const VIRTUE_KEYS = ['CURIOSITY', 'INTEGRITY', 'KINDNESS', 'RESILIENCE', 
 
 export const TANK_CAPACITIES = [2e9, 2e11, 1e13, 1e14, 2e14, 3e14, 4e14, 5e14];
 
+export const HAB_NAMES = [
+  'Coop', 'Shack', 'Super Shack', 'Short House', 'The Standard',
+  'Long House', 'Double Decker', 'Warehouse', 'Center', 'Bunker',
+  'Eggkea', 'HAB 1000', 'Hangar', 'Tower', 'HAB 10,000',
+  'Eggtopia', 'Monolith', 'Planet Portal', 'Chicken Universe'
+];
+
+export const VEHICLE_NAMES = [
+  'Trike', 'Transit Van', 'Pickup', '10 Foot', '24 Foot',
+  'Semi', 'Double Semi', 'Future Semi', 'Mega Semi',
+  'Hover Semi', 'Quantum Transporter', 'Hyperloop Train'
+];
+
 export const SHIP_NAMES = {
   CHICKEN_ONE: 'Chicken One',
   CHICKEN_NINE: 'Chicken Nine',
@@ -60,6 +73,10 @@ export const SHIP_NAMES = {
   HENERPRISE: 'Henerprise',
   ATREGGIES: 'Atreggies Henliner'
 };
+
+export const TIER_MAP = { INFERIOR: 'T1', LESSER: 'T2', NORMAL: 'T3', GREATER: 'T4' };
+export const STONE_TIER_MAP = { INFERIOR: 'T2', LESSER: 'T3', NORMAL: 'T4' };
+export const RARITY_MAP = { COMMON: '', RARE: 'R', EPIC: 'E', LEGENDARY: 'L' };
 
 export const SUFFIXES = [
   '', 'K', 'M', 'B', 'T', 'q', 'Q', 's', 'S', 'o', 'N', 'd', 'U', 'D',
