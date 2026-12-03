@@ -139,7 +139,6 @@ function extractColleggtibles(b, periodicals, archiveList) {
     buffs: ce.buffs || []
   }));
 
-  // Scan archived contracts & backup contracts for customEggId or CUSTOM_EGG
   const fromArchive = [];
   const seen = new Set(fromCustomEggInfo.map(x => x.id));
   const mergedArchive = [...(b.contracts?.archive || []), ...(archiveList || [])];
@@ -159,7 +158,6 @@ function extractColleggtibles(b, periodicals, archiveList) {
     }
   }
 
-  // Also expose raw archive contract identifiers & eggs so we can see how chocolate/copper appear
   const archiveSummary = mergedArchive.map(c => ({
     id: c.contractIdentifier || c.contract?.identifier || '',
     egg: c.contract?.egg || null,
@@ -196,7 +194,6 @@ export function extractStage1Summary(state) {
   const piggyBonusPct = piggyLv >= 3 ? (piggyLv + 1) * 10 : (piggyLv === 2 ? 25 : 2);
   const piggyTotal = Math.floor(piggyBase * (1 + piggyBonusPct / 100));
 
-  // Filter out legacy/removed Epic researches not in researches.json
   const epicResearch = (g.epicResearch || [])
     .filter(r => resMeta[r.id])
     .map(r => ({
@@ -206,12 +203,10 @@ export function extractStage1Summary(state) {
       maxLevel: resMeta[r.id].levels
     }));
 
-  // Boosts inventory
   const boostsInventory = (g.boosts || [])
     .filter(bo => (bo.boostId || bo.id) && (bo.count || 0) > 0)
     .map(bo => ({ id: bo.boostId || bo.id, count: bo.count }));
 
-  // Artifacts & Stones breakdown
   const db = isVirt ? (virtue.afx || {}) : (b.artifactsDb || {});
   const inv = db.inventoryItems || [];
   const byId = {};
@@ -236,7 +231,6 @@ export function extractStage1Summary(state) {
       };
     });
 
-  // Tank & Ships
   const tank = getTankStorage(b, isVirt);
   const tankBreakdown = EGG_ORDER.map((eg, i) => ({
     egg: eg,
@@ -262,7 +256,6 @@ export function extractStage1Summary(state) {
     shipArchiveCounts[k] = (shipArchiveCounts[k] || 0) + 1;
   }
 
-  // Contracts (Active + Farm Details + Available from BOTH backup & periodicals)
   const farms = b.farms || [];
   const allBackupContracts = b.contracts?.contracts || [];
   const activeContracts = allBackupContracts
@@ -286,7 +279,6 @@ export function extractStage1Summary(state) {
       };
     });
 
-  // Merge available contracts from backup + periodicals.serverContracts
   const activeIds = new Set(activeContracts.map(c => c.id));
   const archivedIds = new Set([
     ...(b.contracts?.archive || []).map(c => c.contractIdentifier || c.contract?.identifier),
@@ -326,6 +318,30 @@ export function extractStage1Summary(state) {
   const availContracts = Array.from(availMap.values());
 
   const colleggtibles = extractColleggtibles(b, state.periodicals, state.archive?.list || []);
+  const contractsDiag = {
+    nowSec: Math.floor(now),
+    backupContractsRaw: allBackupContracts.map(c => ({
+      id: c.contractIdentifier || c.contract?.identifier || '',
+      accepted: !!c.accepted,
+      cancelled: !!c.cancelled,
+      finalized: !!c.coopContributionFinalized,
+      pointsReplay: !!c.pointsReplay,
+      goals: c.numGoalsAchieved || 0,
+      exp: c.contract?.expirationTime || 0,
+      egg: c.contract?.egg || null,
+      customEggId: c.contract?.customEggId || null
+    })),
+    periodicalsContractsRaw: (state.periodicals?.serverContracts || []).map(k => ({
+      id: k.identifier || '',
+      name: k.name || '',
+      exp: k.expirationTime || 0,
+      egg: k.egg || null,
+      customEggId: k.customEggId || null,
+      seasonId: k.seasonId || null
+    })),
+    colleggtibles
+  };
+
   const trophyLevels = Array.isArray(g.trophyLevels) ? g.trophyLevels : [];
   const diamondDone = trophyLevels.filter(l => l >= 5).length;
 
@@ -380,6 +396,7 @@ export function extractStage1Summary(state) {
       activeContracts,
       availContracts,
       colleggtibles,
+      contractsDiag,
       serverEvents: state.periodicals?.events || null,
       currentSeason: state.periodicals?.currentSeason?.name || state.periodicals?.currentSeason?.id || null
     }
@@ -518,12 +535,24 @@ function render(s) {
       </details>
     </div>
 
+    <button id="copy-cdiag" class="btn-full">העתק אבחון חוזים ו-Colleggtibles (קצר)</button>
     <button id="copy-s1" class="btn-full">העתק JSON מלא של שלב 1 (ללא EID)</button>
     <details class="card">
       <summary style="cursor:pointer;font-weight:700">הצג JSON גולמי לאימות</summary>
       <pre id="raw-json">${esc(JSON.stringify(s, null, 2))}</pre>
     </details>
   `;
+
+  $('copy-cdiag').onclick = async () => {
+    const txt = JSON.stringify(lastSummary.contractsAndEvents.contractsDiag, null, 2);
+    try {
+      await navigator.clipboard.writeText(txt);
+      $('copy-cdiag').textContent = '✓ אבחון חוזים הועתק!';
+      setTimeout(() => ($('copy-cdiag').textContent = 'העתק אבחון חוזים ו-Colleggtibles (קצר)'), 1800);
+    } catch (_) {
+      prompt('העתק את הנתונים:', txt);
+    }
+  };
 
   $('copy-s1').onclick = async () => {
     const txt = JSON.stringify(lastSummary, null, 2);
