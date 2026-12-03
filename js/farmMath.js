@@ -436,6 +436,8 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
     }
   }
 
+  const hasHoverVeh = vehs.some(v => v >= 9);
+  const hasHyperVeh = vehs.some(v => v === 11);
   const maxVehSlots = Math.min(17, 4 + extraFleet);
   const unusedVehSlots = Math.max(0, maxVehSlots - vehs.filter(x => x >= 0).length);
   const shipCapPerSec = totalShipCap / 60;
@@ -529,6 +531,8 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
     shipBottleneck,
     unusedVehSlots,
     maxVehSlots,
+    hasHoverVeh,
+    hasHyperVeh,
     ihrOnlinePerMin,
     ihrOfflinePerMin,
     minsToFullHabs,

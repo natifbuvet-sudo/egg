@@ -97,26 +97,41 @@ function marginalGain(r, L, ctx, price) {
     : p / (1 + p * L + (p < 1 ? 1 : 10));
 
   const cat = r.categories;
+  const rNameLow = String(r.name || '').toLowerCase();
+  const isHoverRes = r.id === 'hover_upgrades' || rNameLow.includes('hover upgrades');
+  const isHyperRes = r.id === 'hyper_portalling' || r.id === 'hyper_portaling' || rNameLow.includes('hyper portall');
+
   let w = BASE_WEIGHTS[cat] ?? 0.1;
   if (cat === 'egg_value' && p >= 1.0) w = 2.4;
 
   if (ctx) {
+    // Vehicle-specific shipping researches have 0 effect if you don't own those vehicles!
+    if (isHoverRes && !ctx.hasHoverVeh) return g * 0.0005;
+    if (isHyperRes && !ctx.hasHyperVeh) return g * 0.0005;
+
+    const hardShipCap = ctx.shipUtilPct >= 98;
+    const nearShipCap = ctx.shipBottleneck || ctx.shipUtilPct >= 90;
+
     if (cat === 'fleet_size') {
-      w = (ctx.unusedVehSlots === 0 && (ctx.shipBottleneck || ctx.shipUtilPct >= 85)) ? 1.6 : 0.002;
+      w = (ctx.unusedVehSlots === 0 && nearShipCap) ? 1.8 : 0.002;
     } else if (cat === 'shipping_capacity') {
-      if (ctx.shipBottleneck || ctx.shipUtilPct >= 92) w = 2.6;
+      if (hardShipCap) w = 3.2;
+      else if (nearShipCap) w = 2.6;
       else if (ctx.shipUtilPct >= 80) w = 1.15;
       else if (ctx.shipUtilPct >= 70) w = 0.25;
       else w = 0.015;
     } else if (cat === 'egg_laying_rate' || cat === 'egg_laying_rate,egg_value') {
-      if (ctx.shipBottleneck || ctx.shipUtilPct >= 95) w = cat === 'egg_laying_rate,egg_value' ? 1.2 : 0.12;
+      // When trucks are already 100% full, extra laying rate produces ZERO extra shipped eggs/cash
+      if (hardShipCap) w = cat === 'egg_laying_rate,egg_value' ? 1.6 : 0.001;
+      else if (nearShipCap) w = cat === 'egg_laying_rate,egg_value' ? 1.4 : 0.08;
       else if (ctx.isContractProd) w = 1.85;
-    } else if (cat === 'egg_value' && ctx.isContractProd) {
-      w = 0.45;
+    } else if (cat === 'egg_value') {
+      if (hardShipCap) w = Math.max(w, 1.8); // Higher egg value = more cash to afford shipping/vehicles!
+      else if (ctx.isContractProd) w = p >= 1.0 ? 1.2 : 0.45;
     } else if (cat === 'running_chicken_bonus') {
       if (ctx.habPct >= 97 || ctx.lunarBeatsActive) w = 0.02;
     } else if (cat === 'internal_hatchery_rate') {
-      if (ctx.habPct >= 98) w = 0.01;
+      if (ctx.habPct >= 98 || hardShipCap) w = 0.02; // Don't waste cash on more chickens while trucks are overflowing
       else {
         const cheapIHR = ctx.cash > 0 && price < ctx.cash * 0.01;
         w = ctx.habPct < 85 ? (cheapIHR ? 1.55 : 0.95) : 0.2;
@@ -159,6 +174,8 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
     shipBottleneck: physics.shipBottleneck,
     shipUtilPct: physics.rawShipUtilPct,
     unusedVehSlots: physics.unusedVehSlots,
+    hasHoverVeh: !!physics.hasHoverVeh,
+    hasHyperVeh: !!physics.hasHyperVeh,
     habPct: physics.habPct,
     lunarBeatsActive: physics.lunarMult > physics.maxRCB && !physics.isEnl,
     cash: physics.cash,
@@ -281,12 +298,16 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
 export function planInfrastructure(physics) {
   const alerts = [];
   if (physics.shipBottleneck) {
+    let detail = 'הרכבים מלאים — שדרג רכבים (ל-Hover/Quantum) או מחקרי Shipping.';
+    if (physics.unusedVehSlots > 0) {
+      detail = `יש ${physics.unusedVehSlots} מקומות פנויים לרכבים — הוסף משאית/Hover/Hyperloop או שדרג Shipping.`;
+    } else if (!physics.hasHoverVeh) {
+      detail = 'כל הסלוטים תפוסים במשאיות רגילות — שדרג משאיות ל-Hover Semi / Quantum Transporter, או חסוך למחקר Shipping/Fleet.';
+    }
     alerts.push({
       level: 'alert',
       title: `צוואר בקבוק במשלוחים (${physics.rawShipUtilPct.toFixed(0)}%)`,
-      detail: physics.unusedVehSlots > 0
-        ? `יש ${physics.unusedVehSlots} מקומות פנויים לרכבים — הוסף משאית/Hyperloop או שדרג Shipping.`
-        : 'הרכבים מלאים — שדרג רכבים או מחקרי Shipping / Fleet Size.'
+      detail
     });
   } else if (physics.unusedVehSlots > 0 && physics.rawShipUtilPct >= 75) {
     alerts.push({
@@ -388,7 +409,6 @@ export function planEpicAndGE(backup, researches, physics, events = {}, ctx = {}
     steps.push({ r: best.r, from: best.L, to: best.L + 1, price: best.p });
   }
 
-  // Hyperloop & GE recommendation
   const needHyperloop = !g.hyperloopStation && (physics.shipBottleneck || physics.ebPercent >= 1e12);
   let geRecommendation;
   if (needHyperloop) {
