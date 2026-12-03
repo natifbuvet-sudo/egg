@@ -1,4 +1,4 @@
-Const ROUTES = {
+const ROUTES = {
   'ei/bot_first_contact': ['https://www.auxbrain.com/ei/bot_first_contact'],
   'ei/get_periodicals': ['https://www.auxbrain.com/ei/get_periodicals'],
   'ei/coop_status': ['https://www.auxbrain.com/ei/coop_status'],
