@@ -183,22 +183,31 @@ export async function fetchPeriodicals(eid) {
       if (!txt || txt.startsWith('<')) continue;
       const decoded = await decodeAuthMessage(root, Res, txt);
       const contractNames = {};
-      if (decoded?.contracts?.contracts) {
-        for (const ct of decoded.contracts.contracts) {
-          if (ct?.identifier && ct?.name) contractNames[ct.identifier] = ct.name;
-        }
+      const serverContracts = decoded?.contracts?.contracts || [];
+      for (const ct of serverContracts) {
+        if (ct?.identifier && ct?.name) contractNames[ct.identifier] = ct.name;
       }
       return {
         ok: true,
         syncNote: `ok (${ep})`,
         events: decoded?.events?.events ? parseServerEvents(decoded.events.events) : null,
         currentSeason: decoded?.contracts?.currentSeason || null,
+        serverContracts,
+        customEggs: decoded?.contracts?.customEggs || [],
         contractNames
       };
     } catch (_) {}
   }
 
-  return { ok: false, syncNote: 'unavailable', events: null, currentSeason: null, contractNames: {} };
+  return {
+    ok: false,
+    syncNote: 'unavailable',
+    events: null,
+    currentSeason: null,
+    serverContracts: [],
+    customEggs: [],
+    contractNames: {}
+  };
 }
 
 export async function fetchContractsArchive(eid) {

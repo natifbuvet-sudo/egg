@@ -80,7 +80,51 @@ function formatArtifactSpec(sp, stones = []) {
   return `${name} (${tLbl}${rLbl})${stoneStr ? ` [${stoneStr}]` : ''}`;
 }
 
-function extractColleggtibles(b, archiveList) {
+function parseFarmDetails(farm, resMeta) {
+  const cash = Math.max(0, Number(farm.cashEarned || 0) - Number(farm.cashSpent || 0));
+  const habs = (farm.habs || []).map((tier, idx) => ({
+    slot: idx + 1,
+    tier,
+    name: tier >= 0 && tier < HAB_NAMES.length ? HAB_NAMES[tier] : 'ריק',
+    population: Number((farm.habPopulation || [])[idx] || 0)
+  }));
+  const population = habs.reduce((a, x) => a + x.population, 0);
+
+  const trainLens = farm.trainLength || [];
+  let hlIdx = 0;
+  const vehicles = (farm.vehicles || []).filter(v => v >= 0).map((v, idx) => {
+    const isHL = v === 11;
+    const cars = isHL ? (trainLens[hlIdx++] || 5) : null;
+    return { slot: idx + 1, typeId: v, name: VEHICLE_NAMES[v] || `רכב #${v}`, cars };
+  });
+
+  const commonResearch = (farm.commonResearch || []).map(r => ({
+    id: r.id,
+    name: resMeta[r.id]?.name || r.id,
+    tier: resMeta[r.id]?.tier || null,
+    level: r.level || 0,
+    maxLevel: resMeta[r.id]?.levels || null
+  }));
+
+  const activeBoosts = (farm.activeBoosts || [])
+    .filter(ab => (ab.timeRemaining || 0) > 0)
+    .map(ab => ({ id: ab.boostId || ab.id, secRemaining: Math.round(ab.timeRemaining) }));
+
+  return {
+    eggType: farm.eggType || 'EDIBLE',
+    eggName: EGG_NAMES[farm.eggType] || farm.eggType || 'EDIBLE',
+    cash,
+    population,
+    silosOwned: Number(farm.silosOwned || 1),
+    unclaimedBoostTokens: Number(farm.unclaimedBoostTokens || 0),
+    habs,
+    vehicles,
+    activeBoosts,
+    commonResearch
+  };
+}
+
+function extractColleggtibles(b, periodicals, archiveList) {
   const fromCustomEggInfo = (b.contracts?.customEggInfo || []).map(ce => ({
     source: 'backup.contracts.customEggInfo',
     id: ce.identifier || ce.id || '',
@@ -89,42 +133,59 @@ function extractColleggtibles(b, archiveList) {
     buffs: ce.buffs || []
   }));
 
-  const fromContracts = [];
+  const customEggsServer = (periodicals?.customEggs || []).map(ce => ({
+    id: ce.identifier || ce.id || '',
+    name: ce.name || ce.identifier || '',
+    buffs: ce.buffs || []
+  }));
+
+  // Scan archived contracts & backup contracts for customEggId or CUSTOM_EGG
+  const fromArchive = [];
   const seen = new Set(fromCustomEggInfo.map(x => x.id));
-  const allContracts = [...(b.contracts?.contracts || []), ...(archiveList || [])];
-  for (const c of allContracts) {
+  const mergedArchive = [...(b.contracts?.archive || []), ...(archiveList || [])];
+  for (const c of mergedArchive) {
     const k = c?.contract || {};
-    const cid = k.customEggId || (k.egg === 'CUSTOM_EGG' ? (k.identifier || '') : '');
+    const cid = k.customEggId || (k.egg === 'CUSTOM_EGG' ? (k.identifier || c.contractIdentifier || '') : '');
     if (cid && !seen.has(cid)) {
       seen.add(cid);
-      fromContracts.push({
-        source: 'contracts/archive',
+      fromArchive.push({
+        source: 'archive',
         id: cid,
+        contractId: c.contractIdentifier || k.identifier || '',
         name: k.name || cid,
-        maxPopulation: Number(c.maxPopulation || 0),
+        maxPopulation: Number(c.maxPopulation || c.evaluation?.maxPopulation || 0),
         numGoalsAchieved: Number(c.numGoalsAchieved || 0)
       });
     }
   }
 
-  // Diagnostic: check any keys in backup.contracts or backup.game mentioning custom/egg
-  const contractKeys = Object.keys(b.contracts || {});
-  const gameCustomKeys = Object.keys(b.game || {}).filter(k => /custom|egg|piggy|virtue/i.test(k));
+  // Also expose raw archive contract identifiers & eggs so we can see how chocolate/copper appear
+  const archiveSummary = mergedArchive.map(c => ({
+    id: c.contractIdentifier || c.contract?.identifier || '',
+    egg: c.contract?.egg || null,
+    customEggId: c.contract?.customEggId || null,
+    goals: c.numGoalsAchieved || 0,
+    cxp: Math.round(Number(c.evaluation?.cxp || c.cxp || 0))
+  }));
 
   return {
-    customEggInfoCount: fromCustomEggInfo.length,
     customEggInfo: fromCustomEggInfo,
-    fromContractsCount: fromContracts.length,
-    fromContracts,
-    debug: { contractKeys, gameCustomKeys }
+    customEggsServer,
+    fromArchive,
+    archiveSummary
   };
 }
 
 export function extractStage1Summary(state) {
   const b = state.backup || {};
   const g = b.game || {};
-  const home = getHomeFarm(b);
-  const isVirt = VIRTUE_KEYS.includes(home.eggType);
+  const resMeta = {};
+  for (const r of state.researches || []) resMeta[r.id] = r;
+
+  const homeRaw = getHomeFarm(b);
+  const homeParsed = parseFarmDetails(homeRaw, resMeta);
+  const isVirt = VIRTUE_KEYS.includes(homeRaw.eggType);
+
   const virtue = b.virtue || {};
   const eovEarned = Array.isArray(virtue.eovEarned) ? virtue.eovEarned.map(Number) : [];
   const eotTotal = eovEarned.reduce((a, x) => a + (x || 0), 0);
@@ -135,46 +196,20 @@ export function extractStage1Summary(state) {
   const piggyBonusPct = piggyLv >= 3 ? (piggyLv + 1) * 10 : (piggyLv === 2 ? 25 : 2);
   const piggyTotal = Math.floor(piggyBase * (1 + piggyBonusPct / 100));
 
-  const homeCash = Math.max(0, Number(home.cashEarned || 0) - Number(home.cashSpent || 0));
-  const habsDetailed = (home.habs || []).map((tier, idx) => ({
-    slot: idx + 1,
-    tier,
-    name: tier >= 0 && tier < HAB_NAMES.length ? HAB_NAMES[tier] : 'ריק',
-    population: Number((home.habPopulation || [])[idx] || 0)
-  }));
-  const pop = habsDetailed.reduce((a, x) => a + x.population, 0);
+  // Filter out legacy/removed Epic researches not in researches.json
+  const epicResearch = (g.epicResearch || [])
+    .filter(r => resMeta[r.id])
+    .map(r => ({
+      id: r.id,
+      name: resMeta[r.id].name,
+      level: r.level || 0,
+      maxLevel: resMeta[r.id].levels
+    }));
 
-  const trainLens = home.trainLength || [];
-  let hlIdx = 0;
-  const vehiclesDetailed = (home.vehicles || []).filter(v => v >= 0).map((v, idx) => {
-    const isHL = v === 11;
-    const cars = isHL ? (trainLens[hlIdx++] || 5) : null;
-    return {
-      slot: idx + 1,
-      typeId: v,
-      name: VEHICLE_NAMES[v] || `רכב #${v}`,
-      cars
-    };
-  });
-
-  // Researches breakdown
-  const resMeta = {};
-  for (const r of state.researches || []) resMeta[r.id] = r;
-
-  const commonResearch = (home.commonResearch || []).map(r => ({
-    id: r.id,
-    name: resMeta[r.id]?.name || r.id,
-    tier: resMeta[r.id]?.tier || null,
-    level: r.level || 0,
-    maxLevel: resMeta[r.id]?.levels || null
-  }));
-
-  const epicResearch = (g.epicResearch || []).map(r => ({
-    id: r.id,
-    name: resMeta[r.id]?.name || r.id,
-    level: r.level || 0,
-    maxLevel: resMeta[r.id]?.levels || null
-  }));
+  // Boosts inventory
+  const boostsInventory = (g.boosts || [])
+    .filter(bo => (bo.boostId || bo.id) && (bo.count || 0) > 0)
+    .map(bo => ({ id: bo.boostId || bo.id, count: bo.count }));
 
   // Artifacts & Stones breakdown
   const db = isVirt ? (virtue.afx || {}) : (b.artifactsDb || {});
@@ -183,7 +218,7 @@ export function extractStage1Summary(state) {
   for (const it of inv) byId[it.itemId] = it;
 
   const sets = db.activeArtifactSets || [];
-  const equippedHome = (sets[0]?.slots || [])
+  const getEquippedForSet = (setIdx) => (sets[setIdx]?.slots || [])
     .filter(sl => sl?.occupied && byId[sl.itemId])
     .map(sl => {
       const comp = byId[sl.itemId].artifact || {};
@@ -227,13 +262,16 @@ export function extractStage1Summary(state) {
     shipArchiveCounts[k] = (shipArchiveCounts[k] || 0) + 1;
   }
 
-  // Contracts
-  const allC = b.contracts?.contracts || [];
-  const activeContracts = allC
+  // Contracts (Active + Farm Details + Available from BOTH backup & periodicals)
+  const farms = b.farms || [];
+  const allBackupContracts = b.contracts?.contracts || [];
+  const activeContracts = allBackupContracts
     .filter(c => c.accepted && !c.cancelled && !c.coopContributionFinalized)
     .map(c => {
       const k = c.contract || {};
       const cid = c.contractIdentifier || k.identifier || '';
+      const fIdx = farms.findIndex(f => f.farmType === 'CONTRACT' && f.contractId === cid);
+      const cFarm = fIdx >= 0 ? parseFarmDetails(farms[fIdx], resMeta) : null;
       const live = state.coopStatuses?.[`${cid}:${c.coopIdentifier}`] || null;
       return {
         id: cid,
@@ -242,24 +280,52 @@ export function extractStage1Summary(state) {
         grade: String(c.grade || '').replace('GRADE_', ''),
         goalsAchieved: c.numGoalsAchieved || 0,
         customEggId: k.customEggId || null,
+        equippedArtifacts: fIdx >= 0 ? getEquippedForSet(fIdx) : [],
+        farm: cFarm,
         liveCoop: live
       };
     });
 
-  const availContracts = allC
-    .filter(c => !c.accepted && !c.cancelled)
-    .map(c => {
-      const k = c.contract || {};
-      const cid = c.contractIdentifier || k.identifier || '';
-      return {
-        id: cid,
-        name: state.periodicals?.contractNames?.[cid] || k.name || cid,
-        customEggId: k.customEggId || null,
-        seasonId: k.seasonId || null
-      };
-    });
+  // Merge available contracts from backup + periodicals.serverContracts
+  const activeIds = new Set(activeContracts.map(c => c.id));
+  const archivedIds = new Set([
+    ...(b.contracts?.archive || []).map(c => c.contractIdentifier || c.contract?.identifier),
+    ...(state.archive?.list || []).map(c => c.contractIdentifier || c.contract?.identifier)
+  ].filter(Boolean));
 
-  const colleggtibles = extractColleggtibles(b, state.archive?.list || []);
+  const availMap = new Map();
+  for (const c of allBackupContracts) {
+    const k = c.contract || {};
+    const cid = c.contractIdentifier || k.identifier || '';
+    if (!cid || activeIds.has(cid) || (c.accepted && !c.cancelled) || (c.coopContributionFinalized && !c.cancelled)) continue;
+    let exp = Number(k.expirationTime || 0);
+    if (exp > 1e12) exp /= 1000;
+    if (exp > 0 && exp <= now) continue;
+    availMap.set(cid, {
+      id: cid,
+      name: state.periodicals?.contractNames?.[cid] || k.name || cid,
+      isReplay: !!c.pointsReplay || archivedIds.has(cid),
+      customEggId: k.customEggId || null,
+      seasonId: k.seasonId || null
+    });
+  }
+  for (const k of state.periodicals?.serverContracts || []) {
+    const cid = k.identifier || '';
+    if (!cid || activeIds.has(cid) || availMap.has(cid)) continue;
+    let exp = Number(k.expirationTime || 0);
+    if (exp > 1e12) exp /= 1000;
+    if (exp > 0 && exp <= now) continue;
+    availMap.set(cid, {
+      id: cid,
+      name: k.name || cid,
+      isReplay: archivedIds.has(cid),
+      customEggId: k.customEggId || null,
+      seasonId: k.seasonId || null
+    });
+  }
+  const availContracts = Array.from(availMap.values());
+
+  const colleggtibles = extractColleggtibles(b, state.periodicals, state.archive?.list || []);
   const trophyLevels = Array.isArray(g.trophyLevels) ? g.trophyLevels : [];
   const diamondDone = trophyLevels.filter(l => l >= 5).length;
 
@@ -285,21 +351,12 @@ export function extractStage1Summary(state) {
       proPermit: g.permitLevel === 1,
       hyperloopStation: !!g.hyperloopStation,
       maxEggReached: g.maxEggReached || 'EDIBLE',
-      diamondTrophiesDone: `${diamondDone}/18`
+      diamondTrophiesDone: `${diamondDone}/18`,
+      boostsInventory
     },
     homeFarm: {
-      eggType: home.eggType || 'EDIBLE',
-      eggName: EGG_NAMES[home.eggType] || home.eggType || 'EDIBLE',
+      ...homeParsed,
       isVirtueFarm: isVirt,
-      cash: homeCash,
-      population: pop,
-      silosOwned: Number(home.silosOwned || 1),
-      habs: habsDetailed,
-      vehicles: vehiclesDetailed,
-      activeBoosts: (home.activeBoosts || [])
-        .filter(ab => (ab.timeRemaining || 0) > 0)
-        .map(ab => ({ id: ab.boostId || ab.id, secRemaining: Math.round(ab.timeRemaining) })),
-      commonResearch,
       epicResearch
     },
     shipsAndTank: {
@@ -315,7 +372,7 @@ export function extractStage1Summary(state) {
       archivedByShip: shipArchiveCounts
     },
     artifacts: {
-      equippedHome,
+      equippedHome: getEquippedForSet(0),
       inventoryItemsCount: inventoryGrouped.length,
       inventoryGrouped
     },
@@ -346,6 +403,10 @@ function render(s) {
     .map(v => `${esc(v.name)}${v.cars ? ` (${v.cars} קרונות)` : ''}`)
     .join(' • ');
 
+  const boostsInvHtml = s.account.boostsInventory.length
+    ? s.account.boostsInventory.map(b => `${esc(b.id)} ×<b>${b.count}</b>`).join(' • ')
+    : '<span class="mut">אין בוסטים במלאי</span>';
+
   const tankHtml = s.shipsAndTank.tankBreakdown.length
     ? s.shipsAndTank.tankBreakdown.map(t => `${esc(t.name)}: <b>${fmt(t.amount)}</b>`).join(' • ')
     : '<span class="mut">ריק / לא דווח</span>';
@@ -359,8 +420,26 @@ function render(s) {
     : '<span class="mut">לא מורכבים ארטיפקטים</span>';
 
   const col = s.contractsAndEvents.colleggtibles;
-  const colTotal = Math.max(col.customEggInfoCount, col.fromContractsCount);
-  const colNames = [...col.customEggInfo, ...col.fromContracts].map(c => `${c.name} (${c.id})`).join(', ');
+  const colDetected = [...col.customEggInfo, ...col.fromArchive];
+  const colNames = colDetected.map(c => `${c.name} (${c.id})`).join(', ');
+
+  const activeContractsHtml = s.contractsAndEvents.activeContracts.length
+    ? s.contractsAndEvents.activeContracts.map(c => {
+        const cf = c.farm;
+        const cHabs = cf ? cf.habs.map(h => `${h.name} (${fmt(h.population)})`).join(', ') : '—';
+        const cVeh = cf ? cf.vehicles.map(v => `${v.name}${v.cars ? ` (${v.cars})` : ''}`).join(', ') : '—';
+        const cEq = c.equippedArtifacts.length ? c.equippedArtifacts.join(' + ') : 'ללא';
+        return `<div style="border-top:1px solid var(--line);padding:6px 0">
+          <b>${esc(c.name)}</b> [${c.grade}] • יעדים: ${c.goalsAchieved} • טוקנים בארנק: <b>${c.liveCoop?.myBoostTokens ?? '?'}</b><br>
+          ${cf ? `מזומן: <b>${fmt(cf.cash)}</b> • אוכלוסייה: <b>${fmt(cf.population)}</b> • סילואים: ${cf.silosOwned} • מחקרים: ${cf.commonResearch.length}<br>
+          לולים: ${esc(cHabs)}<br>רכבים: ${esc(cVeh)}<br>ארטיפקטים: ${esc(cEq)}` : ''}
+        </div>`;
+      }).join('')
+    : '<span class="mut">אין חוזים פעילים</span>';
+
+  const availHtml = s.contractsAndEvents.availContracts.length
+    ? s.contractsAndEvents.availContracts.map(c => `${esc(c.name)}${c.isReplay ? ' <b>(Points Replay)</b>' : ' <b>(חדש)</b>'}`).join(' • ')
+    : '<span class="mut">אין</span>';
 
   const ev = s.contractsAndEvents.serverEvents;
   const evList = ev ? (ev.rawTypes.length ? ev.rawTypes.join(', ') : 'אין אירועים מיוחדים פעילים') : 'לא סונכרן';
@@ -375,7 +454,7 @@ function render(s) {
     </div>
 
     <div class="card">
-      <h3>2. חשבון וביצי האמת (EoT)</h3>
+      <h3>2. חשבון, משאבים ומלאי בוסטים</h3>
       <div class="row-kv"><span>Soul Eggs (SE)</span><b>${fmt(s.account.soulEggs)}</b></div>
       <div class="row-kv"><span>Prophecy Eggs (PE)</span><b>${s.account.prophecyEggs}</b></div>
       <div class="row-kv"><span>Truth Eggs (EoT) סה"כ</span><b>${s.account.truthEggsTotal} / 490</b></div>
@@ -383,6 +462,10 @@ function render(s) {
       <div class="row-kv"><span>Golden Eggs פנויות</span><b>${fmt(s.account.goldenEggsAvailable)}</b></div>
       <div class="row-kv"><span>Piggy Bank (בסיס / כולל בונוס רמה ${s.account.piggyLevel})</span><b>${fmt(s.account.piggyBankBase)} / ${fmt(s.account.piggyTotalWithBonus)}</b></div>
       <div class="row-kv"><span>רישיון / Hyperloop / גביעי יהלום</span><b>${s.account.proPermit ? 'Pro' : 'רגיל'} • ${s.account.hyperloopStation ? 'Hyperloop ✓' : 'ללא'} • ${s.account.diamondTrophiesDone}</b></div>
+      <details class="fold">
+        <summary>מלאי בוסטים בחשבון (${s.account.boostsInventory.length} סוגים) ▼</summary>
+        <div class="sub">${boostsInvHtml}</div>
+      </details>
     </div>
 
     <div class="card">
@@ -394,7 +477,7 @@ function render(s) {
         <div class="sub">${habsHtml}<br><br><b>רכבים:</b> ${esc(vehHtml || 'אין')}</div>
       </details>
       <details class="fold">
-        <summary>מחקרים שנרכשו (Common: ${s.homeFarm.commonResearch.length} | Epic: ${s.homeFarm.epicResearch.length}) ▼</summary>
+        <summary>מחקרים (Common: ${s.homeFarm.commonResearch.length} | Epic: ${s.homeFarm.epicResearch.length}) ▼</summary>
         <div class="sub">
           <b>Common:</b> ${s.homeFarm.commonResearch.map(r => `${esc(r.name)}: ${r.level}/${r.maxLevel ?? '?'}`).join(' • ')}
           <br><br>
@@ -413,23 +496,24 @@ function render(s) {
         <summary>ארטיפקטים מורכבים (${s.artifacts.equippedHome.length}) ומלאי (${s.artifacts.inventoryItemsCount} סוגים) ▼</summary>
         <div class="sub">
           <b>מורכב בחווה:</b><br>${eqHtml}
-          <br><br><b>מלאי (${s.artifacts.inventoryItemsCount} שורות):</b><br>
-          ${s.artifacts.inventoryGrouped.slice(0, 40).map(x => `${esc(x.label)} ×${x.qty}`).join(' • ')}
-          ${s.artifacts.inventoryGrouped.length > 40 ? ` ... (+${s.artifacts.inventoryGrouped.length - 40} נוספים)` : ''}
+          <br><br><b>מלאי:</b><br>
+          ${s.artifacts.inventoryGrouped.map(x => `${esc(x.label)} ×${x.qty}`).join(' • ')}
         </div>
       </details>
     </div>
 
     <div class="card">
-      <h3>5. חוזים, Colleggtibles ואירועים</h3>
-      <div class="row-kv"><span>חוזים פעילים / זמינים</span><b>${s.contractsAndEvents.activeContracts.length} / ${s.contractsAndEvents.availContracts.length}</b></div>
-      <div class="row-kv"><span>Colleggtibles שזוהו</span><b>${colTotal} ${colNames ? `(${esc(colNames)})` : ''}</b></div>
+      <h3>5. חוזים, חוות חוזים, Colleggtibles ואירועים</h3>
+      <div class="row-kv"><span>חוזים פעילים / זמינים (כולל Replay)</span><b>${s.contractsAndEvents.activeContracts.length} / ${s.contractsAndEvents.availContracts.length}</b></div>
+      <div class="row-kv"><span>Colleggtibles שזוהו</span><b>${colDetected.length} ${colNames ? `(${esc(colNames)})` : ''}</b></div>
       <div class="row-kv"><span>אירועים פעילים מהשרת</span><b>${esc(evList)}</b></div>
-      <details class="fold">
-        <summary>פירוט חוזים פעילים וזמינים ▼</summary>
+      <details class="fold" open>
+        <summary>פירוט חוות חוזים פעילים וזמינים ▼</summary>
         <div class="sub">
-          <b>פעילים:</b> ${s.contractsAndEvents.activeContracts.map(c => `${esc(c.name)} [${c.grade}] (${c.goalsAchieved} יעדים)`).join(' • ') || 'אין'}
-          <br><br><b>זמינים:</b> ${s.contractsAndEvents.availContracts.map(c => esc(c.name)).join(' • ') || 'אין'}
+          ${activeContractsHtml}
+          <div style="border-top:1px solid var(--line);padding-top:6px;margin-top:6px">
+            <b>זמינים (כולל Points Replay):</b> ${availHtml}
+          </div>
         </div>
       </details>
     </div>
