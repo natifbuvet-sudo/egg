@@ -163,7 +163,7 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
     lunarBeatsActive: physics.lunarMult > physics.maxRCB && !physics.isEnl,
     cash: physics.cash,
     keepOneWD,
-    isContractProd: physics.isContract && physics.estPopNow >= 5e7
+    isContractProd: physics.isContract && physics.estPopNow >= 1e7
   };
 
   let remCash = physics.cash;

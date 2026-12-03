@@ -1,6 +1,6 @@
 import { loadAccountState } from './api.js';
 import { fmt, fmtWait } from './constants.js';
-import { lvMap, computeColleggtibles, calcFarmPhysics } from './farmMath.js';
+import { lvMap, computeColleggtibles, calcFarmPhysics, getManualContractMods } from './farmMath.js';
 import { planCommonResearch, planInfrastructure, planEpicAndGE } from './research.js';
 
 const $ = id => document.getElementById(id);
@@ -14,16 +14,12 @@ function esc(s) {
 }
 
 function getManualCollegg() {
-  try {
-    return JSON.parse(localStorage.getItem('egg_v2_collegg') || '{}') || {};
-  } catch (_) {
-    return {};
-  }
+  try { return JSON.parse(localStorage.getItem('egg_v2_collegg') || '{}') || {}; } catch (_) { return {}; }
 }
 
 let cachedState = null;
 
-function renderResearchBlock(title, plan, infraAlerts, cash) {
+function renderResearchBlock(title, plan, infraAlerts, cash, modHtml = '') {
   const alertsHtml = infraAlerts.map(al =>
     `<div class="banner ${al.level}"><b>${esc(al.title)}</b><small>${esc(al.detail)}</small></div>`
   ).join('');
@@ -53,6 +49,7 @@ function renderResearchBlock(title, plan, infraAlerts, cash) {
   return `
     <div class="card">
       <h3>${esc(title)} <small>תקציב: ${fmt(cash)}</small></h3>
+      ${modHtml}
       ${alertsHtml}
       ${bridgeHtml}
       ${plan.affordableList.length ? `<div class="sub">סה"כ לקנייה עכשיו: <b>${plan.totalLevelsBought}</b> רמות ב-${fmt(plan.totalSpent)} (יישארו ${fmt(plan.remCash)})</div>` : ''}
@@ -83,7 +80,6 @@ function renderAll(state) {
   const homePlan = planCommonResearch(state.researches, homeFarm, elv, homePhys, events, { keepOneWD: !homePhys.isEnl });
   const homeInfra = planInfrastructure(homePhys);
 
-  // Epic & GE plan
   const shipIdx = (b.artifactsDb?.missionArchive || []).length > 0 ? 3 : 0;
   const epicPlan = planEpicAndGE(b, state.researches, homePhys, events, {
     curSE: Number(g.soulEggsD || g.soulEggs || 0),
@@ -91,11 +87,18 @@ function renderAll(state) {
     permitTier: g.permitLevel === 1 ? 3 : 1
   });
 
-  // Contract research plans
-  const activeContracts = (b.contracts?.contracts || [])
-    .filter(c => c.accepted && !c.cancelled && !c.coopContributionFinalized);
+  // Strictly running contracts (exclude finished / waiting-for-exit)
+  const allActive = (b.contracts?.contracts || []).filter(c => c.accepted && !c.cancelled && !c.coopContributionFinalized);
+  const runningContracts = allActive.filter(c => {
+    if ((c.coopSimulationEndTime || 0) > 0 || c.clearedForExit) return false;
+    const cid = c.contractIdentifier || c.contract?.identifier || '';
+    const live = state.coopStatuses?.[`${cid}:${c.coopIdentifier}`];
+    if (live?.allGoalsAchieved || live?.clearedForExit) return false;
+    return true;
+  });
+  const finishedContracts = allActive.filter(c => !runningContracts.includes(c));
 
-  const contractBlocks = activeContracts.map(c => {
+  const contractBlocks = runningContracts.map(c => {
     const cid = c.contractIdentifier || c.contract?.identifier || '';
     const fIdx = farms.findIndex(f => f.farmType === 'CONTRACT' && f.contractId === cid);
     if (fIdx < 0) return '';
@@ -104,8 +107,23 @@ function renderAll(state) {
     const cPhys = calcFarmPhysics(b, cFarm, fIdx, state.researches, collegg, events, { localContract: c, customEggs, serverContracts });
     const cPlan = planCommonResearch(state.researches, cFarm, elv, cPhys, events, { keepOneWD: cPhys.habPct < 95 });
     const cInfra = planInfrastructure(cPhys);
-    return renderResearchBlock(`חוזה: ${cName}`, cPlan, cInfra, cPhys.cash);
+    const manShip = getManualContractMods()[cid]?.SHIPPING_CAPACITY ?? 1;
+    const modHtml = `
+      <div class="sub" style="margin-bottom:6px">
+        עומס משלוחים: <b>${cPhys.rawShipUtilPct.toFixed(0)}%</b> • מודיפייר משלוחים:
+        <select data-cmod-id="${esc(cid)}" style="padding:3px 6px;font-size:.78rem">
+          <option value="1" ${manShip === 1 ? 'selected' : ''}>רגיל (100%)</option>
+          <option value="0.65" ${manShip === 0.65 ? 'selected' : ''}>65% Shipping (×0.65)</option>
+          <option value="0.5" ${manShip === 0.5 ? 'selected' : ''}>50% Shipping (×0.50)</option>
+          <option value="0.75" ${manShip === 0.75 ? 'selected' : ''}>75% Shipping (×0.75)</option>
+        </select>
+      </div>`;
+    return renderResearchBlock(`חוזה פעיל: ${cName}`, cPlan, cInfra, cPhys.cash, modHtml);
   }).join('');
+
+  const finishedNote = finishedContracts.length
+    ? `<div class="card"><div class="sub"><b>חוזים שהסתיימו וממתינים לסגירה (סוננו מהמלצות שדרוג):</b> ${finishedContracts.map(c => esc(state.periodicals?.contractNames?.[c.contractIdentifier] || c.contractIdentifier)).join(', ')}</div></div>`
+    : '';
 
   const epicStepsHtml = epicPlan.steps.length
     ? epicPlan.steps.slice(0, 15).map((st, idx) => `
@@ -142,6 +160,7 @@ function renderAll(state) {
   $('out').innerHTML = `
     ${renderResearchBlock(`מחקר בחווה ראשית (${homePhys.eggName})`, homePlan, homeInfra, homePhys.cash)}
     ${contractBlocks}
+    ${finishedNote}
     <div class="card">
       <h3>מחקר Epic וכלכלת GE <small>${epicPlan.availGE.toLocaleString()} GE</small></h3>
       <div class="banner ${epicPlan.geRecommendation.action === 'BUY_EPIC_NOW' || epicPlan.geRecommendation.action === 'BUY_HYPERLOOP' ? 'do' : 'hold'}">
@@ -153,6 +172,17 @@ function renderAll(state) {
     </div>
     <button id="copy-s3" class="btn-full">העתק נתוני שלב 3 (JSON)</button>
   `;
+
+  document.querySelectorAll('select[data-cmod-id]').forEach(sel => {
+    sel.onchange = () => {
+      const cur = getManualContractMods();
+      const v = Number(sel.value);
+      if (v === 1) delete cur[sel.dataset.cmodId];
+      else cur[sel.dataset.cmodId] = { SHIPPING_CAPACITY: v };
+      localStorage.setItem('egg_v2_cmods', JSON.stringify(cur));
+      if (cachedState) renderAll(cachedState);
+    };
+  });
 
   $('copy-s3').onclick = async () => {
     const txt = JSON.stringify(outJson, null, 2);

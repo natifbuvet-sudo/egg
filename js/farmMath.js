@@ -85,6 +85,10 @@ export function computeColleggtibles(backup, periodicals, manualOverrides = {}) 
   return { mults, unlocked, tierById };
 }
 
+export function getManualContractMods() {
+  try { return JSON.parse(localStorage.getItem('egg_v2_cmods') || '{}') || {}; } catch (_) { return {}; }
+}
+
 export function getContractModifiers(localContract, backup, serverContracts = []) {
   const mods = {
     eggVal: 1, layRate: 1, shipCap: 1, habCap: 1,
@@ -107,6 +111,15 @@ export function getContractModifiers(localContract, backup, serverContracts = []
     if (Array.isArray(matched?.modifiers)) rawMods = rawMods.concat(matched.modifiers);
   }
   if (Array.isArray(k.modifiers)) rawMods = rawMods.concat(k.modifiers);
+
+  const manAll = getManualContractMods();
+  const manCid = manAll[cid];
+  if (manCid && typeof manCid === 'object') {
+    for (const [dim, val] of Object.entries(manCid)) {
+      const nv = Number(val);
+      if (nv > 0 && nv !== 1) rawMods.push({ dimension: dim, value: nv });
+    }
+  }
 
   for (const m of rawMods) {
     const dim = m?.dimension || '';
