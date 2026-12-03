@@ -155,17 +155,29 @@ function parseServerEvents(rawEvents) {
   return parsed;
 }
 
-export async function fetchPeriodicals(eid) {
+export async function fetchPeriodicals(eid, backup = null) {
   const root = await getProtoRoot();
   const Req = root.lookupType('ei.GetPeriodicalsRequest');
   const Res = root.lookupType('ei.PeriodicalsResponse');
   const cleanEid = normalizeEid(eid);
+  const se = Number(backup?.game?.soulEggsD || backup?.game?.soulEggs || 1e6);
 
-  const msg = Req.create({
+  const payload = {
     rinfo: { ...CLIENT_INFO, eiUserId: cleanEid },
     userId: cleanEid,
-    clientVersion: CLIENT_INFO.clientVersion
-  });
+    clientVersion: CLIENT_INFO.clientVersion,
+    currentClientVersion: CLIENT_INFO.clientVersion,
+    soulEggs: se,
+    contractsUnlocked: true,
+    artifactsUnlocked: true
+  };
+  // Keep only fields defined on ei.GetPeriodicalsRequest
+  const filteredPayload = {};
+  for (const [k, v] of Object.entries(payload)) {
+    if (Req.fields[k]) filteredPayload[k] = v;
+  }
+
+  const msg = Req.create(filteredPayload);
   const b64 = bytesToBase64(Req.encode(msg).finish());
 
   const endpoints = [
@@ -308,14 +320,16 @@ export async function loadAccountState(eid) {
   const cleanEid = normalizeEid(eid);
   if (!cleanEid) throw new Error('נא להזין EID תקין');
 
-  const [backup, researches, periodicals, archive] = await Promise.all([
+  const [backup, researches, archive] = await Promise.all([
     fetchBackup(cleanEid),
     getResearches(),
-    fetchPeriodicals(cleanEid),
     fetchContractsArchive(cleanEid)
   ]);
 
-  const coopStatuses = await fetchCoopStatuses(cleanEid, backup);
+  const [periodicals, coopStatuses] = await Promise.all([
+    fetchPeriodicals(cleanEid, backup),
+    fetchCoopStatuses(cleanEid, backup)
+  ]);
 
   return {
     fetchedAt: Math.floor(Date.now() / 1000),
