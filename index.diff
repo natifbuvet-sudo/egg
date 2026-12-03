@@ -1,0 +1,99 @@
+--- /mnt/user-data/uploads/index.html	2026-12-03 07:01:56.632873000 +0000
++++ index.html	2026-12-03 07:02:59.821223826 +0000
+@@ -220,6 +220,7 @@
+ </main>
+ <script src="https://cdn.jsdelivr.net/npm/protobufjs@7.2.6/dist/protobuf.min.js"></script>
+ <script src="data.js"></script>
++<script src="engine.js"></script>
+ <script>
+ var PROTO='https://raw.githubusercontent.com/carpetsage/egg/main/protobuf/ei.proto';
+ var RES_URL='https://raw.githubusercontent.com/carpetsage/egg/main/lib/researches.json';
+@@ -378,87 +379,7 @@
+ 
+ 
+ 
+-function getGussetMult(level,rarity){
+- if(level==='GREATER'){if(rarity==='EPIC'||rarity==='LEGENDARY')return 1.25;if(rarity==='RARE')return 1.22;return 1.20;}
+- if(level==='NORMAL'){if(rarity==='RARE')return 1.16;return 1.15;}
+- if(level==='LESSER'){if(rarity==='EPIC')return 1.12;return 1.10;}
+- return 1.05;
+-}
+-function calcItemGussetMult(sp,stones,isEnl){
+- if(!sp||sp.name!=='ORNATE_GUSSET')return 1;
+- var eff=1;
+- if(isEnl){eff=0;(stones||[]).forEach(function(st){if(st&&st.name==='CLARITY_STONE')eff+=(CLARITY_STONE_VAL[st.level||'INFERIOR']||0)});}
+- return 1+(getGussetMult(sp.level||'INFERIOR',sp.rarity||'COMMON')-1)*eff;
+-}
+-function getMetronomeMult(level,rarity){
+- if(level==='GREATER'){if(rarity==='LEGENDARY')return 1.35;if(rarity==='EPIC')return 1.30;if(rarity==='RARE')return 1.27;return 1.25;}
+- if(level==='NORMAL'){if(rarity==='EPIC')return 1.20;if(rarity==='RARE')return 1.17;return 1.15;}
+- if(level==='LESSER'){if(rarity==='RARE')return 1.12;return 1.10;}
+- return 1.05;
+-}
+-function getCompassMult(level,rarity){
+- if(level==='GREATER'){if(rarity==='LEGENDARY')return 1.50;if(rarity==='EPIC')return 1.40;if(rarity==='RARE')return 1.35;return 1.30;}
+- if(level==='NORMAL'){if(rarity==='RARE')return 1.22;return 1.20;}
+- return ({INFERIOR:1.05,LESSER:1.10})[level]||1;
+-}
+-function getNecklaceMult(level,rarity){
+- if(level==='GREATER'){if(rarity==='LEGENDARY')return 3.0;if(rarity==='EPIC')return 2.5;if(rarity==='RARE')return 2.25;return 2.0;}
+- if(level==='NORMAL'){if(rarity==='EPIC')return 1.75;if(rarity==='RARE')return 1.60;return 1.50;}
+- if(level==='LESSER'){if(rarity==='RARE')return 1.35;return 1.25;}
+- return 1.10;
+-}
+-function getAnkhMult(level,rarity){
+- if(level==='GREATER'){if(rarity==='LEGENDARY')return 2.5;if(rarity==='RARE')return 2.25;return 2.0;}
+- if(level==='NORMAL'){if(rarity==='LEGENDARY'||rarity==='EPIC')return 2.0;if(rarity==='RARE')return 1.75;return 1.50;}
+- if(level==='LESSER'){if(rarity==='RARE')return 1.28;return 1.25;}
+- return 1.10;
+-}
+-function getFeatherMult(level,rarity){
+- if(level==='GREATER'){if(rarity==='LEGENDARY')return 15.0;if(rarity==='RARE')return 12.0;return 10.0;}
+- if(level==='NORMAL'){if(rarity==='RARE')return 6.0;return 5.0;}
+- return ({INFERIOR:1.25,LESSER:2.0})[level]||1;
+-}
+-function getTotemMult(level,rarity){
+- if(level==='GREATER'){if(rarity==='LEGENDARY')return 200;if(rarity==='EPIC')return 150;if(rarity==='RARE')return 100;return 50;}
+- if(level==='NORMAL'){if(rarity==='RARE')return 40;return 20;}
+- if(level==='LESSER'){if(rarity==='RARE')return 8;return 4;}
+- return 2;
+-}
+-function getBookBonus(level,rarity){
+- if(level==='GREATER'){if(rarity==='LEGENDARY')return 1.2;if(rarity==='EPIC')return 1.1;return 1.0;}
+- if(level==='NORMAL'){if(rarity==='EPIC')return 0.80;return 0.75;}
+- return ({INFERIOR:0.25,LESSER:0.50})[level]||0;
+-}
+-function getChaliceMult(level,rarity){
+- if(level==='GREATER'){if(rarity==='LEGENDARY')return 1.40;if(rarity==='EPIC')return 1.35;return 1.30;}
+- if(level==='NORMAL'){if(rarity==='EPIC')return 1.25;if(rarity==='RARE')return 1.23;return 1.20;}
+- if(level==='LESSER'){if(rarity==='EPIC')return 1.15;return 1.10;}
+- return 1.05;
+-}
+-function getEnlightenmentMult(level,rarity){
+- if(level==='GREATER'){if(rarity==='LEGENDARY')return 250;if(rarity==='EPIC')return 150;return 100;}
+- if(level==='NORMAL'){if(rarity==='RARE')return 15;return 10;}
+- if(level==='LESSER'){if(rarity==='RARE')return 2.2;return 2.0;}
+- return 1.5;
+-}
+-function getVialAdd(level,rarity){
+- if(level==='GREATER'){if(rarity==='LEGENDARY'||rarity==='EPIC')return 500;if(rarity==='RARE')return 300;return 200;}
+- if(level==='NORMAL'){if(rarity==='EPIC')return 150;return 100;}
+- if(level==='LESSER'){if(rarity==='RARE')return 60;return 50;}
+- return 10;
+-}
+-function getPuzzleCubeMult(level,rarity){
+- if(level==='GREATER'){if(rarity==='LEGENDARY')return 0.40;if(rarity==='EPIC')return 0.45;if(rarity==='RARE')return 0.47;return 0.50;}
+- if(level==='NORMAL'){if(rarity==='RARE')return 0.78;return 0.80;}
+- if(level==='LESSER'){if(rarity==='EPIC')return 0.85;return 0.90;}
+- return 0.95;
+-}
+-function getMercurysLensMult(level,rarity){
+- if(level==='GREATER'){if(rarity==='LEGENDARY')return 3.00;if(rarity==='EPIC')return 2.50;if(rarity==='RARE')return 2.25;return 2.00;}
+- if(level==='NORMAL'){if(rarity==='RARE')return 1.55;return 1.50;}
+- if(level==='LESSER'){if(rarity==='RARE')return 1.22;return 1.20;}
+- return 1.10;
+-}
++
+ function getSlotCapacity(sp){
+  if(sp.rarity==='LEGENDARY')return 3;
+  if(sp.rarity==='EPIC')return 2;
