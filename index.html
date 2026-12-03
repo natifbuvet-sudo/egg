@@ -155,7 +155,7 @@ details summary::-webkit-details-marker{display:none}
 </script>
 </head><body><main>
 <header>
-<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 118</span></h1>
+<h1><span>Egg Inc - הצעד הבא</span><span class="ver">גרסה 114</span></h1>
 <div>
 <button class="icon-btn" id="btn-ref" title="רענן עכשיו">↻ רענן</button>
 <button class="icon-btn" id="btn-eid" title="החלף EID">EID</button>
@@ -219,167 +219,242 @@ details summary::-webkit-details-marker{display:none}
 <p class="note">רענון אוטומטי כל 20 שניות • לסנכרון מיידי מהמשחק: פתח לרגע חוזה וחזור.</p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/protobufjs@7.2.6/dist/protobuf.min.js"></script>
-<script src="data.js"></script>
-<script src="engine.js"></script>
 <script>
 var PROTO='https://raw.githubusercontent.com/carpetsage/egg/main/protobuf/ei.proto';
 var RES_URL='https://raw.githubusercontent.com/carpetsage/egg/main/lib/researches.json';
 
 // Epic weights computed dynamically in getEpicWeight()
 
+var W={egg_value:1.15,egg_laying_rate:1,'egg_laying_rate,egg_value':1.1,running_chicken_bonus:.75,shipping_capacity:.5,
+ hab_capacity:.65,internal_hatchery_rate:.8,fleet_size:.002,hatchery_capacity:.002,hatchery_refill_rate:.002};
+var VIRT={CURIOSITY:1,INTEGRITY:1,HUMILITY:1,RESILIENCE:1,KINDNESS:1};
+var VIRT_KEYS=['CURIOSITY','INTEGRITY','KINDNESS','RESILIENCE','HUMILITY'];
+var VIRT_FACILITY={
+ CURIOSITY:'מחקר רגיל (Common Research) בלבד',
+ INTEGRITY:'לולים (Habitats) בלבד',
+ KINDNESS:'רכבי משלוח (Shipping Vehicles) בלבד',
+ RESILIENCE:'ממגורות (Silos / זמן אופליין) בלבד',
+ HUMILITY:'ספינות וארטיפקטים (מתוך Path of Virtue) בלבד'
+};
 
+var EGG_ORDER=['EDIBLE','SUPERFOOD','MEDICAL','ROCKET_FUEL','SUPER_MATERIAL','FUSION','QUANTUM','IMMORTALITY','TACHYON','GRAVITON','DILITHIUM','PRODIGY','TERRAFORM','ANTIMATTER','DARK_MATTER','AI','NEBULA','UNIVERSE','ENLIGHTENMENT'];
+var EGG_HE={EDIBLE:'Edible',SUPERFOOD:'Superfood',MEDICAL:'Medical',ROCKET_FUEL:'Rocket Fuel',SUPER_MATERIAL:'Super Material',FUSION:'Fusion',QUANTUM:'Quantum',IMMORTALITY:'CRISPR (Immortality)',TACHYON:'Tachyon',GRAVITON:'Graviton',DILITHIUM:'Dilithium',PRODIGY:'Prodigy',TERRAFORM:'Terraform',ANTIMATTER:'Antimatter',DARK_MATTER:'Dark Matter',AI:'AI',NEBULA:'Nebula',UNIVERSE:'Universe',ENLIGHTENMENT:'Enlightenment'};
+var EGG_BASE_VAL={EDIBLE:0.25,SUPERFOOD:1.25,MEDICAL:6.25,ROCKET_FUEL:30,SUPER_MATERIAL:150,FUSION:700,QUANTUM:3000,IMMORTALITY:12500,TACHYON:50000,GRAVITON:175000,DILITHIUM:525000,PRODIGY:1500000,TERRAFORM:10000000,ANTIMATTER:1000000000,DARK_MATTER:100000000000,AI:1000000000000,NEBULA:15000000000000,UNIVERSE:100000000000000,ENLIGHTENMENT:1e-7};
+var EGG_FV_COEFF={EDIBLE:2,SUPERFOOD:3,MEDICAL:4,ROCKET_FUEL:5,SUPER_MATERIAL:6,FUSION:7,QUANTUM:8,IMMORTALITY:9,TACHYON:10,GRAVITON:11,DILITHIUM:12,PRODIGY:13,TERRAFORM:14,ANTIMATTER:15,DARK_MATTER:16,AI:17,NEBULA:18,UNIVERSE:19,ENLIGHTENMENT:6};
 
-function vehCopyCost(tier,ownedOfTier,mult){
- var n=(ownedOfTier||0)+1;
- if(tier<=0)return (n<=1?0:10*(n-1))*(mult||1);
- var prevB=VEH_B5[tier-1],b=VEH_B5[tier],c1=VEH_C1[tier];
- var p=Math.log((c1-prevB)/(b-prevB))/Math.log(0.2);
- return (prevB+(b-prevB)*Math.pow(n/5,p))*(mult||1);
+var EGG_DISCOVER_FV=[
+ 0,1e7,8.4e8,3.8e10,2.7e13,8e15,3.6e18,1.5e22,2.7e25,1.5e29,7.6e32,2.5e36,3.2e39,2e43,1.9e47,5.1e51,3.2e55,6.4e58,5.7e64
+];
+var EGG_UPGRADE_FV=[
+ 0,6.8e7,5.3e9,2.4e11,1.7e14,5e16,2.3e19,9.4e22,1.7e26,9.8e29,4.8e33,1.6e37,2e40,1.3e44,1.2e48,3.2e52,2e56,4e60,3.6e65
+];
+
+var SHIP_ORDER=['CHICKEN_ONE','CHICKEN_NINE','CHICKEN_HEAVY','BCR','QUINTILLION_CHICKEN','CORVETTE','GALENGG','DEFIHENT','VOYEGGER','HENERPRISE','ATREGGIES'];
+var SHIP_META={
+ CHICKEN_ONE:{name:'Chicken One',reqPrevLaunches:0,reqSE:1,fundCost:7.2e9,fuels:{SHORT:{ROCKET_FUEL:1e5},STANDARD:{ROCKET_FUEL:1e6},EXTENDED:{ROCKET_FUEL:5e6}}},
+ CHICKEN_NINE:{name:'Chicken Nine',reqPrevLaunches:4,reqSE:25000,fundCost:1.3e14,fuels:{SHORT:{ROCKET_FUEL:2e6},STANDARD:{ROCKET_FUEL:1e7},EXTENDED:{ROCKET_FUEL:2.5e7}}},
+ CHICKEN_HEAVY:{name:'Chicken Heavy',reqPrevLaunches:6,reqSE:25000,fundCost:2.1e18,fuels:{SHORT:{ROCKET_FUEL:2e7},STANDARD:{ROCKET_FUEL:5e7},EXTENDED:{ROCKET_FUEL:1e8}}},
+ BCR:{name:'BCR',reqPrevLaunches:12,reqSE:250000,fundCost:3.2e22,
+  fuels:{SHORT:{ROCKET_FUEL:2.5e8,FUSION:5e7},STANDARD:{ROCKET_FUEL:4e8,FUSION:7.5e7},EXTENDED:{SUPERFOOD:5e6,ROCKET_FUEL:3e8,FUSION:1e8}}},
+ QUINTILLION_CHICKEN:{name:'Quintillion Chicken',reqPrevLaunches:15,reqSE:2.5e6,fundCost:3.9e24,fuels:{SHORT:{FUSION:5e9,GRAVITON:1e9},STANDARD:{FUSION:1e10,GRAVITON:2e9},EXTENDED:{FUSION:2e10,GRAVITON:5e9}}},
+ CORVETTE:{name:'Cornish-Hen Corvette',reqPrevLaunches:18,reqSE:5e7,fundCost:3.6e26,fuels:{SHORT:{FUSION:1.5e10,GRAVITON:2e9},STANDARD:{FUSION:3e10,GRAVITON:5e9},EXTENDED:{FUSION:5e10,GRAVITON:1e10}}},
+ GALENGG:{name:'Galeggtica',reqPrevLaunches:21,reqSE:1e9,fundCost:3.2e28,fuels:{SHORT:{FUSION:5e10,GRAVITON:1e10},STANDARD:{FUSION:1e11,GRAVITON:2.5e10},EXTENDED:{FUSION:2.5e11,GRAVITON:5e10}}},
+ DEFIHENT:{name:'Defihent',reqPrevLaunches:24,reqSE:2.5e10,fundCost:2.4e30,fuels:{SHORT:{DILITHIUM:1e10,FUSION:5e10,GRAVITON:5e10},STANDARD:{DILITHIUM:2.5e10,FUSION:1e11,GRAVITON:1e11},EXTENDED:{DILITHIUM:5e10,FUSION:2.5e11,GRAVITON:2.5e11}}},
+ VOYEGGER:{name:'Voyegger',reqPrevLaunches:27,reqSE:5e11,fundCost:1.5e32,fuels:{SHORT:{DILITHIUM:5e10,FUSION:1e11,GRAVITON:1e11},STANDARD:{DILITHIUM:1e11,FUSION:2.5e11,GRAVITON:2.5e11},EXTENDED:{DILITHIUM:2.5e11,FUSION:5e11,GRAVITON:5e11}}},
+ HENERPRISE:{name:'Henerprise',reqPrevLaunches:30,reqSE:1e13,fundCost:8.6e33,fuels:{SHORT:{DILITHIUM:2e11,ANTIMATTER:2e11,DARK_MATTER:2e11},STANDARD:{DILITHIUM:5e11,ANTIMATTER:5e11,DARK_MATTER:5e11},EXTENDED:{DILITHIUM:1e12,ANTIMATTER:1e12,DARK_MATTER:1e12}}},
+ ATREGGIES:{name:'Atreggies Henliner',reqPrevLaunches:40,reqSE:1e14,fundCost:4.2e35,fuels:{
+ SHORT:{TACHYON:4e11,DILITHIUM:1.2e12,ANTIMATTER:1.2e12,DARK_MATTER:1.2e12},
+ STANDARD:{TACHYON:1e12,DILITHIUM:3e12,ANTIMATTER:3e12,DARK_MATTER:3e12},
+ EXTENDED:{TACHYON:2e12,DILITHIUM:6e12,ANTIMATTER:6e12,DARK_MATTER:6e12}}}
+};
+var TANK_CAPACITIES=[2e9,2e11,1e13,1e14,2e14,3e14,4e14,5e14];
+function getTankStorage(b,isVirt){
+ var art=(b&&b.artifacts)||{},adb=(b&&b.artifactsDb)||{},virt=(b&&b.virtue)||{},vafx=virt.afx||{};
+ var srcs=isVirt?[{k:'virtue.afx',o:vafx},{k:'virtue',o:virt},{k:'artifacts',o:art},{k:'artifactsDb',o:adb}]:[{k:'artifacts',o:art},{k:'artifactsDb',o:adb}];
+ var fuels=[],src='none',lvl=0,lims=[],fuelOn=false,hasFuelOn=false,lastShip=null;
+ for(var i=0;i<srcs.length;i++){
+  var s=srcs[i].o;
+  if(Array.isArray(s.tankFuels)&&s.tankFuels.some(function(v){return Number(v)>0;})){fuels=s.tankFuels;src=srcs[i].k;break;}
+ }
+ for(var j=0;j<srcs.length;j++){
+  var o=srcs[j].o;
+  if(!fuels.length&&Array.isArray(o.tankFuels)&&o.tankFuels.length){fuels=o.tankFuels;if(src==='none')src=srcs[j].k;}
+  if(!lvl&&Number(o.tankLevel)>0){lvl=Number(o.tankLevel)||0;if(src==='none')src=srcs[j].k;}
+  if(!lims.length&&Array.isArray(o.tankLimits)&&o.tankLimits.length)lims=o.tankLimits;
+  if(!hasFuelOn&&typeof o.fuelingEnabled==='boolean'){fuelOn=o.fuelingEnabled;hasFuelOn=true;}
+  if(!lastShip&&o.lastFueledShip)lastShip=o.lastFueledShip;
+ }
+ return {tankFuels:fuels,tankLevel:lvl,tankLimits:lims,fuelingEnabled:fuelOn,lastFueledShip:lastShip,source:src};
 }
 
-function fmtShipStatus(curPerMin,maxPerMin,freePerMin,overflowPerMin,utilPct){
- var pct=isFinite(utilPct)?utilPct:0;
- var base=fmt(curPerMin)+' / '+fmt(maxPerMin)+' לדקה • '+pct.toFixed(0)+'%';
- if((overflowPerMin||0)>0)return base+' • עודף חסום '+fmt(overflowPerMin)+'/דקה';
- return base+' • פנוי '+fmt(freePerMin||0)+'/דקה';
+var HAB_BASE=[250,500,1000,2000,5000,10000,20000,50000,100000,250000,500000,1000000,2000000,5000000,10000000,25000000,50000000,100000000,600000000];
+var HAB_COST=[0,50,150,450,1500,6000,25000,120000,600000,4e6,3e7,2.5e8,2.2e9,2e10,2e11,3e12,5e13,1.2e15,3e16];
+var VEH_BASE=[5000,15000,50000,100000,250000,500000,1000000,5000000,15000000,30000000,50000000,50000000];
+
+var TIER_MAP={INFERIOR:'T1',LESSER:'T2',NORMAL:'T3',GREATER:'T4'};
+var TIER_RANK={INFERIOR:1,LESSER:2,NORMAL:3,GREATER:4};
+var RARITY_MAP={RARE:'R',EPIC:'E',LEGENDARY:'L'};
+var RARITY_RANK={COMMON:0,RARE:1,EPIC:2,LEGENDARY:3};
+
+var ART_INFO={
+ PUZZLE_CUBE:{name:'Puzzle Cube',role:'research',desc:'מוזיל מחקר'},
+ DEMETERS_NECKLACE:{name:'Demeters Necklace',role:'earnings',desc:'ערך ביצה'},
+ TUNGSTEN_ANKH:{name:'Tungsten Ankh',role:'earnings',desc:'ערך ביצה'},
+ VIAL_MARTIAN_DUST:{name:'Vial of Martian Dust',role:'running',desc:'תרנגולות רצות'},
+ LUNAR_TOTEM:{name:'Lunar Totem',role:'away',desc:'הכנסות אופליין'},
+ AURELIAN_BROOCH:{name:'Aurelian Brooch',role:'drones',desc:'פרסי רחפנים'},
+ NEODYMIUM_MEDALLION:{name:'Neodymium Medallion',role:'drones',desc:'תדירות רחפנים'},
+ BEAK_OF_MIDAS:{name:'Beak of Midas',role:'drones',desc:'סיכוי GE מרחפנים'},
+ ORNATE_GUSSET:{name:'Ornate Gusset',role:'hab',desc:'קיבולת לולים'},
+ THE_CHALICE:{name:'The Chalice',role:'ihr',desc:'דגירה פנימית'},
+ PHOENIX_FEATHER:{name:'Phoenix Feather',role:'prestige',desc:'איסוף Soul Eggs'},
+ BOOK_OF_BASAN:{name:'Book of Basan',role:'prestige',desc:'חיזוק Prophecy Eggs'},
+ QUANTUM_METRONOME:{name:'Quantum Metronome',role:'contract',desc:'קצב הטלה'},
+ INTERSTELLAR_COMPASS:{name:'Interstellar Compass',role:'contract',desc:'קיבולת משלוחים'},
+ TACHYON_DEFLECTOR:{name:'Tachyon Deflector',role:'contract',desc:'הטלה לקו-אופ'},
+ SHIP_IN_A_BOTTLE:{name:'Ship in a Bottle',role:'contract',desc:'הכנסות לקו-אופ'},
+ DILITHIUM_MONOCLE:{name:'Dilithium Monocle',role:'boost',desc:'חיזוק בוסטים'},
+ MERCURYS_LENS:{name:'Mercurys Lens',role:'farmval',desc:'שווי חווה'},
+ CARVED_RAINSTICK:{name:'Carved Rainstick',role:'cash',desc:'מזומן ברחפנים'},
+ TITANIUM_ACTUATOR:{name:'Titanium Actuator',role:'hold',desc:'קצב כפתור'},
+ LIGHT_OF_EGGENDIL:{name:'Light of Eggendil',role:'enlightenment',desc:'ביצת Enlightenment'}
+};
+
+var T4_CRAFT_RECIPES=[
+ {target:'PHOENIX_FEATHER',name:'T4 Phoenix Feather',desc:'האיסוף החזק ביותר ל-Soul Eggs',reqs:[{name:'PHOENIX_FEATHER',level:'NORMAL',qty:12,label:'T3 Feather'},{name:'BOOK_OF_BASAN',level:'NORMAL',qty:1,label:'T3 Book of Basan'}]},
+ {target:'ORNATE_GUSSET',name:'T4 Ornate Gusset',desc:'הכרחי ל-10B ב-Enlightenment ולחוזים',reqs:[{name:'ORNATE_GUSSET',level:'NORMAL',qty:8,label:'T3 Gusset'},{name:'GOLD_METEORITE',level:'NORMAL',qty:3,label:'T3 Gold Meteorite'}]},
+ {target:'QUANTUM_METRONOME',name:'T4 Quantum Metronome',desc:'הגברת קצב הטלה לחוזים',reqs:[{name:'QUANTUM_METRONOME',level:'NORMAL',qty:9,label:'T3 Metronome'},{name:'TAU_CETI_GEODE',level:'NORMAL',qty:4,label:'T3 Tau Ceti Geode'}]},
+ {target:'INTERSTELLAR_COMPASS',name:'T4 Interstellar Compass',desc:'הגברת קיבולת משלוחים לחוזים',reqs:[{name:'INTERSTELLAR_COMPASS',level:'NORMAL',qty:10,label:'T3 Compass'},{name:'TAU_CETI_GEODE',level:'NORMAL',qty:4,label:'T3 Tau Ceti Geode'}]},
+ {target:'DILITHIUM_MONOCLE',name:'T4 Dilithium Monocle',desc:'חיזוק עוצמת בוסטים (Feed / Soul / Tachyon)',reqs:[{name:'DILITHIUM_MONOCLE',level:'NORMAL',qty:10,label:'T3 Monocle'},{name:'MERCURYS_LENS',level:'GREATER',qty:2,label:'T4 Mercury\'s Lens'}]},
+ {target:'LUNAR_TOTEM',name:'T4 Lunar Totem',desc:'קריטי ל-Multi-Lunarstige ולהכנסות אופליין',reqs:[{name:'LUNAR_TOTEM',level:'NORMAL',qty:6,label:'T3 Lunar Totem'},{name:'SOLAR_TITANIUM',level:'LESSER',qty:1,label:'T2 Solar Titanium'}]},
+ {target:'THE_CHALICE',name:'T4 The Chalice',desc:'האצת דגירה פנימית בחוזים וב-Enlightenment',reqs:[{name:'THE_CHALICE',level:'NORMAL',qty:8,label:'T3 Chalice'},{name:'BEAK_OF_MIDAS',level:'GREATER',qty:2,label:'T4 Beak of Midas'}]},
+ {target:'LIGHT_OF_EGGENDIL',name:'T4 Light of Eggendil',desc:'מכפיל ×100 ב-Enlightenment ונדרש ל-T4 Book',reqs:[{name:'LIGHT_OF_EGGENDIL',level:'NORMAL',qty:10,label:'T3 Light of Eggendil'},{name:'PHOENIX_FEATHER',level:'GREATER',qty:4,label:'T4 Feather'}]},
+ {target:'BOOK_OF_BASAN',name:'T4 Book of Basan',desc:'מכפיל Prophecy Eggs ל-Prestige',reqs:[{name:'BOOK_OF_BASAN',level:'NORMAL',qty:12,label:'T3 Book of Basan'},{name:'LIGHT_OF_EGGENDIL',level:'GREATER',qty:1,label:'T4 Light of Eggendil'}]},
+ {target:'TACHYON_DEFLECTOR',name:'T4 Tachyon Deflector',desc:'בונוס הטלה קבוצתי וניקוד Teamwork',reqs:[{name:'TACHYON_DEFLECTOR',level:'NORMAL',qty:12,label:'T3 Deflector'},{name:'SHIP_IN_A_BOTTLE',level:'GREATER',qty:4,label:'T4 Ship in a Bottle'}]}
+];
+
+var STONE_INFO={
+ DILITHIUM_STONE:{name:'Dilithium',role:'boost_dur',desc:'משך בוסטים'},
+ TACHYON_STONE:{name:'Tachyon',role:'laying',desc:'קצב הטלה'},
+ QUANTUM_STONE:{name:'Quantum',role:'shipping',desc:'קיבולת משלוחים'},
+ CLARITY_STONE:{name:'Clarity',role:'enlightenment',desc:'הפעלה ב-Enlightenment'},
+ PROPHECY_STONE:{name:'Prophecy',role:'prestige',desc:'חיזוק PE'},
+ SOUL_STONE:{name:'Soul',role:'prestige',desc:'חיזוק SE'},
+ LIFE_STONE:{name:'Life',role:'ihr',desc:'דגירה פנימית'},
+ TERRA_STONE:{name:'Terra',role:'running',desc:'תרנגולות רצות'},
+ SHELL_STONE:{name:'Shell',role:'earnings',desc:'ערך ביצה'},
+ LUNAR_STONE:{name:'Lunar',role:'away',desc:'הכנסות אופליין'}
+};
+var STONE_TIER_MAP={INFERIOR:'T2',LESSER:'T3',NORMAL:'T4'};
+var TACHYON_STONE_MULT={INFERIOR:1.02,LESSER:1.04,NORMAL:1.05};
+var QUANTUM_STONE_MULT={INFERIOR:1.02,LESSER:1.04,NORMAL:1.05};
+var DILITHIUM_STONE_MULT={INFERIOR:1.03,LESSER:1.06,NORMAL:1.08};
+var CLARITY_STONE_VAL={INFERIOR:0.25,LESSER:0.50,NORMAL:1.00};
+var SOUL_STONE_PTS={INFERIOR:2,LESSER:4,NORMAL:5};
+var PROPHECY_STONE_PTS={INFERIOR:0.05,LESSER:0.10,NORMAL:0.15};
+var LIFE_STONE_MULT={INFERIOR:1.02,LESSER:1.03,NORMAL:1.04};
+var SHELL_STONE_MULT={INFERIOR:1.05,LESSER:1.08,NORMAL:1.10};
+var TERRA_STONE_ADD={INFERIOR:10,LESSER:50,NORMAL:100};
+var LUNAR_STONE_MULT={INFERIOR:1.20,LESSER:1.30,NORMAL:1.40};
+
+var COLLEGG_FALLBACK={
+ 'carbon-fiber':{name:'Carbon Fiber',dim:'SHIPPING_CAPACITY',tiers:[1.01,1.02,1.03,1.05]},
+ 'chocolate':{name:'Chocolate',dim:'AWAY_EARNINGS',tiers:[1.25,1.50,2.00,3.00]},
+ 'easter':{name:'Easter',dim:'INTERNAL_HATCHERY_RATE',tiers:[1.01,1.02,1.03,1.05]},
+ 'firework':{name:'Firework',dim:'EARNINGS',tiers:[1.01,1.02,1.03,1.05]},
+ 'lithium':{name:'Lithium',dim:'VEHICLE_COST',tiers:[0.98,0.96,0.93,0.90]},
+ 'pumpkin':{name:'Pumpkin',dim:'SHIPPING_CAPACITY',tiers:[1.01,1.02,1.03,1.05]},
+ 'silicon':{name:'Silicon',dim:'EGG_LAYING_RATE',tiers:[1.01,1.02,1.03,1.05]},
+ 'waterballoon':{name:'Waterballoon',dim:'RESEARCH_COST',tiers:[0.99,0.98,0.97,0.95]},
+ 'wood':{name:'Wood',dim:'AWAY_EARNINGS',tiers:[1.10,1.25,1.50,2.00]},
+ 'flame-retardant':{name:'Flame Retardant',dim:'HAB_COST',tiers:[0.99,0.95,0.88,0.75]},
+ 'pegg':{name:'P.E.G.G.',dim:'HAB_CAPACITY',tiers:[1.01,1.02,1.03,1.05]},
+ 'ice':{name:'Ice',dim:'RESEARCH_COST',tiers:[0.99,0.98,0.965,0.95]},
+ 'gatoregg':{name:'Gatoregg',dim:'EGG_LAYING_RATE',tiers:[1.01,1.02,1.03,1.05]},
+ 'copper':{name:'Copper',dim:'HAB_COST',tiers:[0.95,0.90,0.85,0.80]}
+};
+
+function getGussetMult(level,rarity){
+ if(level==='GREATER'){if(rarity==='EPIC'||rarity==='LEGENDARY')return 1.25;if(rarity==='RARE')return 1.22;return 1.20;}
+ if(level==='NORMAL'){if(rarity==='RARE')return 1.16;return 1.15;}
+ if(level==='LESSER'){if(rarity==='EPIC')return 1.12;return 1.10;}
+ return 1.05;
 }
-
-function calcVehicleUpgrades(vehs,trainLens,maxVehSlots,maxTrainCars,cash,elv,collegg,events,hasHyperloop,resVehBaseMult,resHoverMult,resHyperMult,shipFarmMult){
- var bustMult=1-0.05*(elv['bust_unions']||0);
- var colleggMult=(collegg&&collegg.mults&&collegg.mults.vehCost)||1;
- var evVehDisc=(events&&events.vehicleDiscount>0)?events.vehicleDiscount:0;
- var vehCostMult=Math.max(0.01,bustMult*colleggMult*(1-evVehDisc));
- var maxTier=hasHyperloop?11:10;
- var maxCars=Math.max(5,maxTrainCars||5);
-
- function floorEps(x){return Math.floor(x+Math.max(1e-9,Math.abs(x)*1e-14));}
- function tierCapPerMin(t,cars){
- var vTierMult=(t===11)?(resHoverMult*resHyperMult):((t===9||t===10)?resHoverMult:1);
- if(t===11)return (cars||5)*floorEps(VEH_BASE[11]*resVehBaseMult*vTierMult*shipFarmMult);
- return floorEps(VEH_BASE[t]*resVehBaseMult*vTierMult*shipFarmMult);
- }
-
- var ownedByTier=[0,0,0,0,0,0,0,0,0,0,0,0];
- var activeCount=0,firstEmptySlot=-1,minVehTier=99,minVehSlot=-1;
- var minCarCnt=99,minCarSlot=-1,hlIdx=0;
-
- for(var i=0;i<maxVehSlots;i++){
- var v=(i<vehs.length)?vehs[i]:-1;
- if(v>=0 && v<12){
- activeCount++;
- ownedByTier[v]++;
- if(v<maxTier && v<minVehTier){minVehTier=v;minVehSlot=i;}
- if(v===11){
- var cars=(trainLens[hlIdx]>0?trainLens[hlIdx]:5);
- hlIdx++;
- if(cars<maxCars && cars<minCarCnt){minCarCnt=cars;minCarSlot=i;}
- }
- }else if(firstEmptySlot<0){
- firstEmptySlot=i;
- }
- }
- if(firstEmptySlot<0 && activeCount<maxVehSlots)firstEmptySlot=activeCount;
- var unusedSlots=Math.max(0,maxVehSlots-activeCount);
-
- var cheapestList=[],affordableList=[];
-
- if(unusedSlots>0){
- var cCheapBuy=vehCopyCost(0,ownedByTier[0],vehCostMult);
- cheapestList.push({
- type:'BUY_SLOT',slotIdx:firstEmptySlot,fromTier:-1,fromName:null,toTier:0,toName:VEH_NAMES[0],
- copyNum:ownedByTier[0]+1,cost:cCheapBuy,capGainPerMin:tierCapPerMin(0,5),canAfford:(cash>=cCheapBuy),
- label:'קנה '+VEH_NAMES[0]+' (עותק #'+(ownedByTier[0]+1)+') בסלוט פנוי #'+(firstEmptySlot+1)
- });
- var bestBuyCand=null;
- for(var t=0;t<=maxTier;t++){
- var cBuy=vehCopyCost(t,ownedByTier[t],vehCostMult);
- if(cash>=cBuy){
- var gBuy=tierCapPerMin(t,5);
- var cpBuy=ownedByTier[t]+1;
- if(!bestBuyCand || gBuy>bestBuyCand.capGainPerMin || (gBuy===bestBuyCand.capGainPerMin && cBuy<bestBuyCand.cost)){
- bestBuyCand={
- type:'BUY_SLOT',slotIdx:firstEmptySlot,fromTier:-1,fromName:null,toTier:t,toName:VEH_NAMES[t],
- copyNum:cpBuy,cost:cBuy,capGainPerMin:gBuy,canAfford:true,
- label:'קנה '+VEH_NAMES[t]+' (עותק #'+cpBuy+') בסלוט פנוי #'+(firstEmptySlot+1)
- };
- }
- }
- }
- if(bestBuyCand)affordableList.push(bestBuyCand);
- }
-
- if(minVehTier<maxTier && minVehSlot>=0){
- var curSlotCap=tierCapPerMin(minVehTier,5);
- var nxtT=minVehTier+1;
- var cUp=vehCopyCost(nxtT,ownedByTier[nxtT],vehCostMult);
- var gUp=Math.max(0,tierCapPerMin(nxtT,5)-curSlotCap);
- var cpUp=ownedByTier[nxtT]+1;
- cheapestList.push({
- type:'UPGRADE_VEH',slotIdx:minVehSlot,fromTier:minVehTier,fromName:VEH_NAMES[minVehTier],toTier:nxtT,toName:VEH_NAMES[nxtT],
- copyNum:cpUp,cost:cUp,capGainPerMin:gUp,canAfford:(cash>=cUp),
- label:'שדרג '+VEH_NAMES[minVehTier]+' → '+VEH_NAMES[nxtT]+' (עותק #'+cpUp+') בסלוט #'+(minVehSlot+1)
- });
- var bestUpCand=null;
- for(var t2=minVehTier+1;t2<=maxTier;t2++){
- var cBest=vehCopyCost(t2,ownedByTier[t2],vehCostMult);
- if(cash>=cBest){
- var gBest=Math.max(0,tierCapPerMin(t2,5)-curSlotCap);
- var cpBest=ownedByTier[t2]+1;
- if(!bestUpCand || gBest>bestUpCand.capGainPerMin || (gBest===bestUpCand.capGainPerMin && cBest<bestUpCand.cost)){
- bestUpCand={
- type:'UPGRADE_VEH',slotIdx:minVehSlot,fromTier:minVehTier,fromName:VEH_NAMES[minVehTier],toTier:t2,toName:VEH_NAMES[t2],
- copyNum:cpBest,cost:cBest,capGainPerMin:gBest,canAfford:true,
- label:'שדרג '+VEH_NAMES[minVehTier]+' → '+VEH_NAMES[t2]+' (עותק #'+cpBest+') בסלוט #'+(minVehSlot+1)
- };
- }
- }
- }
- if(bestUpCand)affordableList.push(bestUpCand);
- }
-
- if(hasHyperloop && minCarCnt<maxCars && minCarSlot>=0){
- var cCar=(TRAIN_CAR_COST[minCarCnt]||6.8e39)*vehCostMult;
- var gCar=tierCapPerMin(11,1);
- var carCand={
- type:'ADD_TRAIN_CAR',slotIdx:minCarSlot,fromTier:11,fromName:VEH_NAMES[11],toTier:11,toName:'Hyperloop Car #'+(minCarCnt+1),
- copyNum:minCarCnt+1,cost:cCar,capGainPerMin:gCar,canAfford:(cash>=cCar),
- label:'הוסף קרון Hyperloop ('+minCarCnt+' → '+(minCarCnt+1)+'/'+maxCars+') בסלוט #'+(minCarSlot+1)
- };
- cheapestList.push(carCand);
- if(cash>=cCar)affordableList.push(carCand);
- }
-
- cheapestList.sort(function(a,b){return a.cost-b.cost});
- affordableList.sort(function(a,b){
- if(b.capGainPerMin!==a.capGainPerMin)return b.capGainPerMin-a.capGainPerMin;
- return a.cost-b.cost;
- });
-
- var nextCheapest=cheapestList[0]||null;
- var bestAffordable=affordableList[0]||null;
- var primary=bestAffordable||nextCheapest;
- var allMaxed=!primary;
- var maxedLabel=hasHyperloop?'כל הרכבים במקסימום (Hyperloop מלא)':'כל הרכבים ב-Quantum Transporter (חסרה תחנת Hyperloop)';
-
- return {
- vehCostMult:vehCostMult,
- unusedSlots:unusedSlots,
- allMaxed:allMaxed,
- needsHyperloopStation:(!hasHyperloop && allMaxed),
- canAffordAny:!!bestAffordable,
- type:primary?primary.type:'NONE',
- canAfford:!!bestAffordable,
- cost:primary?primary.cost:0,
- capGainPerMin:primary?primary.capGainPerMin:0,
- label:primary?primary.label:maxedLabel,
- nextCheapest:nextCheapest,
- bestAffordable:bestAffordable
- };
+function calcItemGussetMult(sp,stones,isEnl){
+ if(!sp||sp.name!=='ORNATE_GUSSET')return 1;
+ var eff=1;
+ if(isEnl){eff=0;(stones||[]).forEach(function(st){if(st&&st.name==='CLARITY_STONE')eff+=(CLARITY_STONE_VAL[st.level||'INFERIOR']||0)});}
+ return 1+(getGussetMult(sp.level||'INFERIOR',sp.rarity||'COMMON')-1)*eff;
 }
-
-
-
-
+function getMetronomeMult(level,rarity){
+ if(level==='GREATER'){if(rarity==='LEGENDARY')return 1.35;if(rarity==='EPIC')return 1.30;if(rarity==='RARE')return 1.27;return 1.25;}
+ if(level==='NORMAL'){if(rarity==='EPIC')return 1.20;if(rarity==='RARE')return 1.17;return 1.15;}
+ if(level==='LESSER'){if(rarity==='RARE')return 1.12;return 1.10;}
+ return 1.05;
+}
+function getCompassMult(level,rarity){
+ if(level==='GREATER'){if(rarity==='LEGENDARY')return 1.50;if(rarity==='EPIC')return 1.40;if(rarity==='RARE')return 1.35;return 1.30;}
+ if(level==='NORMAL'){if(rarity==='RARE')return 1.22;return 1.20;}
+ return ({INFERIOR:1.05,LESSER:1.10})[level]||1;
+}
+function getNecklaceMult(level,rarity){
+ if(level==='GREATER'){if(rarity==='LEGENDARY')return 3.0;if(rarity==='EPIC')return 2.5;if(rarity==='RARE')return 2.25;return 2.0;}
+ if(level==='NORMAL'){if(rarity==='EPIC')return 1.75;if(rarity==='RARE')return 1.60;return 1.50;}
+ if(level==='LESSER'){if(rarity==='RARE')return 1.35;return 1.25;}
+ return 1.10;
+}
+function getAnkhMult(level,rarity){
+ if(level==='GREATER'){if(rarity==='LEGENDARY')return 2.5;if(rarity==='RARE')return 2.25;return 2.0;}
+ if(level==='NORMAL'){if(rarity==='LEGENDARY'||rarity==='EPIC')return 2.0;if(rarity==='RARE')return 1.75;return 1.50;}
+ if(level==='LESSER'){if(rarity==='RARE')return 1.28;return 1.25;}
+ return 1.10;
+}
+function getFeatherMult(level,rarity){
+ if(level==='GREATER'){if(rarity==='LEGENDARY')return 15.0;if(rarity==='RARE')return 12.0;return 10.0;}
+ if(level==='NORMAL'){if(rarity==='RARE')return 6.0;return 5.0;}
+ return ({INFERIOR:1.25,LESSER:2.0})[level]||1;
+}
+function getTotemMult(level,rarity){
+ if(level==='GREATER'){if(rarity==='LEGENDARY')return 200;if(rarity==='EPIC')return 150;if(rarity==='RARE')return 100;return 50;}
+ if(level==='NORMAL'){if(rarity==='RARE')return 40;return 20;}
+ if(level==='LESSER'){if(rarity==='RARE')return 8;return 4;}
+ return 2;
+}
+function getBookBonus(level,rarity){
+ if(level==='GREATER'){if(rarity==='LEGENDARY')return 1.2;if(rarity==='EPIC')return 1.1;return 1.0;}
+ if(level==='NORMAL'){if(rarity==='EPIC')return 0.80;return 0.75;}
+ return ({INFERIOR:0.25,LESSER:0.50})[level]||0;
+}
+function getChaliceMult(level,rarity){
+ if(level==='GREATER'){if(rarity==='LEGENDARY')return 1.40;if(rarity==='EPIC')return 1.35;return 1.30;}
+ if(level==='NORMAL'){if(rarity==='EPIC')return 1.25;if(rarity==='RARE')return 1.23;return 1.20;}
+ if(level==='LESSER'){if(rarity==='EPIC')return 1.15;return 1.10;}
+ return 1.05;
+}
+function getEnlightenmentMult(level,rarity){
+ if(level==='GREATER'){if(rarity==='LEGENDARY')return 250;if(rarity==='EPIC')return 150;return 100;}
+ if(level==='NORMAL'){if(rarity==='RARE')return 15;return 10;}
+ if(level==='LESSER'){if(rarity==='RARE')return 2.2;return 2.0;}
+ return 1.5;
+}
+function getVialAdd(level,rarity){
+ if(level==='GREATER'){if(rarity==='LEGENDARY'||rarity==='EPIC')return 500;if(rarity==='RARE')return 300;return 200;}
+ if(level==='NORMAL'){if(rarity==='EPIC')return 150;return 100;}
+ if(level==='LESSER'){if(rarity==='RARE')return 60;return 50;}
+ return 10;
+}
+function getPuzzleCubeMult(level,rarity){
+ if(level==='GREATER'){if(rarity==='LEGENDARY')return 0.40;if(rarity==='EPIC')return 0.45;if(rarity==='RARE')return 0.47;return 0.50;}
+ if(level==='NORMAL'){if(rarity==='RARE')return 0.78;return 0.80;}
+ if(level==='LESSER'){if(rarity==='EPIC')return 0.85;return 0.90;}
+ return 0.95;
+}
+function getMercurysLensMult(level,rarity){
+ if(level==='GREATER'){if(rarity==='LEGENDARY')return 3.00;if(rarity==='EPIC')return 2.50;if(rarity==='RARE')return 2.25;return 2.00;}
+ if(level==='NORMAL'){if(rarity==='RARE')return 1.55;return 1.50;}
+ if(level==='LESSER'){if(rarity==='RARE')return 1.22;return 1.20;}
+ return 1.10;
+}
 function getSlotCapacity(sp){
  if(sp.rarity==='LEGENDARY')return 3;
  if(sp.rarity==='EPIC')return 2;
@@ -387,6 +462,69 @@ function getSlotCapacity(sp){
  return 0;
 }
 
+var BOOST_CAT={
+ jimbos_blue:{name:"Jimbo's Bird Feed (3x 20m)",cat:'feed',power:3},
+ jimbos_blue_v2:{name:"Jimbo's Bird Feed (3x 20m)",cat:'feed',power:3},
+ jimbos_blue_big:{name:"Jimbo's Bird Feed (10x 15m)",cat:'feed',power:10},
+ jimbos_blue_big_v2:{name:"Jimbo's Bird Feed (10x 15m)",cat:'feed',power:10},
+ jimbos_purple:{name:"Jimbo's Bird Feed (10x 1h)",cat:'feed',power:12},
+ jimbos_purple_v2:{name:"Jimbo's Bird Feed (10x 1h)",cat:'feed',power:12},
+ jimbos_purple_big:{name:"Jimbo's Bird Feed (50x 10m)",cat:'feed',power:50},
+ jimbos_purple_big_v2:{name:"Jimbo's Bird Feed (50x 10m)",cat:'feed',power:50},
+ jimbos_orange:{name:"Jimbo's Bird Feed (50x 2h)",cat:'feed',power:55},
+ jimbos_orange_v2:{name:"Jimbo's Bird Feed (50x 2h)",cat:'feed',power:55},
+ jimbos_orange_big:{name:"Jimbo's Bird Feed (50x 2h)",cat:'feed',power:55},
+
+ tachyon_prism_blue:{name:"Tachyon Prism (10x 10m)",cat:'tachyon',power:10},
+ tachyon_prism_blue_v2:{name:"Tachyon Prism (10x 10m)",cat:'tachyon',power:10},
+ tachyon_prism_blue_big:{name:"Large Tachyon Prism (10x 4h)",cat:'tachyon',power:12},
+ tachyon_prism_blue_big_v2:{name:"Large Tachyon Prism (10x 4h)",cat:'tachyon',power:12},
+ tachyon_prism_purple:{name:"Powerful Tachyon Prism (100x 20m)",cat:'tachyon',power:100},
+ tachyon_prism_purple_v2:{name:"Powerful Tachyon Prism (100x 20m)",cat:'tachyon',power:100},
+ tachyon_prism_purple_big:{name:"Epic Tachyon Prism (100x 2h)",cat:'tachyon',power:120},
+ tachyon_prism_purple_big_v2:{name:"Epic Tachyon Prism (100x 2h)",cat:'tachyon',power:120},
+ tachyon_prism_orange:{name:"Legendary Tachyon Prism (1000x 10m)",cat:'tachyon',power:1000},
+ tachyon_prism_orange_v2:{name:"Legendary Tachyon Prism (1000x 10m)",cat:'tachyon',power:1000},
+ tachyon_prism_orange_big:{name:"Supreme Tachyon Prism (1000x 1h)",cat:'tachyon',power:1200},
+ tachyon_prism_orange_big_v2:{name:"Supreme Tachyon Prism (1000x 1h)",cat:'tachyon',power:1200},
+
+ soul_beacon_blue:{name:"Soul Beacon (5x 30m)",cat:'soul',power:5},
+ soul_blue:{name:"Soul Beacon (5x 30m)",cat:'soul',power:5},
+ soul_beacon_purple:{name:"Epic Soul Beacon (50x 20m)",cat:'soul',power:50},
+ soul_purple:{name:"Epic Soul Beacon (50x 20m)",cat:'soul',power:50},
+ soul_beacon_orange:{name:"Legendary Soul Beacon (500x 10m)",cat:'soul',power:500},
+ soul_orange:{name:"Legendary Soul Beacon (500x 10m)",cat:'soul',power:500},
+
+ boost_beacon_blue:{name:"Boost Beacon (2x 30m)",cat:'beacon',power:2},
+ boost_blue:{name:"Boost Beacon (2x 30m)",cat:'beacon',power:2},
+ boost_beacon_purple_big:{name:"Large Boost Beacon (5x 1h)",cat:'beacon',power:5},
+ boost_purple_big:{name:"Large Boost Beacon (5x 1h)",cat:'beacon',power:5},
+ boost_beacon_purple:{name:"Epic Boost Beacon (10x 10m)",cat:'beacon',power:10},
+ boost_purple:{name:"Epic Boost Beacon (10x 10m)",cat:'beacon',power:10},
+ boost_beacon_orange:{name:"Legendary Boost Beacon (50x 10m)",cat:'beacon',power:50},
+ boost_orange:{name:"Legendary Boost Beacon (50x 10m)",cat:'beacon',power:50},
+
+ soul_mirror_blue:{name:"Soul Mirror (100x 10m • Co-op)",cat:'mirror',power:100},
+ soul_mirror_purple:{name:"Epic Soul Mirror (500x 30m • Co-op)",cat:'mirror',power:500},
+ soul_mirror_orange:{name:"Legendary Soul Mirror (1000x 10m • Co-op)",cat:'mirror',power:1000},
+
+ money_printer:{name:"Money Printer",cat:'cash',power:1},
+ quantum_bulb:{name:"Quantum Warming Bulb (10m)",cat:'bulb',power:1},
+ dilithium_bulb:{name:"Dilithium Warming Bulb (10m)",cat:'bulb',power:2},
+ epic_bulb:{name:"Supreme Warming Bulb",cat:'bulb',power:3}
+};
+
+var BOOST_TOKEN_COST={
+ jimbos_blue:0,jimbos_blue_v2:0,jimbos_blue_4h:1,jimbos_blue_big:1,jimbos_blue_big_v2:1,
+ jimbos_purple:1,jimbos_purple_v2:1,jimbos_purple_big:2,jimbos_purple_big_v2:2,
+ jimbos_orange:3,jimbos_orange_v2:3,jimbos_orange_big:3,
+ tachyon_prism_blue:0,tachyon_prism_blue_v2:0,tachyon_prism_blue_big:0,tachyon_prism_blue_big_v2:0,
+ tachyon_prism_purple:2,tachyon_prism_purple_v2:2,tachyon_prism_purple_big:2,tachyon_prism_purple_big_v2:2,
+ tachyon_prism_orange:4,tachyon_prism_orange_v2:4,tachyon_prism_orange_big:4,tachyon_prism_orange_big_v2:4,
+ boost_beacon_blue:1,boost_blue:1,boost_beacon_purple_big:3,boost_purple_big:3,
+ boost_beacon_purple:4,boost_purple:4,boost_beacon_orange:8,boost_orange:8,
+ soul_mirror_blue:1,soul_mirror_purple:2,soul_mirror_orange:3
+};
 function getBoostTokenCost(id){
  if(BOOST_TOKEN_COST[id]!==undefined)return BOOST_TOKEN_COST[id];
  var s=String(id||'');
@@ -407,6 +545,7 @@ function getBoostInfo(id){
  return {name:shipName(s),cat:'other',power:1};
 }
 
+var SUF=['','K','M','B','T','q','Q','s','S','o','N','d','U','D','Td','qd','Qd','sd','Sd','Od','Nd','V','uV','dV','tV','qV','QV','sV','SV','OV','NV','Tg'];
 function fmt(n){n=Number(n)||0;if(!isFinite(n))return '∞';if(n<0)n=0;var i=0;while(n>=1000&&i<SUF.length-1){n/=1000;i++}return (i?n.toFixed(2):Math.round(n))+SUF[i]}
 function parseShortNum(v){
  if(typeof v==='number')return isFinite(v)&&v>=0?v:0;
@@ -563,8 +702,6 @@ function getActiveEvents(){
   earningsMultiplier:cashChecked?(liveServerEvents&&liveServerEvents.earningsMultiplier>1?liveServerEvents.earningsMultiplier:2.0):1.0,
   boostDurationMultiplier:bDurChecked?(srvBDur||2.0):1.0,
   giftMultiplier:giftChecked?(srvGift||2.0):1.0,
-  habDiscount:(liveServerEvents&&liveServerEvents.habDiscount>0)?liveServerEvents.habDiscount:0.0,
-  vehicleDiscount:(liveServerEvents&&liveServerEvents.vehicleDiscount>0)?liveServerEvents.vehicleDiscount:0.0,
   fromServer:!!liveServerEvents,
   syncNote:liveEventsSyncNote,
   extraLabels:(liveServerEvents&&liveServerEvents.extraLabels)||[],
@@ -752,8 +889,8 @@ async function fetchPeriodicals(eid,b){
     parsed.boostDurationMultiplier=Math.max(parsed.boostDurationMultiplier,m>1?m:2.0);
    else if(t.indexOf('earnings')>=0||((t.indexOf('cash')>=0||/cash|earnings/i.test(ev.message||''))&&t.indexOf('piggy')<0))
     parsed.earningsMultiplier=Math.max(parsed.earningsMultiplier,m>1?m:2.0);
-   else if(t.indexOf('hab')>=0){ parsed.habDiscount=Math.max(parsed.habDiscount||0, discVal||0.5); parsed.extraLabels.push('-'+Math.round((discVal||0.5)*100)+'% לולים'); }
-   else if(t.indexOf('vehicle')>=0){ parsed.vehicleDiscount=Math.max(parsed.vehicleDiscount||0, discVal||0.5); parsed.extraLabels.push('-'+Math.round((discVal||0.5)*100)+'% רכבים'); }
+   else if(t.indexOf('hab')>=0)parsed.extraLabels.push('-'+Math.round((discVal||0.5)*100)+'% לולים');
+   else if(t.indexOf('vehicle')>=0)parsed.extraLabels.push('-'+Math.round((discVal||0.5)*100)+'% רכבים');
    else if(t.indexOf('gift')>=0||/generous\s*gifts|random\s*gifts|video\s*gifts/i.test(ev.message||''))
     parsed.giftMultiplier=Math.max(parsed.giftMultiplier,m>1?m:2.0);
    else if(t)parsed.extraLabels.push((m>1?m+'x ':'')+t);
@@ -792,6 +929,7 @@ async function fetchPeriodicals(eid,b){
   }catch(e){archiveSyncNote='err_'+(e&&e.message?e.message:'unknown');return null;}
   }
 
+var TH=[0,30,80,160,280,400,520,700,900,1100,1320,1560,1840];
 function homeFarm(b){var f=b.farms||[];for(var i=0;i<f.length;i++){if(f[i].farmType==='HOME')return f[i]}return f[0]||b.sim||{}}
 
 function farmCash(f){
@@ -851,6 +989,12 @@ function analyzeColleggtibles(b){
  return {mults:mults,unlocked:unlocked};
 }
 
+var EPIC_SPEC={hold_to_hatch:[15,10,500],epic_hatchery:[20,2,1000],epic_internal_incubators:[20,50,10000],video_doubler_time:[12,100,5000],
+ epic_clucking:[20,100,10000],epic_multiplier:[100,50,10000],cheaper_contractors:[10,50,4000],bust_unions:[10,50,4000],
+ cheaper_research:[10,100,8000],silo_capacity:[20,5,2000],int_hatch_sharing:[10,100,2500],int_hatch_calm:[20,250,10000],
+ accounting_tricks:[20,100,10000],soul_eggs:[140,501,4999],prestige_bonus:[20,2000,20000],drone_rewards:[20,51,1999],
+ epic_egg_laying:[20,250,50000],transportation_lobbyist:[30,250,5000],prophecy_bonus:[5,100000,1000000],hold_to_research:[20,5000,20000],
+ afx_mission_time:[60,5000,200000],afx_mission_capacity:[10,50000,1000000]};
 function getEpicPrices(r){
  var sp=EPIC_SPEC[r.id];if(!sp)return r.prices||[];
  var arr=[];for(var i=0;i<sp[0];i++)arr.push(sp[0]>1?Math.floor(sp[1]+(sp[2]-sp[1])*i/(sp[0]-1)):sp[1]);
@@ -958,35 +1102,30 @@ function cgain(r,L,ctx,price){
  }
 
  if(ctx){
- var shipTight=!!(ctx.shipBottleneck || ctx.shipUtilPct>=90);
- var shipCapped=!!(ctx.shipUtilPct>=98);
- if(cat==='fleet_size'){
- w=(ctx.unusedVehSlots===0 && (shipTight || ctx.shipUtilPct>=82))?2.4:0.002;
- }else if(cat==='shipping_capacity'){
- if(shipTight)w=3.2;
- else if(ctx.shipUtilPct>=78)w=1.45;
- else if(ctx.shipUtilPct>=65)w=0.40;
- else w=0.015;
- }else if(cat==='egg_laying_rate' || cat==='egg_laying_rate,egg_value'){
- if(shipCapped)w=(cat==='egg_laying_rate,egg_value')?1.45:0.01;
- else if(shipTight)w=(cat==='egg_laying_rate,egg_value')?1.35:0.15;
- else if(ctx.isContractProd)w=1.85;
- }else if(cat==='egg_value'){
- if(shipCapped && ctx.isContractProd)w=1.85;
- else if(ctx.isContractProd)w=0.45;
- }else if(cat==='running_chicken_bonus'){
- if(ctx.habPct>=97 || ctx.lunarBeatsActive)w=0.02;
- }else if(cat==='internal_hatchery_rate'){
- if(ctx.habPct>=98 || shipCapped)w=0.01;
- else if(shipTight)w=0.12;
- else{var cheapIHR=(ctx.cash>0 && price < ctx.cash*0.01);w=(ctx.habPct<85)?(cheapIHR?1.55:0.95):0.2;}
- }else if(cat==='hab_capacity'){
- if(ctx.habPct>=85)w=ctx.keepOneWD?0.35:1.65;
- else if(ctx.habPct>=72)w=0.45;
- else w=0.06;
- }else if(cat==='hatchery_capacity' || cat==='hatchery_refill_rate'){
- w=0.002;
- }
+  if(cat==='fleet_size'){
+   w=(ctx.unusedVehSlots===0 && (ctx.shipBottleneck || ctx.shipUtilPct>=85))?1.6:0.002;
+  }else if(cat==='shipping_capacity'){
+   if(ctx.shipBottleneck || ctx.shipUtilPct>=92)w=2.6;
+   else if(ctx.shipUtilPct>=80)w=1.15;
+   else if(ctx.shipUtilPct>=70)w=0.25;
+   else w=0.015;
+  }else if(cat==='egg_laying_rate' || cat==='egg_laying_rate,egg_value'){
+   if(ctx.shipBottleneck || ctx.shipUtilPct>=95)w=(cat==='egg_laying_rate,egg_value')?1.2:0.12;
+   else if(ctx.isContractProd)w=1.85;
+  }else if(cat==='egg_value' && ctx.isContractProd){
+   w=0.45;
+  }else if(cat==='running_chicken_bonus'){
+   if(ctx.habPct>=97 || ctx.lunarBeatsActive)w=0.02;
+  }else if(cat==='internal_hatchery_rate'){
+   if(ctx.habPct>=98)w=0.01;
+   else{var cheapIHR=(ctx.cash>0 && price < ctx.cash*0.01);w=(ctx.habPct<85)?(cheapIHR?1.55:0.95):0.2;}
+  }else if(cat==='hab_capacity'){
+   if(ctx.habPct>=85)w=ctx.keepOneWD?0.35:1.65;
+   else if(ctx.habPct>=72)w=0.45;
+   else w=0.06;
+  }else if(cat==='hatchery_capacity' || cat==='hatchery_refill_rate'){
+   w=0.002;
+  }
  }
  return g*w;
 }
@@ -1071,30 +1210,15 @@ function commonPlan(R,lv,virt,cash,elv,ctx,commonDisc,puzzleCubeMult,colleggDisc
  }
 
  buyOrder.sort(function(a,b){if(a.r.tier!==b.r.tier)return a.r.tier-b.r.tier;return b.firstScore-a.firstScore});
- simLv=Object.assign({},lv);
- buyOrder.forEach(function(bo){simLv[bo.r.id]=bo.to;});
- var nextShipRes=null,postOpenT=1;
- while(postOpenT<TH.length && bought(postOpenT)>=TH[postOpenT])postOpenT++;
- for(var sri=0;sri<cm.length;sri++){
- var sr=cm[sri],sL=simLv[sr.id]||0;
- if(sL>=sr.levels || sr.tier>postOpenT+1)continue;
- var sCat=sr.categories||'';
- if(sCat!=='shipping_capacity' && sCat!=='fleet_size')continue;
- var srp=resPr(sr,sL);if(!srp)continue;
- if(!nextShipRes || srp<nextShipRes.cost){
- nextShipRes={r:sr,from:sL,to:sL+1,cost:srp,lockedByTier:(sr.tier>postOpenT),tier:sr.tier};
- }
- }
 
  return {
- affordableList:buyOrder,
- nextList:nextOutOfBudget,
- nextShipRes:nextShipRes,
- totalLevelsBought:totalLevelsBought,
- totalSpent:totalSpent,
- remCash:remCash,
- startCash:startCash,
- tierBridge:bridgeInfo
+  affordableList:buyOrder,
+  nextList:nextOutOfBudget,
+  totalLevelsBought:totalLevelsBought,
+  totalSpent:totalSpent,
+  remCash:remCash,
+  startCash:startCash,
+  tierBridge:bridgeInfo
  };
 }
 
@@ -1138,7 +1262,7 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
  }
 
  var resHabBaseMult=1, resWormholeMult=1;
- var resLayMult=1, resValMult=1, extraFleet=0, extraTrainCars=0, ihrAddPerHab=0;
+ var resLayMult=1, resValMult=1, extraFleet=0, ihrAddPerHab=0;
  var resVehBaseMult=1, resHoverMult=1, resHyperMult=1;
  var flatMultResearches=[];
 
@@ -1172,7 +1296,6 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
    }
    if(r.type==='common' && cats.indexOf('internal_hatchery_rate')>=0)ihrAddPerHab+=r.per_level*L;
    if(cats.indexOf('fleet_size')>=0)extraFleet+=Math.round(r.per_level*L);
- if(r.id==='grav_coupling' || cats.indexOf('train_length')>=0 || rNameLow.indexOf('gravitation coupling')>=0)extraTrainCars+=Math.round(r.per_level*L);
   }
  }
 
@@ -1233,8 +1356,6 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
   }
  }
  var maxVehSlots=Math.min(17, 4 + extraFleet),unusedVehSlots=Math.max(0,maxVehSlots - vehs.filter(function(x){return x>=0}).length);
- var maxTrainCars=Math.min(10,5+extraTrainCars);
- var vehUp=calcVehicleUpgrades(vehs, trainLens, maxVehSlots, maxTrainCars, farmCash(sim), elv, collegg, events, !!g.hyperloopStation, resVehBaseMult, resHoverMult, resHyperMult, shipFarmMult);
  var isHomeOrVirt=(!sim.farmType || sim.farmType==='HOME' || isVirt),adb=isVirt?((b.virtue&&b.virtue.afx)||{}):(b.artifactsDb||{});
  var fShip=(adb.missionInfos||[]).filter(function(m){return m && (!m.status || m.status===0 || m.status==='FUELING')})[0]||null,shipTaking=false,fuelRemEggs=0;
  if(fShip){
@@ -1256,70 +1377,14 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
  var isFuelEggF=(eIdxF>=0 && SHIP_ORDER.some(function(sk){var fm=SHIP_META[sk]&&SHIP_META[sk].fuels;
   return fm&&((fm.SHORT&&fm.SHORT[sim.eggType])||(fm.STANDARD&&fm.STANDARD[sim.eggType])||(fm.EXTENDED&&fm.EXTENDED[sim.eggType]))}));
  var tankOpenF=(!tankManualFull && isHomeOrVirt && eIdxF>=0 && tTotF<tCapF-1 && curTankEggF<eLimF-1);
- var tankTaking=!!(tankOpenF && tsF.fuelingEnabled); /* FIX: respect tank fuelingEnabled switch */
+ var tankTaking=!!(tankOpenF && (tsF.fuelingEnabled || (seF>=100000 && isFuelEggF)));
  if(tankTaking)fuelRemEggs+=Math.max(0,Math.min(tCapF-tTotF,eLimF-curTankEggF));
  var isActivelyFueling=!!(isHomeOrVirt && (shipTaking || tankTaking)),fSel=($('fuelPct')?$('fuelPct').value:'auto')||'auto';
  var fuelFrac=!isHomeOrVirt?0:(fSel!=='auto'?Number(fSel):(isActivelyFueling?0.90:0));
  var shippedLayRate=totalLayRate*(1-fuelFrac),fuelLayRate=totalLayRate*fuelFrac;
  var fuelEtaMins=(fuelRemEggs>0 && fuelLayRate>0)?(fuelRemEggs/fuelLayRate):0;
- var rawCapAll=0,rawCapAdj=0,hlCapScan=0;
- for(var ci=0;ci<vehs.length;ci++){
- var cvt=vehs[ci];
- if(cvt<0 || cvt>=VEH_BASE.length)continue;
- var cUnits=(cvt===11)?((trainLens[hlCapScan]>0?trainLens[hlCapScan]:1)):1;
- if(cvt===11)hlCapScan++;
- var cBase=VEH_BASE[cvt]*cUnits;
- rawCapAll+=cBase;
- var vTierMult=(cvt===11)?(resHoverMult*resHyperMult):((cvt===9||cvt===10)?resHoverMult:1);
- rawCapAdj+=cBase*vTierMult;
- }
- /* FIX: removed double hover/hyper division on totalShipCap */
  var rawLayVsShipPct=totalShipCap>0?(totalLayRate/totalShipCap)*100:0,rawPct=totalShipCap>0?(shippedLayRate/totalShipCap)*100:0;
  var shipUtilPct=Math.min(100,rawPct),shipBottleneck=(pop>1000 && totalShipCap>0 && rawPct>=90);
- var shipFreeCap=Math.max(0,totalShipCap-shippedLayRate);
- var shipOverflowRate=Math.max(0,shippedLayRate-totalShipCap);
- var shipFreePct=totalShipCap>0?Math.max(0,100-rawPct):0;
- var chickensToShipCap=(shipFreeCap>0 && layRatePerChicken>0)?Math.floor(shipFreeCap/layRatePerChicken):0;
- var minsToShipCap=0; /* FIX: computed after ihrOfflinePerMin */
- var maxTrainCars=Math.min(10,5+extraTrainCars);
- var vehCostMult=Math.max(0.05,(1-0.05*(elv['bust_unions']||0))*((collegg&&collegg.mults&&collegg.mults.vehCost)||1));
- var hasHyperloop=!!g.hyperloopStation,maxVehTier=hasHyperloop?11:10,simCashNow=farmCash(sim);
- var ownedByTier=[0,0,0,0,0,0,0,0,0,0,0,0];
- var minVehT=99,minCarCnt=99,hlScan=0;
- for(var vi=0;vi<vehs.length;vi++){
- var vt2=vehs[vi];
- if(vt2>=0 && vt2<12)ownedByTier[vt2]++;
- if(vt2>=0 && vt2<maxVehTier && vt2<minVehT)minVehT=vt2;
- if(vt2===11){
- var cc=(trainLens[hlScan]>0?trainLens[hlScan]:1);hlScan++;
- if(cc<maxTrainCars && cc<minCarCnt)minCarCnt=cc;
- }
- }
- var vehCands=[];
- if(unusedVehSlots>0){
- var bestNewT=-1;
- for(var vt=0;vt<=maxVehTier;vt++){if(vehCopyCost(vt,ownedByTier[vt],vehCostMult)<=simCashNow)bestNewT=vt;}
- var buyT=bestNewT>=0?bestNewT:1,buyC=vehCopyCost(buyT,ownedByTier[buyT],vehCostMult);
- vehCands.push({type:'BUY_SLOT',cost:buyC,canAfford:(simCashNow>=buyC),label:'קנה '+VEH_NAMES[buyT]+' (עותק #'+(ownedByTier[buyT]+1)+') בסלוט פנוי ('+unusedVehSlots+' פנויים)',unusedSlots:unusedVehSlots});
- }
- if(minVehT<maxVehTier){
- var bestUpT=minVehT+1;
- for(var ut=minVehT+1;ut<=maxVehTier;ut++){if(vehCopyCost(ut,ownedByTier[ut],vehCostMult)<=simCashNow)bestUpT=ut;}
- var upC=vehCopyCost(minVehT+1,ownedByTier[minVehT+1],vehCostMult),affUpC=vehCopyCost(bestUpT,ownedByTier[bestUpT],vehCostMult);
- var tgtT=simCashNow>=upC?bestUpT:(minVehT+1);
- vehCands.push({type:'UPGRADE_VEH',cost:(simCashNow>=upC?affUpC:upC),canAfford:(simCashNow>=upC),label:'שדרג '+VEH_NAMES[minVehT]+' → '+VEH_NAMES[tgtT]+' (עותק #'+(ownedByTier[tgtT]+1)+')',unusedSlots:unusedVehSlots});
- }
- if(minCarCnt<maxTrainCars){
- var carC=(TRAIN_CAR_COST[minCarCnt]||6.8e39)*vehCostMult;
- vehCands.push({type:'ADD_TRAIN_CAR',cost:carC,canAfford:(simCashNow>=carC),label:'הוסף קרון Hyperloop ('+minCarCnt+' → '+(minCarCnt+1)+'/'+maxTrainCars+')',unusedSlots:unusedVehSlots});
- }
- var affVehCands=vehCands.filter(function(x){return x.canAfford});
- vehCands.sort(function(a,b){return a.cost-b.cost});
- var nextVehUpgrade=affVehCands.length
- ?Object.assign({allMaxed:false,needsHyperloopStation:false},affVehCands[0])
- :(vehCands.length
- ?Object.assign({allMaxed:false,needsHyperloopStation:false},vehCands[0])
- :{allMaxed:true,canAfford:false,cost:0,label:(hasHyperloop?'כל הרכבים במקסימום (Hyperloop מלא)':'כל הרכבים ב-Quantum Transporter (חסרה תחנת Hyperloop)'),needsHyperloopStation:!hasHyperloop,unusedSlots:0});
 
  var curSE=Number(g.soulEggsD||g.soulEggs||0);
  var peCount=Number(g.eggsOfProphecy||0);
@@ -1342,7 +1407,6 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
 
  var ihrOnlinePerMin=resIhrOnlinePerMin * cm.ihr * (artInfo?artInfo.chaliceMult:1) * (artInfo?artInfo.lifeStoneMult:1) * eotMult;
  var ihrOfflinePerMin=ihrOnlinePerMin * (1 + 0.10*(elv['int_hatch_calm']||0));
- minsToShipCap=(chickensToShipCap>0 && ihrOfflinePerMin>0)?(chickensToShipCap/ihrOfflinePerMin):0;
  var remPop=Math.max(0,maxCap-pop);
  var minsToFullHabs=(remPop>0 && ihrOfflinePerMin>0)?(remPop/ihrOfflinePerMin):0;
 
@@ -1439,8 +1503,7 @@ function calcFarmLogistics(b,sim,clv,elv,artInfo,R,collegg,permitTier,events){
   emptyHabSlots:emptyHabSlots,unusedVehSlots:unusedVehSlots,
   totalLayRate:totalLayRate,shippedLayRate:shippedLayRate,fuelLayRate:fuelLayRate,fuelAllocPct:Math.round(fuelFrac*100),
   fuelRemEggs:fuelRemEggs,fuelEtaMins:fuelEtaMins,fuelToNextEggMins:fuelToNextEggMins,fuelCapReachedBeforeEgg:fuelCapReachedBeforeEgg,isActivelyFueling:isActivelyFueling,shipTakingFuel:shipTaking,tankTakingFuel:tankTaking,
-  totalShipCap:totalShipCap,shipUtilPct:shipUtilPct,rawPct:rawPct,rawLayVsShipPct:rawLayVsShipPct,shipBottleneck:shipBottleneck,vehUp:vehUp,
- shipFreeCap:shipFreeCap,shipOverflowRate:shipOverflowRate,shipFreePct:shipFreePct,chickensToShipCap:chickensToShipCap,minsToShipCap:minsToShipCap,nextVehUpgrade:nextVehUpgrade,
+  totalShipCap:totalShipCap,shipUtilPct:shipUtilPct,rawPct:rawPct,rawLayVsShipPct:rawLayVsShipPct,shipBottleneck:shipBottleneck,
   ebPercent:ebPercent,farmerRole:getFarmerRole(ebPercent),eotCount:eotCount,farmValue:farmValue,fvAt90Pct:fvAt90Pct,fvDebug:fvDebug,
   bonusPerSE:bonusPerSE,bonusPerPE:bonusPerPE,peCount:peCount,
   idleIncomePerMin:idleIncomePerMin,activeIncomePerMin:activeIncomePerMin,baseMaxRCB:baseMaxRCB,maxRCB:maxRCB,lunarMult:lunarMult,lunarBeatsActive:lunarBeatsActive,
@@ -1760,6 +1823,7 @@ function analyzeArtifacts(b,permitTier,curEgg,peCount,elv,clv,R){
 
  var curSE=Number((b.game&&(b.game.soulEggsD||b.game.soulEggs))||0);
  var seExp=(curSE<1e12)?0.15:(curSE<1e21)?0.16:(curSE<1e30)?0.17:(curSE<1e39)?0.18:(curSE<1e48)?0.19:(curSE<1e54)?0.20:0.21;
+ function getMonocleMult(l,r){if(l==='GREATER')return r==='LEGENDARY'?1.30:r==='EPIC'?1.25:1.20;if(l==='NORMAL')return r==='EPIC'?1.18:1.15;if(l==='LESSER')return r==='RARE'?1.12:1.10;return 1.05;}
  var baseMaxRCB=calcBaseMaxRCB(clv||{},elv||{},R||[]);
  var basePE=1 + (5 + ((elv&&elv['prophecy_bonus'])||0))/100;
  var baseSE=10 + ((elv&&elv['soul_eggs'])||0);
@@ -2142,14 +2206,8 @@ function analyzeArtifacts(b,permitTier,curEgg,peCount,elv,clv,R){
   if(!scProd.length&&Object.keys(avail).length){
    scProd=Object.keys(avail).map(function(k){return avail[k]}).sort(function(a,b){return (b.score||0)-(a.score||0)}).slice(0,maxArtSlots);
   }
-  var cMetro=1,cComp=1,cSlots=0;
-  scProd.forEach(function(item){
-   if(item.rawName==='QUANTUM_METRONOME')cMetro=item.mult||1;
-   if(item.rawName==='INTERSTELLAR_COMPASS')cComp=item.mult||1;
-   cSlots+=(item.slotCap||0);
-  });
   var skipList=Object.keys(skipped).filter(function(k){return !avail[k]||avail[k].score<bestOwned[k].score}).map(function(k){return skipped[k]});
-  return {bestOwned:avail,setContract:scProd,setContractResearch:pickSet(contractResKeys,avail),setContractIHR:pickSet(['TACHYON_DEFLECTOR','THE_CHALICE','ORNATE_GUSSET','DILITHIUM_MONOCLE','QUANTUM_METRONOME'],avail),contractMetronomeMult:cMetro,contractCompassMult:cComp,totalContractSlots:cSlots,skippedInOtherContracts:skipList};
+  return {bestOwned:avail,setContract:scProd,setContractResearch:pickSet(contractResKeys,avail),setContractIHR:pickSet(['TACHYON_DEFLECTOR','THE_CHALICE','ORNATE_GUSSET','DILITHIUM_MONOCLE','QUANTUM_METRONOME'],avail),skippedInOtherContracts:skipList};
  }
 
  var contractMetronomeMult=1, contractCompassMult=1;
@@ -2244,27 +2302,15 @@ function optimizeStones(art,logi){
   if(rawLay<=0 || rawShip<=0){
    contractStoneAdvice='שבץ '+Math.min(slots,availTach)+' אבני Tachyon (להאצת הטלה) ואז אזן עם Quantum כשהמשלוחים מתקרבים ל-90%.';
   }else{
-   var tMult=(art.bestTachyonMult>1)?art.bestTachyonMult:1.05;
-   var qMult=(art.bestQuantumMult>1)?art.bestQuantumMult:1.05;
-   var pickBestSplit=function(maxT,maxQ){
-    var bK=0,bQ=0,bThr=-1;
-    for(var kk=0;kk<=Math.min(slots,maxT);kk++){
-     for(var qq=0;qq<=Math.min(slots-kk,maxQ);qq++){
-      var thr=Math.min(rawLay*Math.pow(tMult,kk),rawShip*Math.pow(qMult,qq));
-      if(thr>bThr*(1+1e-9)||(Math.abs(thr-bThr)<=bThr*1e-9&&(kk+qq)<(bK+bQ))){
-       bThr=thr;bK=kk;bQ=qq;
-      }
-     }
-    }
-    return {k:bK,q:bQ};
-   };
-   if(availTach<=0 && availQuant<=0){
-    var ideal=pickBestSplit(slots,slots);
-    contractStoneAdvice='אין אבני Tachyon/Quantum פנויות במלאי (יעד אידיאלי ל-'+slots+' סלוטים: '+ideal.k+'× Tachyon + '+ideal.q+'× Quantum)';
-   }else{
-    var opt=pickBestSplit(availTach,availQuant);
-    contractStoneAdvice='חלוקה אופטימלית ל-'+slots+' סלוטים (במלאי: '+availTach+' Tachyon, '+availQuant+' Quantum): '+opt.k+'× Tachyon + '+opt.q+'× Quantum';
+   var bestK=0,bestQ=0,bestThroughput=-1;
+   for(var k=0;k<=Math.min(slots,availTach);k++){
+    var q=Math.min(slots-k,availQuant);
+    var lay=rawLay * Math.pow(art.bestTachyonMult,k);
+    var ship=rawShip * Math.pow(art.bestQuantumMult,q);
+    var thr=Math.min(lay,ship);
+    if(thr>bestThroughput){bestThroughput=thr;bestK=k;bestQ=q;}
    }
+   contractStoneAdvice='חלוקה אופטימלית ל-'+slots+' סלוטים (במלאי: '+availTach+' Tachyon, '+availQuant+' Quantum): '+bestK+'× Tachyon + '+bestQ+'× Quantum';
   }
  }
  return {useProphecy:useProphecy,prestigeStoneAdvice:prestigeStoneAdvice,contractStoneAdvice:contractStoneAdvice};
@@ -2421,29 +2467,12 @@ function formatRewardItem(g){
 
 function getContractGoals(c,b){
  var k=c.contract||{};
- var normG=function(g){
-  if(g===null||g===undefined||g==='')return 0;
-  if(typeof g==='number')return (g>=1&&g<=5)?Math.round(g):0;
-  var s=String(g).toUpperCase().replace(/^GRADE_/,'').trim();
-  return ({C:1,B:2,A:3,AA:4,AAA:5,'1':1,'2':2,'3':3,'4':4,'5':5})[s]||0;
- };
- var targetG=normG(c.grade) || normG(b&&b.contracts&&(b.contracts.currentGrade||b.contracts.grade||b.contracts.lastGraded));
- if(!targetG && b && b.contracts){
-  var lists=[b.contracts.contracts,b.contracts.archive];
-  for(var li=0;li<lists.length && !targetG;li++){
-   var arr=lists[li];
-   if(!Array.isArray(arr))continue;
-   for(var ai=arr.length-1;ai>=0;ai--){
-    var ag=normG(arr[ai]&&arr[ai].grade);
-    if(ag){targetG=ag;break;}
-   }
-  }
- }
+ var grade=c.grade || (b.contracts && b.contracts.lastGraded) || '';
  if(Array.isArray(k.gradeSpecs) && k.gradeSpecs.length){
   var matched=null;
-  if(targetG){
+  if(grade){
    for(var i=0;i<k.gradeSpecs.length;i++){
-    if(normG(k.gradeSpecs[i].grade)===targetG){matched=k.gradeSpecs[i];break;}
+    if(k.gradeSpecs[i].grade===grade){matched=k.gradeSpecs[i];break}
    }
   }
   var spec=matched || k.gradeSpecs[0];
@@ -3025,88 +3054,27 @@ function contractInfo(c,b,R,elv,art,now,collegg,archivedMap,boostPool){
   }else if(cp.nextList.length){
    researchHint='הבא: '+cp.nextList[0].r.name+' → '+cp.nextList[0].to;
   }
- var affShipRes=(cp&&cp.affordableList||[]).filter(function(x){return x.r&&(x.r.categories==='shipping_capacity'||x.r.categories==='fleet_size')});
- var affEggValRes=(cp&&cp.affordableList||[]).filter(function(x){return x.r&&(x.r.categories==='egg_value'||x.r.categories==='egg_laying_rate,egg_value')});
- var nextShipRes=(cp&&cp.nextShipRes)||null;
-  var vehUp=cLogi.vehUp;
- var canAffordShipRes=affShipRes.length>0,canAffordVeh=!!(vehUp&&(vehUp.canAfford||vehUp.bestAffordable));
- var shipFreePerMin=cLogi.shipFreeCap,shipOverflowPerMin=cLogi.shipOverflowRate;
- var shipStatusText=fmtShipStatus(cLogi.shippedLayRate,cLogi.totalShipCap,shipFreePerMin,shipOverflowPerMin,cLogi.rawPct);
- var shipTight=(cLogi.rawPct>=80);
- var shipCashWallAdvice=null;
- if(cLogi.shipBottleneck && !canAffordShipRes && !canAffordVeh){
- var cands=[];
- var nxtVeh=(vehUp&&vehUp.nextCheapest)?vehUp.nextCheapest:((vehUp&&!vehUp.allMaxed&&vehUp.cost>0)?vehUp:null);
- if(nxtVeh && nxtVeh.cost>0)cands.push({type:'vehicle',name:nxtVeh.label||'שדרוג רכב',cost:nxtVeh.cost});
- if(nextShipRes && nextShipRes.cost>0)cands.push({type:'research',name:nextShipRes.r.name+' (לרמה '+nextShipRes.to+')',cost:nextShipRes.cost});
- cands.sort(function(a,b){return a.cost-b.cost});
- var cheapTgt=cands[0]||null;
- var missCash=cheapTgt?Math.max(0,cheapTgt.cost-cfCash):0;
- var cashRate=Math.max(cLogi.activeIncomePerMin,cLogi.idleIncomePerMin);
- var etaWallMins=(cheapTgt && cashRate>0)?(missCash/cashRate):Infinity;
- var bestComp=(art&&art.bestOwned&&art.bestOwned['INTERSTELLAR_COMPASS'])||null;
- var cFarmIdx=-1;for(var fxi=0;fxi<(b.farms||[]).length;fxi++){if(b.farms[fxi].farmType==='CONTRACT'&&b.farms[fxi].contractId===id){cFarmIdx=fxi;break;}}
- var curCEq=(cFarmIdx>0&&art&&art.getSetEquippedForFarmIndex)?art.getSetEquippedForFarmIndex(cFarmIdx):[];
- var eqComp=curCEq.filter(function(x){return x.rawName==='INTERSTELLAR_COMPASS'})[0]||null;
- var hasFreeComp=!!(bestComp && (!eqComp || (bestComp.score||0)>(eqComp.score||0)));
- var invSum=getContractInventorySummary(b,permitTier);
- var steps=[];
- if(hasFreeComp)steps.push('הרכב מיד '+bestComp.name+' — פותח מקום במשלוחים בחינם ללא צורך במזומן!');
- if(affEggValRes.length>0){
- steps.push('שדרג רק ערך ביצה (Egg Value) בתקציב הנוכחי: '+affEggValRes.slice(0,2).map(function(x){return x.r.name+' → '+x.to}).join(', ')+' (מגדיל מזומן גם כשהמשלוחים חסומים)');
- }
- steps.push('אל תבזבז מזומן על מחקרי הטלה (Laying) או דגירה (IHR) כרגע — המשלוחים ב-100% ולא יעבירו יותר ביצים.');
- if(invSum.bestMirror && c.coopIdentifier)steps.push('הפעל '+invSum.bestMirror.name+' + Puzzle Cube להכפלת ההכנסה ואיסוף מהיר של '+fmt(missCash)+' מזומן.');
- else if(invSum.bestFeed)steps.push('הפעל '+invSum.bestFeed.name+' + Puzzle Cube + Necklace/Ankh והחזק תרנגולות רצות.');
- else steps.push('הרכב Puzzle Cube + Demeters Necklace + Tungsten Ankh והחזק תרנגולות רצות (או אסוף רחפנים/מתנות מזומן).');
- var headline=cheapTgt
- ?('אין מספיק מזומן לשדרוג משלוחים ('+fmt(cfCash)+' / '+fmt(cheapTgt.cost)+' עבור '+cheapTgt.name+(isFinite(etaWallMins)?' • ~'+fmtWait(etaWallMins):'')+')')
- :'המשלוחים בתקרה המקסימלית במשחק (כל הרכבים והמחקרים מלאים)';
- shipCashWallAdvice={headline:headline,targetName:cheapTgt?cheapTgt.name:null,targetCost:cheapTgt?cheapTgt.cost:0,
- missingCash:missCash,etaMins:isFinite(etaWallMins)?Number(etaWallMins.toFixed(1)):null,hasFreeCompass:hasFreeComp,steps:steps};
- }
- cfMetrics={
- pop:cLogi.pop,
- maxCap:cLogi.maxCap,
- habPct:cLogi.habPct,
- shipUtilPct:cLogi.rawPct,
- layRatePerMin:cLogi.totalLayRate,
- shippedLayRatePerMin:cLogi.shippedLayRate,
- shipCapPerMin:cLogi.totalShipCap,
- shipFreePerMin:shipFreePerMin,
- shipOverflowPerMin:shipOverflowPerMin,
- shipStatusText:shipStatusText,
- minsToShipCap:cLogi.minsToShipCap,
- shipTight:shipTight,
- shipBottleneck:cLogi.shipBottleneck,
- canAffordShipRes:canAffordShipRes,
- canAffordVeh:canAffordVeh,
- affShipRes:affShipRes.map(function(x){return {name:x.r.name,to:x.to,cost:x.cost}}),
- nextShipRes:nextShipRes?{name:nextShipRes.r.name,to:nextShipRes.to,cost:nextShipRes.cost,lockedByTier:nextShipRes.lockedByTier}:null,
- vehUpgrade:vehUp,
- shipCashWallAdvice:shipCashWallAdvice,
- cash:cfCash,
- silosOwned:cLogi.silosOwned,
- maxPossibleSilos:cLogi.maxPossibleSilos,
- siloBottleneck:cLogi.siloBottleneck,
- emptyHabSlots:cLogi.emptyHabSlots,
- keepOneWD:cfKeepOneWD
- };
- if(cLogi.pop>1e6 && contractArt){
- var cStones=optimizeStones(contractArt,cLogi);
- stoneAdvice=cStones.contractStoneAdvice+' (משלוחים: '+shipStatusText+')';
- }
- if(cLogi.shipBottleneck){
- if(vehUp && vehUp.bestAffordable){
- var cb=vehUp.bestAffordable;
- cfAlerts.push('צוואר בקבוק במשלוחים ('+shipStatusText+') — '+cb.label+' ('+fmt(cb.cost)+', +'+fmt(cb.capGainPerMin)+'/דקה)');
- if(!pointsOnly)urgent.push([25,'שחרר משלוחים בחוזה '+name+': '+cb.label+' ('+fmt(cb.cost)+')','משלוחים: '+shipStatusText+' • מוסיף +'+fmt(cb.capGainPerMin)+'/דקה • יש '+fmt(cfCash)+' מזומן בחוזה.','contracts']);
- }else{
- var cn=(vehUp && vehUp.nextCheapest)?(' (הרכב הבא: '+vehUp.nextCheapest.label+' ב-'+fmt(vehUp.nextCheapest.cost)+')'):'';
- cfAlerts.push('צוואר בקבוק במשלוחים ('+shipStatusText+') — שדרג Shipping/רכבים'+cn);
- if(!pointsOnly)urgent.push([25,'שחרר משלוחים בחוזה '+name+' ('+shipStatusText+')','המשאיות עמוסות'+cn+'. שדרג מחקרי Shipping או צבור מזומן.','contracts']);
- }
- }
+  cfMetrics={
+   pop:cLogi.pop,
+   maxCap:cLogi.maxCap,
+   habPct:cLogi.habPct,
+   shipUtilPct:cLogi.rawPct,
+   shipBottleneck:cLogi.shipBottleneck,
+   cash:cfCash,
+   silosOwned:cLogi.silosOwned,
+   maxPossibleSilos:cLogi.maxPossibleSilos,
+   siloBottleneck:cLogi.siloBottleneck,
+   emptyHabSlots:cLogi.emptyHabSlots,
+   keepOneWD:cfKeepOneWD
+  };
+  if(cLogi.pop>1e6 && contractArt){
+   var cStones=optimizeStones(contractArt,cLogi);
+   stoneAdvice=cStones.contractStoneAdvice+' (עומס משלוחים: '+cLogi.rawPct.toFixed(0)+'%)';
+  }
+  if(cLogi.shipBottleneck){
+   cfAlerts.push('צוואר בקבוק במשלוחים ('+cLogi.shipUtilPct.toFixed(0)+'%) — קנה/שדרג משאיות');
+   if(!pointsOnly)urgent.push([25,'שחרר משלוחים בחוזה '+name+' ('+cLogi.shipUtilPct.toFixed(0)+'%)','המשאיות בחוזה עמוסות ומאטות משלוח ביצים! הוסף משאית או שדרג Shipping.','contracts']);
+  }
   if(cLogi.emptyHabSlots>0 && cfCash>500){
    cfAlerts.push(cLogi.emptyHabSlots+' מקומות ריקים ללולים');
   }
@@ -3185,24 +3153,9 @@ function contractInfo(c,b,R,elv,art,now,collegg,archivedMap,boostPool){
  }else if(boostPlan && boostPlan.stage==='ACTIVE_HATCHERY_BOOST'){
   nextStep=boostPlan.summary+' — '+boostPlan.detailNote;
   nextStepLevel='do';
- }else if(cfMetrics && (cfMetrics.shipBottleneck || (cfMetrics.shipTight && (cfMetrics.canAffordVeh || cfMetrics.canAffordShipRes)))){
- var sStat=cfMetrics.shipStatusText;
- if(cfMetrics.canAffordVeh && cfMetrics.canAffordShipRes){
- nextStep='משלוחים: '+sStat+' — בצע '+cfMetrics.vehUpgrade.label+' (+'+fmt(cfMetrics.vehUpgrade.capGainPerMin)+'/דקה) וגם שדרג מחקר '+cfMetrics.affShipRes[0].name+' (לרמה '+cfMetrics.affShipRes[0].to+')';
- nextStepLevel=cfMetrics.shipBottleneck?'alert':'do';
- }else if(cfMetrics.canAffordVeh){
- nextStep='משלוחים: '+sStat+' — '+cfMetrics.vehUpgrade.label+' (עלות '+fmt(cfMetrics.vehUpgrade.cost)+' • +'+fmt(cfMetrics.vehUpgrade.capGainPerMin)+'/דקה)';
- nextStepLevel=cfMetrics.shipBottleneck?'alert':'do';
- }else if(cfMetrics.canAffordShipRes){
- nextStep='משלוחים: '+sStat+' — שדרג מחקר משלוחים: '+cfMetrics.affShipRes.slice(0,2).map(function(x){return x.name+' → '+x.to}).join(', ');
- nextStepLevel=cfMetrics.shipBottleneck?'alert':'do';
- }else if(cfMetrics.shipCashWallAdvice){
- nextStep='משלוחים מלאים ('+sStat+') ואין כסף לשדרוג — '+cfMetrics.shipCashWallAdvice.steps[0];
- nextStepLevel='alert';
- }else{
- nextStep='שחרר צוואר בקבוק במשלוחים ('+sStat+') — קנה או שדרג משאיות בחוזה';
- nextStepLevel='alert';
- }
+ }else if(cfMetrics && cfMetrics.shipBottleneck){
+  nextStep='שחרר צוואר בקבוק במשלוחים ('+cfMetrics.shipUtilPct.toFixed(0)+'%) — קנה או שדרג משאיות בחוזה';
+  nextStepLevel='alert';
  }else if(cfMetrics && cfMetrics.emptyHabSlots>0 && cfMetrics.cash>500){
   nextStep='בנה לול נוסף בחוזה ('+cfMetrics.emptyHabSlots+' מקומות ריקים)';
   nextStepLevel='alert';
@@ -3342,7 +3295,7 @@ function detectBestShip(b,isVirt,events,hasFuelTank,curSE,permitTier){
  var missingSE=nextMeta?Math.max(0,nextMeta.reqSE-curSE):0;
  var estUnlockSec=missingLaunches*(SHIP_SHORT_SECS[curShipKey]||0);
 
- var holdShipForSE=(isAutoShip && !!nextShip && missingLaunches===0 && missingSE>0 && unlockedIdx<9 && (!nextFuelPlan || nextFuelPlan.hasOverlap) && !(events && events.missionCapacityMultiplier>1));
+ var holdShipForSE=(isAutoShip && !!nextShip && missingLaunches===0 && missingSE>0 && unlockedIdx<9 && !(events && events.missionCapacityMultiplier>1));
  var missionDur=preferExtended?'Extended':'Short';
  if(events && events.missionCapacityMultiplier>1 && !preferExtended)missionDur='Short (2x Capacity!)';
 
@@ -3895,28 +3848,12 @@ function plan(b,R){
    hasC?'קופסאות בחוזה נותנות פי '+gMul+' אוכלוסייה (Chicken Boxes) ופי '+gMul+' טוקני בוסט ו-GE!':'קופסאות לבנות ומתנות וידאו נותנות פי '+gMul+' Golden Eggs ומזומן לפי שווי החווה.',hasC?'contracts':'']);
  }
 
-  var vUp=logi.vehUp;
- var homeShipStat=fmtShipStatus(logi.shippedLayRate,logi.totalShipCap,logi.shipFreeCap,logi.shipOverflowRate,logi.rawPct);
- if(!macro.isVirt && vUp && vUp.bestAffordable && (logi.shipBottleneck || logi.rawPct>=75)){
- var bV=vUp.bestAffordable;
- var vTitle=bV.label+' ('+fmt(bV.cost)+')';
- var vDesc='משלוחים: '+homeShipStat+' • יש לך '+fmt(cash)+' מזומן (מוסיף +'+fmt(bV.capGainPerMin)+'/דקה קיבולת משלוח).';
- a.push([logi.shipBottleneck?15:17,vTitle,vDesc]);
- }else if(!macro.isVirt && logi.shipBottleneck){
- var hasShipRes=C.affordableList.some(function(x){
- return x.r.categories==='shipping_capacity'||x.r.categories==='fleet_size';
- });
- var nxtV=(vUp&&vUp.nextCheapest)?vUp.nextCheapest:null;
- var nxtVNote=nxtV?(' שדרוג הרכב הבא ('+nxtV.label+') עולה '+fmt(nxtV.cost)+' (יש כרגע '+fmt(cash)+').'):'';
- if(hasShipRes){
- a.push([15,'צוואר בקבוק במשלוחים ('+homeShipStat+') — שדרג מחקרי Shipping','המשאיות עמוסות! שדרג מחקר משלוחים זמין.'+nxtVNote,'research']);
- }else{
- a.push([15,'צוואר בקבוק במשלוחים ('+homeShipStat+') — חסוך לשדרוג רכב','אין כרגע מספיק מזומן לשדרוג רכב או מחקר משלוחים.'+nxtVNote]);
- }
+ if(logi.shipBottleneck){
+  a.push([15,'צוואר בקבוק במשלוחים ('+logi.shipUtilPct.toFixed(0)+'%) — קנה/שדרג משאיות','אתה מייצר יותר ביצים ממה שהמשאיות מסוגלות לפנות (מעל 90%)! קנה Hyperloop/משאית או שדרג Shipping.','research']);
  }
 
  if(logi.emptyHabSlots>0 && cash>500 && !macro.isVirt){
- a.push([16,'יש לך '+logi.emptyHabSlots+' מקומות ריקים ללולים — בנה לול נוסף','הגדלת מספר הלולים תכפיל את קצב גדילת התרנגולות (Internal Hatchery).']);
+  a.push([16,'יש לך '+logi.emptyHabSlots+' מקומות ריקים ללולים — בנה לול נוסף','הגדלת מספר הלולים תכפיל את קצב גדילת התרנגולות (Internal Hatchery).']);
  }
  var vehCost=((collegg&&collegg.mults&&collegg.mults.vehCost)||1)*(1-0.05*(elv['bust_unions']||0));
  if(logi.unusedVehSlots>0 && logi.shipUtilPct>75 && cash>=2500*vehCost && !macro.isVirt){
@@ -3951,7 +3888,7 @@ function plan(b,R){
  shipFuelAdvice={nextShip:nfp.name,dur:nfp.dur,eggs:nfp.eggs,sharedList:shList,newList:nwList,hasOverlap:nfp.hasOverlap,worthLaunch:worthLaunch,verdict:verdict};
  }
  var fuelPrestigeDec=null;
- if(fuelInfo.launchpadUnlocked&&!macro.isVirt&&!fuelInfo.shipProg.holdShipForSE&&!(fuelInfo.shipProg.nextShip&&fuelInfo.shipProg.missingLaunches===0&&fuelInfo.shipProg.missingSE>0)&&fuelInfo.needsPrestigeForFuel){
+ if(fuelInfo.launchpadUnlocked&&!macro.isVirt&&!fuelInfo.shipProg.holdShipForSE&&fuelInfo.needsPrestigeForFuel){
   var missB=fuelInfo.missingBelow.map(function(x){return x.name}).join(' → ');
   var seAdd=prestigeInfo.unclaimedSE>0?(' (תאסוף גם +'+fmt(prestigeInfo.unclaimedSE)+' SE)'):'';
   if(macro.isEnl)fuelPrestigeDec={action:'HOLD_ENLIGHTENMENT',title:'אל תעשה Prestige לתדלוק (Enlightenment)',reason:'ביצוע Prestige יאפס את התקדמות ה-10B ב-Enlightenment.'};
@@ -4013,8 +3950,6 @@ function plan(b,R){
  a.push([24,'ספינה פנויה ('+shipName(fuelInfo.target)+' '+durLabel+') — חסר דלק במיכל','חסר: '+fuelInfo.missingDetails.join(' • ')+' (כרגע על '+fuelInfo.curEggName+').','epic']);
  }
   }
- }else if(free>0 && !directFuelBeforeReset && fuelInfo.shipProg.holdShipForSE && shipFuelAdvice){
-  a.push([55,'שמור דלק במיכל עבור '+shipFuelAdvice.nextShip,shipFuelAdvice.verdict,'epic']);
  }
 
  if(prestigeInfo.status==='ready' || run==='ready'){
@@ -4136,9 +4071,7 @@ function plan(b,R){
   var canUpRes=R.some(function(r){return r.type==='common'&&r.categories&&r.categories.indexOf('hab_capacity')>=0
    &&(cMap[r.id]||0)<(r.levels||r.max_level||0);});
   var farmCash=Math.max(0,Number(farmObj.cashEarned||0)-Number(farmObj.cashSpent||0));
-  var _evH=(typeof getActiveEvents==='function')?getActiveEvents():null;
- var evHabDisc=(_evH&&_evH.habDiscount>0)?_evH.habDiscount:0;
- var hcMul=(1-0.05*(eMap['cheaper_contractors']||0))*((collegg&&collegg.mults&&collegg.mults.habCost)||1)*(1-evHabDisc);
+  var hcMul=(1-0.05*(eMap['cheaper_contractors']||0))*((collegg&&collegg.mults&&collegg.mults.habCost)||1);
   var curTier=overHab?habs[overHab.habIdx-1]:(habs.length<4?0:Math.min.apply(null,habs.filter(function(hh){return hh>=0;})));
   var nxtTier=(canUpHab&&curTier>=0&&curTier<18)?(habs.length<4&&!overHab?Math.max(1,curTier):curTier+1):-1;
   var nextHabCost=(nxtTier>=0&&nxtTier<HAB_COST.length)?(HAB_COST[nxtTier]*hcMul):null;
@@ -4639,10 +4572,9 @@ function copyDiag(){
   }:{status:prs.status,seasonalNeedPE:prs.seasonalNeedPE,deferred:prs.deferred,
   remainingSeasonalCS:prs.remainingSeasonalCS,deferredCount:prs.deferredCount,reason:prs.reason,topDeferred:prs.topDeferred||null};
   var diag={
-  version:'v117',
+  version:'v114',
   playerState:{
    ebPercent:Number(P.logi.ebPercent.toExponential(3)),
-   vehicleUpgrade:P.logi.vehUp,
    farmerRole:P.logi.farmerRole,
    soulEggs:P.prestigeInfo.curSE,
    prophecyEggs:Number(g.eggsOfProphecy||0),
@@ -4666,12 +4598,9 @@ function copyDiag(){
    farmMetrics:{
     population:Math.round(P.logi.pop),
     habCapacity:P.logi.maxCap,
-    eggLayingRatePerMin:Math.round(P.logi.totalLayRate),
- shippedLayRatePerMin:Math.round(P.logi.shippedLayRate),
- shippingCapacityPerMin:Math.round(P.logi.totalShipCap),
- shipFreeCapPerMin:Math.round(P.logi.shipFreeCap),
- shipOverflowRatePerMin:Math.round(P.logi.shipOverflowRate),
- shippingStatusText:fmtShipStatus(P.logi.shippedLayRate,P.logi.totalShipCap,P.logi.shipFreeCap,P.logi.shipOverflowRate,P.logi.rawPct),
+    eggLayingRatePerSec:Number((P.logi.totalLayRate/60).toExponential(3)),
+    shippedLayRatePerSec:Number((P.logi.shippedLayRate/60).toExponential(3)),
+    shippingCapacityPerSec:Number((P.logi.totalShipCap/60).toExponential(3)),
     shipUtilPct:Number(P.logi.rawPct.toFixed(2)),
     rawLayVsShipPct:Number(P.logi.rawLayVsShipPct.toFixed(2)),
     fuelAllocPct:P.logi.fuelAllocPct,
@@ -4772,7 +4701,6 @@ function copyDiag(){
      return {id:d.id,name:d.name,grade:d.grade,achieved:d.achieved,timeLeftSec:Math.round(d.timeLeft||0),skippedInOtherContracts:(d.boostPlan&&d.boostPlan.skippedInOtherContracts)||[],
      contractGoalMode:d.goalMode,manualOverride:d.manualGoalMode,
       paceForecast:d.paceForecast,pointsOnly:d.pointsOnly,nextStep:d.nextStep,
- shippingStatus:d.cfMetrics?{utilPct:Number(d.cfMetrics.shipUtilPct.toFixed(1)),curRatePerMin:Math.round(d.cfMetrics.shippedLayRatePerMin),maxCapPerMin:Math.round(d.cfMetrics.shipCapPerMin),freePerMin:Math.round(d.cfMetrics.shipFreePerMin),overflowPerMin:Math.round(d.cfMetrics.shipOverflowPerMin),statusText:d.cfMetrics.shipStatusText,minsToFull:Math.round(d.cfMetrics.minsToShipCap||0),vehUpgrade:d.cfMetrics.vehUpgrade,nextShipRes:d.cfMetrics.nextShipRes,cashWallAdvice:d.cfMetrics.shipCashWallAdvice}:null,
       matchedBoosts:d.boostPlan?d.boostPlan.combo:[],
       boostStage:d.boostPlan?d.boostPlan.stage:null,
       contractBoostPlan:d.boostPlan?{combo:d.boostPlan.combo,tokens:d.boostPlan.tokensNeeded,
@@ -4947,10 +4875,9 @@ var P=plan(b,R),a=P.a,h='';
      ?(' • יתמלא לפני '+esc(P.eggProg.nextName)+' (~'+fmtWait(P.logi.fuelToNextEggMins)+')')
      :(' • סף '+esc(P.eggProg.nextName)+' בעוד ~'+fmtWait(P.logi.fuelToNextEggMins))):'';
  var etaFuelTxt=(P.logi.fuelEtaMins>0)?(' • סיום תדלוק: ~'+fmtWait(P.logi.fuelEtaMins)+nextEggFuelTxt):'';
- var shipMainTxt=fmtShipStatus(P.logi.shippedLayRate,P.logi.totalShipCap,P.logi.shipFreeCap,P.logi.shipOverflowRate,P.logi.rawPct);
  var shipSub=P.logi.fuelAllocPct>0
- ?('<b>'+shipMainTxt+'</b> ('+P.logi.fuelAllocPct+'% לתדלוק'+etaFuelTxt+' • הטלה כוללת: '+fmt(P.logi.totalLayRate)+'/דקה)')
- :('<b>'+shipMainTxt+'</b>');
+  ?('<b>'+P.logi.rawPct.toFixed(0)+'%</b> ('+P.logi.fuelAllocPct+'% לתדלוק'+etaFuelTxt+' • הטלה: '+P.logi.rawLayVsShipPct.toFixed(0)+'%)')
+  :('<b>'+P.logi.rawPct.toFixed(0)+'%</b> ('+fmt(P.logi.totalLayRate/60)+'/שנ\' מתוך '+fmt(P.logi.totalShipCap/60)+'/שנ\')');
  h+=row(shipLbl,shipSub);
  h+='<div class="prog-bar"><div class="prog-fill '+shipBarCls+'" style="width:'+P.logi.shipUtilPct.toFixed(1)+'%"></div></div>';
  if(!P.macro.isVirt){
@@ -5185,14 +5112,11 @@ var P=plan(b,R),a=P.a,h='';
    var wTokCnt=(d.boostPlan&&typeof d.boostPlan.walletTokens==='number')?d.boostPlan.walletTokens:null;
    h+='<div class="c-chips">';
    h+='<span class="c-chip">יעדים: <b>'+d.achieved+'/'+(d.totGoals||3)+'</b></span>';
- if(d.cfMetrics){
- var m=d.cfMetrics;
- var shipChipTxt=m.shipFreePerHr>0
- ?('משלוחים: <b>'+m.shipUtilPct.toFixed(0)+'%</b> (פנוי +'+fmt(m.shipFreePerHr)+'/שעה)')
- :('משלוחים: <b>100% (מלא! עודף '+fmt(m.shipOverflowPerHr)+'/שעה)</b>');
- h+='<span class="c-chip">לולים: <b>'+m.habPct.toFixed(0)+'%</b> ('+fmt(m.pop)+'/'+fmt(m.maxCap)+')</span>';
- h+='<span class="c-chip'+(m.shipBottleneck?' bad':(m.shipTight?'':' ok'))+'">'+shipChipTxt+'</span>';
- }
+   if(d.cfMetrics){
+    var m=d.cfMetrics;
+    h+='<span class="c-chip">לולים: <b>'+m.habPct.toFixed(0)+'%</b> ('+fmt(m.pop)+'/'+fmt(m.maxCap)+')</span>';
+    h+='<span class="c-chip'+(m.shipBottleneck?' bad':'')+'">משלוחים: <b>'+m.shipUtilPct.toFixed(0)+'%</b></span>';
+   }
    if(wTokCnt!==null)h+='<span class="c-chip'+(wTokCnt>0?' ok':'')+'">בארנק: <b>'+wTokCnt+'</b> טוקנים</span>';
    h+='<span class="c-chip'+(tokCnt>0?' ok':'')+'">לאיסוף: <b>'+tokCnt+'</b> טוקנים</span>';
    if(d.liveCoop)h+='<span class="c-chip'+(d.liveCoop.onTrack?' ok':' bad')+'">קבוצה: <b>'+d.liveCoop.pctDone.toFixed(0)+'%</b></span>';
@@ -5211,22 +5135,7 @@ var P=plan(b,R),a=P.a,h='';
  var projTxt=pf.soloProjected>d.ownAmt?(' • צפי אישי: '+fmt(pf.soloProjected)):'';
  h+='<div class="c-meta-line"><b>מעקב אישי (נתוני קו-אופ חיים לא חזרו מהשרת):</b> תרומה שלך '+fmt(d.ownAmt)+projTxt+fsTxt+'</div>';
  }
-   if(d.cfMetrics){
- var sm=d.cfMetrics,vu=sm.vehUpgrade,nsr=sm.nextShipRes;
- var capLine=sm.shipFreePerHr>0
- ?('נותר מקום פנוי ל-<b>+'+fmt(sm.shipFreePerHr)+' ביצים/שעה</b> (+'+fmt(sm.shipFreePerSec)+'/שנ\')'+(sm.minsToShipCap>0?' • ייסתם בעוד <b>~'+fmtWait(sm.minsToShipCap)+'</b>':''))
- :('<b>אין מקום פנוי במשלוחים!</b> נחסמות '+fmt(sm.shipOverflowPerHr)+' ביצים/שעה (ההכנסה תקועה על התקרה).');
- var vLine=(vu && !vu.allMaxed)?('• <b>רכבים:</b> '+esc(vu.label)+' — '+(vu.canAfford?'<span class="tag-ok">מוכן ('+fmt(vu.cost)+')</span>':'חסר '+fmt(Math.max(0,vu.cost-sm.cash))+' מזומן (עולה '+fmt(vu.cost)+')')):'';
- var rLine=nsr?('• <b>מחקר משלוחים הבא:</b> '+esc(nsr.name)+' (לרמה '+nsr.to+') — '+(sm.canAffordShipRes?'<span class="tag-ok">מוכן</span>':'חסר '+fmt(Math.max(0,nsr.cost-sm.cash))+' מזומן (עולה '+fmt(nsr.cost)+')')):'';
- h+='<div class="status-banner '+(sm.shipBottleneck?'alert':'hold')+'" style="margin:5px 0"><b>קיבולת משלוחים בחוזה ('+sm.shipUtilPct.toFixed(0)+'%):</b><small>'+capLine;
- if(vLine)h+='<br>'+vLine;
- if(rLine)h+='<br>'+rLine;
- if(sm.shipCashWallAdvice){
- h+='<br><b>אסטרטגיה מיטבית כשאין כסף לשדרוג משלוחים:</b><br>'+sm.shipCashWallAdvice.steps.map(function(st){return '• '+esc(st)}).join('<br>');
- }
- h+='</small></div>';
- }
- h+='<div class="c-next '+d.nextStepLevel+'"><b>מה לעשות עכשיו:</b> '+esc(d.nextStep)+'</div>';
+   h+='<div class="c-next '+d.nextStepLevel+'"><b>מה לעשות עכשיו:</b> '+esc(d.nextStep)+'</div>';
    if(d.boostPlan && d.boostPlan.tokenAlertText){
     var tCls=(d.boostPlan.canBoostNow||d.boostPlan.tokenStatus==='COLLECT_FIRST')?'do':'hold';
     h+='<div class="status-banner '+tCls+'" style="margin:5px 0"><b>מצב טוקנים לבוסט ('+d.boostPlan.tokensNeeded+' נדרשים):</b><small>'+esc(d.boostPlan.tokenAlertText)+'</small></div>';
