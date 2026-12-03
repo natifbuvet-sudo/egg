@@ -81,3 +81,6 @@ function getMercurysLensMult(level,rarity){
  if(level==='LESSER'){if(rarity==='RARE')return 1.22;return 1.20;}
  return 1.10;
 }
+
+// getMonocleMult (moved from analyzeArtifacts, step 2b). Pure lookup, no closure.
+function getMonocleMult(l,r){if(l==='GREATER')return r==='LEGENDARY'?1.30:r==='EPIC'?1.25:1.20;if(l==='NORMAL')return r==='EPIC'?1.18:1.15;if(l==='LESSER')return r==='RARE'?1.12:1.10;return 1.05;}
