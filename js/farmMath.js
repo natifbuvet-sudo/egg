@@ -85,7 +85,7 @@ export function computeColleggtibles(backup, periodicals, manualOverrides = {}) 
   return { mults, unlocked, tierById };
 }
 
-export function getContractModifiers(localContract, backup) {
+export function getContractModifiers(localContract, backup, serverContracts = []) {
   const mods = {
     eggVal: 1, layRate: 1, shipCap: 1, habCap: 1,
     ihr: 1, away: 1, researchCost: 1, vehCost: 1, habCost: 1,
@@ -93,7 +93,12 @@ export function getContractModifiers(localContract, backup) {
   };
   if (!localContract) return mods;
 
-  const k = localContract.contract || {};
+  const cid = localContract.contractIdentifier || localContract.contract?.identifier || '';
+  const srvContract = (serverContracts || []).find(sc => sc.identifier === cid);
+  const k = (localContract.contract && (localContract.contract.gradeSpecs?.length || localContract.contract.modifiers?.length))
+    ? localContract.contract
+    : (srvContract || localContract.contract || {});
+
   const grade = localContract.grade || backup?.contracts?.lastGraded || '';
   let rawMods = [];
 
@@ -183,7 +188,7 @@ export function getEquippedArtifactEffects(backup, farmIdx = 0, isVirt = false, 
     return 1.10;
   }
   function chaliceVal(l, r) {
-    if (l === 'GREATER') return r === 'LEGENDARY' ? 1.40 : r === 'EPIC' ? 1.35 : 1.30;
+    if (l === 'GREATER') return r === 'LEGENDARY' ? 1.40 : r === 'EPIC' ? 1.35 : r === 'RARE' ? 1.30;
     if (l === 'NORMAL') return r === 'EPIC' ? 1.25 : r === 'RARE' ? 1.23 : 1.20;
     if (l === 'LESSER') return r === 'EPIC' ? 1.15 : 1.10;
     return 1.05;
@@ -306,9 +311,9 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
 
   const elv = lvMap(g.epicResearch);
   const clv = lvMap(farm.commonResearch);
-  const cm = collegg?.mults || { eggVal: 1, layRate: 1, shipCap: 1, habCap: 1, ihr: 1, away: 1 };
-  const cMods = isContract ? getContractModifiers(opts.localContract, backup) : {
-    eggVal: 1, layRate: 1, shipCap: 1, habCap: 1, ihr: 1, away: 1, list: []
+  const cm = collegg?.mults || { eggVal: 1, layRate: 1, shipCap: 1, habCap: 1, ihr: 1, away: 1, researchCost: 1, vehCost: 1, habCost: 1 };
+  const cMods = isContract ? getContractModifiers(opts.localContract, backup, opts.serverContracts) : {
+    eggVal: 1, layRate: 1, shipCap: 1, habCap: 1, ihr: 1, away: 1, researchCost: 1, vehCost: 1, habCost: 1, list: []
   };
   const art = getEquippedArtifactEffects(backup, farmIdx, isVirt, isEnl);
 
@@ -387,14 +392,14 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   const estPopNow = Math.min(maxCap, Math.floor(pop + awayMins * ihrOfflinePerMin));
   const minsToFullHabs = estPopNow < maxCap && ihrOfflinePerMin > 0 ? (maxCap - estPopNow) / ihrOfflinePerMin : 0;
 
-  // Laying Rate (includes contract modifier if any)
+  // Laying Rate
   const layMult = resLayMult * cm.layRate * cMods.layRate * art.metronomeMult * art.tachyonStoneMult;
   const layRatePerChickenPerMin = 2 * layMult;
   const layRatePerMin = estPopNow * layRatePerChickenPerMin;
   const layRatePerSec = layRatePerMin / 60;
   const layRatePerHour = layRatePerMin * 60;
 
-  // Shipping Capacity (includes contract modifier e.g. 65% shipping!)
+  // Shipping Capacity
   const vehs = farm.vehicles || [];
   const trainLens = farm.trainLength || [];
   let resTotalShipCap = 0;
@@ -436,7 +441,6 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
     : curSE * bonusPerSE * Math.pow(bonusPerPE, peCount) * eotMult;
   const fvEbMult = isVirt ? eotMult : (1 + ebPercent / 100);
 
-  // Base egg value (supports CUSTOM_EGG value from periodicals.customEggs if matched)
   let baseEggVal = isVirt ? 1 : (EGG_BASE_VAL[eggType] || 0.25);
   if (isContract && eggType === 'CUSTOM_EGG') {
     const cid = opts.localContract?.contract?.customEggId || opts.localContract?.contract?.identifier || '';
@@ -475,7 +479,7 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   }
 
   const farmValue = calcFVForPop(estPopNow);
-  const eggIdx = EGG_ORDER.indexOf(eggType);
+  const eggIdx = isContract ? -1 : EGG_ORDER.indexOf(eggType);
   const nextEgg = (eggIdx >= 0 && eggIdx < EGG_ORDER.length - 1) ? EGG_ORDER[eggIdx + 1] : null;
   const reqDiscoverFV = nextEgg ? (EGG_DISCOVER_FV[eggIdx + 1] || 0) : 0;
   const reqUpgradeFV = nextEgg ? (EGG_UPGRADE_FV[eggIdx + 1] || 0) : 0;
@@ -484,11 +488,18 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   return {
     eggType,
     eggName: EGG_NAMES[eggType] || eggType,
+    isContract,
+    isVirt,
+    isEnl,
     cash: farmCash(farm),
     ebPercent,
     farmerRole: getFarmerRole(ebPercent),
     eotCount,
     contractModifiers: cMods.list,
+    puzzleCubeMult: art.puzzleCubeMult,
+    researchCostMods: cm.researchCost * cMods.researchCost,
+    vehCostMods: cm.vehCost * cMods.vehCost,
+    habCostMods: cm.habCost * cMods.habCost,
     popSnapshot: pop,
     estPopNow,
     maxCap,
