@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Egg Inc V2 — שלב 1: בדיקת נתונים</title>
+  <title>Egg Inc V2 — שלב 2: פיזיקה וחישובי חווה</title>
   <style>
-    :root { --bg:#12151d; --s:#1b2030; --ink:#eceef5; --mut:#9aa3b8; --line:#2c3348; --acc:#7b9bff; --ok:#1b7a3d; --bad:#ff8a80; }
+    :root { --bg:#12151d; --s:#1b2030; --ink:#eceef5; --mut:#9aa3b8; --line:#2c3348; --acc:#7b9bff; --ok:#1b7a3d; --warn:#b26a00; --bad:#b3261e; }
     * { box-sizing:border-box; }
     body { margin:0; background:var(--bg); color:var(--ink); font-family:system-ui,"Segoe UI",Arial,sans-serif; font-size:15px; line-height:1.45; }
     main { max-width:580px; margin:0 auto; padding:14px 12px 40px; }
@@ -13,35 +13,39 @@
     h1 { font-size:1.05rem; margin:0; }
     .ver { font-size:.75rem; background:var(--s); border:1px solid var(--line); padding:2px 8px; border-radius:6px; color:var(--mut); }
     .bar { display:flex; gap:8px; margin-bottom:12px; }
-    input { flex:1; background:var(--s); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; }
+    input, select { background:var(--s); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:6px 9px; font:inherit; }
+    input { flex:1; }
     button { background:var(--acc); color:#0f1320; border:0; border-radius:8px; padding:8px 14px; font:inherit; font-weight:700; cursor:pointer; }
     .btn-full { width:100%; margin:8px 0; }
     .card { background:var(--s); border:1px solid var(--line); border-radius:12px; padding:11px 13px; margin-bottom:10px; }
-    .card h3 { margin:0 0 8px; font-size:.95rem; display:flex; justify-content:space-between; align-items:center; }
-    .row-kv { display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-top:1px solid var(--line); font-size:.88rem; }
+    .card h3 { margin:0 0 8px; font-size:.95rem; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .row-kv { display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-top:1px solid var(--line); font-size:.86rem; }
     .row-kv:first-of-type { border-top:0; }
-    .sub { font-size:.79rem; color:var(--mut); padding:4px 0 6px; line-height:1.5; }
-    .mut { color:var(--mut); }
-    .badge.ok { background:var(--ok); color:#fff; font-size:.72rem; padding:2px 7px; border-radius:5px; }
-    .err { color:var(--bad); font-weight:600; }
+    .badge { color:#fff; font-size:.72rem; padding:2px 7px; border-radius:5px; white-space:nowrap; }
+    .badge.ok { background:var(--ok); }
+    .badge.warn { background:var(--warn); }
+    .badge.bad { background:var(--bad); }
+    .err { color:#ff8a80; font-weight:600; }
     details.fold { border-top:1px dashed var(--line); margin-top:6px; padding-top:6px; }
     details.fold summary { cursor:pointer; font-size:.82rem; font-weight:700; color:var(--acc); }
-    pre { direction:ltr; text-align:left; overflow:auto; max-height:380px; font-size:.75rem; background:var(--bg); padding:10px; border-radius:8px; margin:8px 0 0; }
+    .col-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:6px; margin-top:8px; }
+    .col-item { display:flex; justify-content:space-between; align-items:center; gap:6px; background:var(--bg); padding:5px 7px; border-radius:7px; font-size:.8rem; }
+    .col-item select { padding:3px 5px; font-size:.76rem; }
   </style>
 </head>
 <body>
   <main>
     <header>
-      <h1>Egg Inc V2 — שלב 1 (Data Layer מפורט)</h1>
-      <span class="ver">Stage 1.1</span>
+      <h1>Egg Inc V2 — שלב 2 (Farm Math Engine)</h1>
+      <span class="ver">Stage 2</span>
     </header>
     <div class="bar">
       <input id="eid" placeholder="הזן EID (מתחיל ב-EI)" autocomplete="off" aria-label="EID">
-      <button id="go">טען ואמת</button>
+      <button id="go">טען וחשב</button>
     </div>
     <div id="out"></div>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/protobufjs@7.2.6/dist/protobuf.min.js"></script>
-  <script type="module" src="./js/stage1.js"></script>
+  <script type="module" src="./js/stage2.js"></script>
 </body>
 </html>
