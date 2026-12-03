@@ -1,0 +1,489 @@
+import { TIER_MAP, STONE_TIER_MAP, RARITY_MAP, HAB_BASE, COLLEGG_FALLBACK } from './constants.js';
+import { lvMap, calcBaseMaxRCB } from './farmMath.js';
+
+const TIER_RANK = { INFERIOR: 1, LESSER: 2, NORMAL: 3, GREATER: 4 };
+const RARITY_RANK = { COMMON: 0, RARE: 1, EPIC: 2, LEGENDARY: 3 };
+
+export const ART_INFO = {
+  PUZZLE_CUBE: { name: 'Puzzle Cube', role: 'research', desc: 'מוזיל מחקר' },
+  DEMETERS_NECKLACE: { name: 'Demeters Necklace', role: 'earnings', desc: 'ערך ביצה' },
+  TUNGSTEN_ANKH: { name: 'Tungsten Ankh', role: 'earnings', desc: 'ערך ביצה' },
+  VIAL_MARTIAN_DUST: { name: 'Vial of Martian Dust', role: 'running', desc: 'תרנגולות רצות' },
+  LUNAR_TOTEM: { name: 'Lunar Totem', role: 'away', desc: 'הכנסות אופליין' },
+  AURELIAN_BROOCH: { name: 'Aurelian Brooch', role: 'drones', desc: 'פרסי רחפנים' },
+  NEODYMIUM_MEDALLION: { name: 'Neodymium Medallion', role: 'drones', desc: 'תדירות רחפנים' },
+  BEAK_OF_MIDAS: { name: 'Beak of Midas', role: 'drones', desc: 'סיכוי GE מרחפנים' },
+  ORNATE_GUSSET: { name: 'Ornate Gusset', role: 'hab', desc: 'קיבולת לולים' },
+  THE_CHALICE: { name: 'The Chalice', role: 'ihr', desc: 'דגירה פנימית' },
+  PHOENIX_FEATHER: { name: 'Phoenix Feather', role: 'prestige', desc: 'איסוף Soul Eggs' },
+  BOOK_OF_BASAN: { name: 'Book of Basan', role: 'prestige', desc: 'חיזוק Prophecy Eggs' },
+  QUANTUM_METRONOME: { name: 'Quantum Metronome', role: 'contract', desc: 'קצב הטלה' },
+  INTERSTELLAR_COMPASS: { name: 'Interstellar Compass', role: 'contract', desc: 'קיבולת משלוחים' },
+  TACHYON_DEFLECTOR: { name: 'Tachyon Deflector', role: 'contract', desc: 'הטלה לקו-אופ' },
+  SHIP_IN_A_BOTTLE: { name: 'Ship in a Bottle', role: 'contract', desc: 'הכנסות לקו-אופ' },
+  DILITHIUM_MONOCLE: { name: 'Dilithium Monocle', role: 'boost', desc: 'חיזוק בוסטים' },
+  MERCURYS_LENS: { name: 'Mercurys Lens', role: 'farmval', desc: 'שווי חווה' },
+  LIGHT_OF_EGGENDIL: { name: 'Light of Eggendil', role: 'enlightenment', desc: 'ביצת Enlightenment' }
+};
+
+export const STONE_INFO = {
+  DILITHIUM_STONE: { name: 'Dilithium', desc: 'משך בוסטים' },
+  TACHYON_STONE: { name: 'Tachyon', desc: 'קצב הטלה' },
+  QUANTUM_STONE: { name: 'Quantum', desc: 'קיבולת משלוחים' },
+  CLARITY_STONE: { name: 'Clarity', desc: 'הפעלה ב-Enlightenment' },
+  PROPHECY_STONE: { name: 'Prophecy', desc: 'חיזוק PE' },
+  SOUL_STONE: { name: 'Soul', desc: 'חיזוק SE' },
+  LIFE_STONE: { name: 'Life', desc: 'דגירה פנימית' },
+  TERRA_STONE: { name: 'Terra', desc: 'תרנגולות רצות' },
+  SHELL_STONE: { name: 'Shell', desc: 'ערך ביצה' },
+  LUNAR_STONE: { name: 'Lunar', desc: 'הכנסות אופליין' }
+};
+
+const T4_CRAFT_RECIPES = [
+  { target: 'PHOENIX_FEATHER', name: 'T4 Phoenix Feather', reqs: [{ name: 'PHOENIX_FEATHER', level: 'NORMAL', qty: 12, label: 'T3 Feather' }, { name: 'BOOK_OF_BASAN', level: 'NORMAL', qty: 1, label: 'T3 Book' }] },
+  { target: 'ORNATE_GUSSET', name: 'T4 Ornate Gusset', reqs: [{ name: 'ORNATE_GUSSET', level: 'NORMAL', qty: 8, label: 'T3 Gusset' }, { name: 'GOLD_METEORITE', level: 'NORMAL', qty: 3, label: 'T3 Gold' }] },
+  { target: 'QUANTUM_METRONOME', name: 'T4 Quantum Metronome', reqs: [{ name: 'QUANTUM_METRONOME', level: 'NORMAL', qty: 9, label: 'T3 Metronome' }, { name: 'TAU_CETI_GEODE', level: 'NORMAL', qty: 4, label: 'T3 Geode' }] },
+  { target: 'INTERSTELLAR_COMPASS', name: 'T4 Interstellar Compass', reqs: [{ name: 'INTERSTELLAR_COMPASS', level: 'NORMAL', qty: 10, label: 'T3 Compass' }, { name: 'TAU_CETI_GEODE', level: 'NORMAL', qty: 4, label: 'T3 Geode' }] },
+  { target: 'LUNAR_TOTEM', name: 'T4 Lunar Totem', reqs: [{ name: 'LUNAR_TOTEM', level: 'NORMAL', qty: 6, label: 'T3 Totem' }, { name: 'SOLAR_TITANIUM', level: 'LESSER', qty: 1, label: 'T2 Titanium' }] },
+  { target: 'THE_CHALICE', name: 'T4 The Chalice', reqs: [{ name: 'THE_CHALICE', level: 'NORMAL', qty: 8, label: 'T3 Chalice' }, { name: 'BEAK_OF_MIDAS', level: 'GREATER', qty: 2, label: 'T4 Beak' }] },
+  { target: 'LIGHT_OF_EGGENDIL', name: 'T4 Light of Eggendil', reqs: [{ name: 'LIGHT_OF_EGGENDIL', level: 'NORMAL', qty: 10, label: 'T3 Light' }, { name: 'PHOENIX_FEATHER', level: 'GREATER', qty: 4, label: 'T4 Feather' }] },
+  { target: 'BOOK_OF_BASAN', name: 'T4 Book of Basan', reqs: [{ name: 'BOOK_OF_BASAN', level: 'NORMAL', qty: 12, label: 'T3 Book' }, { name: 'LIGHT_OF_EGGENDIL', level: 'GREATER', qty: 1, label: 'T4 Light' }] },
+  { target: 'TACHYON_DEFLECTOR', name: 'T4 Tachyon Deflector', reqs: [{ name: 'TACHYON_DEFLECTOR', level: 'NORMAL', qty: 12, label: 'T3 Deflector' }, { name: 'SHIP_IN_A_BOTTLE', level: 'GREATER', qty: 4, label: 'T4 SIAB' }] }
+];
+
+const CLARITY_VAL = { INFERIOR: 0.25, LESSER: 0.5, NORMAL: 1.0 };
+const TACH_M = { INFERIOR: 1.02, LESSER: 1.04, NORMAL: 1.05 };
+const QUANT_M = { INFERIOR: 1.02, LESSER: 1.04, NORMAL: 1.05 };
+const DILI_M = { INFERIOR: 1.03, LESSER: 1.06, NORMAL: 1.08 };
+const SOUL_P = { INFERIOR: 2, LESSER: 4, NORMAL: 5 };
+const PROPH_P = { INFERIOR: 0.05, LESSER: 0.10, NORMAL: 0.15 };
+const SHELL_M = { INFERIOR: 1.05, LESSER: 1.08, NORMAL: 1.10 };
+const TERRA_A = { INFERIOR: 10, LESSER: 50, NORMAL: 100 };
+const LUNAR_M = { INFERIOR: 1.20, LESSER: 1.30, NORMAL: 1.40 };
+
+function getSlotCapacity(rarity) {
+  if (rarity === 'LEGENDARY') return 3;
+  if (rarity === 'EPIC') return 2;
+  if (rarity === 'RARE') return 1;
+  return 0;
+}
+
+function getGussetMult(l, r) {
+  if (l === 'GREATER') return (r === 'EPIC' || r === 'LEGENDARY') ? 1.25 : r === 'RARE' ? 1.22 : 1.20;
+  if (l === 'NORMAL') return r === 'RARE' ? 1.16 : 1.15;
+  if (l === 'LESSER') return r === 'EPIC' ? 1.12 : 1.10;
+  return 1.05;
+}
+function getMetronomeMult(l, r) {
+  if (l === 'GREATER') return r === 'LEGENDARY' ? 1.35 : r === 'EPIC' ? 1.30 : r === 'RARE' ? 1.27 : 1.25;
+  if (l === 'NORMAL') return r === 'EPIC' ? 1.20 : r === 'RARE' ? 1.17 : 1.15;
+  if (l === 'LESSER') return r === 'RARE' ? 1.12 : 1.10;
+  return 1.05;
+}
+function getCompassMult(l, r) {
+  if (l === 'GREATER') return r === 'LEGENDARY' ? 1.50 : r === 'EPIC' ? 1.40 : r === 'RARE' ? 1.35 : 1.30;
+  if (l === 'NORMAL') return r === 'RARE' ? 1.22 : 1.20;
+  return ({ INFERIOR: 1.05, LESSER: 1.10 })[l] || 1;
+}
+function getNecklaceMult(l, r) {
+  if (l === 'GREATER') return r === 'LEGENDARY' ? 3.0 : r === 'EPIC' ? 2.5 : r === 'RARE' ? 2.25 : 2.0;
+  if (l === 'NORMAL') return r === 'EPIC' ? 1.75 : r === 'RARE' ? 1.60 : 1.50;
+  if (l === 'LESSER') return r === 'RARE' ? 1.35 : 1.25;
+  return 1.10;
+}
+function getAnkhMult(l, r) {
+  if (l === 'GREATER') return r === 'LEGENDARY' ? 2.5 : r === 'RARE' ? 2.25 : 2.0;
+  if (l === 'NORMAL') return (r === 'LEGENDARY' || r === 'EPIC') ? 2.0 : r === 'RARE' ? 1.75 : 1.50;
+  if (l === 'LESSER') return r === 'RARE' ? 1.28 : 1.25;
+  return 1.10;
+}
+function getFeatherMult(l, r) {
+  if (l === 'GREATER') return r === 'LEGENDARY' ? 15.0 : r === 'RARE' ? 12.0 : 10.0;
+  if (l === 'NORMAL') return r === 'RARE' ? 6.0 : 5.0;
+  return ({ INFERIOR: 1.25, LESSER: 2.0 })[l] || 1;
+}
+function getTotemMult(l, r) {
+  if (l === 'GREATER') return r === 'LEGENDARY' ? 200 : r === 'EPIC' ? 150 : r === 'RARE' ? 100 : 50;
+  if (l === 'NORMAL') return r === 'RARE' ? 40 : 20;
+  if (l === 'LESSER') return r === 'RARE' ? 8 : 4;
+  return 2;
+}
+function getBookBonus(l, r) {
+  if (l === 'GREATER') return r === 'LEGENDARY' ? 1.2 : r === 'EPIC' ? 1.1 : 1.0;
+  if (l === 'NORMAL') return r === 'EPIC' ? 0.80 : 0.75;
+  return ({ INFERIOR: 0.25, LESSER: 0.50 })[l] || 0;
+}
+function getChaliceMult(l, r) {
+  if (l === 'GREATER') return r === 'LEGENDARY' ? 1.40 : r === 'EPIC' ? 1.35 : 1.30;
+  if (l === 'NORMAL') return r === 'EPIC' ? 1.25 : r === 'RARE' ? 1.23 : 1.20;
+  if (l === 'LESSER') return r === 'EPIC' ? 1.15 : 1.10;
+  return 1.05;
+}
+function getEnlMult(l, r) {
+  if (l === 'GREATER') return r === 'LEGENDARY' ? 250 : r === 'EPIC' ? 150 : 100;
+  if (l === 'NORMAL') return r === 'RARE' ? 15 : 10;
+  if (l === 'LESSER') return r === 'RARE' ? 2.2 : 2.0;
+  return 1.5;
+}
+function getVialAdd(l, r) {
+  if (l === 'GREATER') return (r === 'LEGENDARY' || r === 'EPIC') ? 500 : r === 'RARE' ? 300 : 200;
+  if (l === 'NORMAL') return r === 'EPIC' ? 150 : 100;
+  if (l === 'LESSER') return r === 'RARE' ? 60 : 50;
+  return 10;
+}
+function getMonocleMult(l, r) {
+  if (l === 'GREATER') return r === 'LEGENDARY' ? 1.30 : r === 'EPIC' ? 1.25 : 1.20;
+  if (l === 'NORMAL') return r === 'EPIC' ? 1.18 : 1.15;
+  if (l === 'LESSER') return r === 'RARE' ? 1.12 : 1.10;
+  return 1.05;
+}
+
+function formatArtLabel(sp) {
+  const info = ART_INFO[sp.name] || { name: sp.name };
+  const lvl = sp.level || 'INFERIOR';
+  const rar = sp.rarity || 'COMMON';
+  return `${info.name} (${TIER_MAP[lvl] || lvl}${RARITY_MAP[rar] || ''})`;
+}
+
+function formatStoneList(stones) {
+  return (stones || []).filter(s => s?.name).map(st => {
+    const info = STONE_INFO[st.name] || { name: st.name };
+    const t = STONE_TIER_MAP[st.level || 'INFERIOR'] || '';
+    return `${info.name}${t ? ` ${t}` : ''}`;
+  });
+}
+
+export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt = false) {
+  const g = backup.game || {};
+  const permitTier = g.permitLevel === 1 ? 3 : 1;
+  const maxArtSlots = permitTier === 3 ? 4 : 2;
+  const curEgg = homeFarm?.eggType || 'EDIBLE';
+  const isEnl = curEgg === 'ENLIGHTENMENT';
+
+  const db = isVirt ? (backup?.virtue?.afx || {}) : (backup?.artifactsDb || {});
+  const inv = db.inventoryItems || [];
+  const byId = {};
+  for (const it of inv) byId[it.itemId] = it;
+
+  const elv = lvMap(g.epicResearch);
+  const clv = lvMap(homeFarm?.commonResearch);
+  const curSE = Number(g.soulEggsD || g.soulEggs || 0);
+  const peCount = Number(g.eggsOfProphecy || 0);
+  const seExp = curSE < 1e12 ? 0.15 : curSE < 1e21 ? 0.16 : curSE < 1e30 ? 0.17 : curSE < 1e39 ? 0.18 : curSE < 1e48 ? 0.19 : curSE < 1e54 ? 0.20 : 0.21;
+  const baseMaxRCB = calcBaseMaxRCB(clv, elv, researches);
+  const basePE = 1 + (5 + (elv.prophecy_bonus || 0)) / 100;
+  const baseSE = 10 + (elv.soul_eggs || 0);
+
+  function evalPrestigeItem(sp, stones, mode) {
+    const lvl = sp.level || 'INFERIOR';
+    const rar = sp.rarity || 'COMMON';
+    const stList = (stones || []).filter(s => s?.name);
+    const dCount = stList.filter(s => s.name === 'DILITHIUM_STONE').length;
+
+    let earnMult = 1, featherMult = 1, vialAdd = 0, terraAdd = 0, lunarMult = 1, bookAdd = 0, prophPts = 0, soulPts = 0;
+    if (sp.name === 'PHOENIX_FEATHER') featherMult = getFeatherMult(lvl, rar);
+    else if (sp.name === 'DEMETERS_NECKLACE') earnMult = getNecklaceMult(lvl, rar);
+    else if (sp.name === 'TUNGSTEN_ANKH') earnMult = getAnkhMult(lvl, rar);
+    else if (sp.name === 'BOOK_OF_BASAN') bookAdd = getBookBonus(lvl, rar);
+    else if (sp.name === 'VIAL_MARTIAN_DUST') vialAdd = getVialAdd(lvl, rar);
+    else if (sp.name === 'LUNAR_TOTEM') lunarMult = getTotemMult(lvl, rar);
+    else if (sp.name === 'DILITHIUM_MONOCLE' && (mode === 'lunar' || mode === 'active')) earnMult = getMonocleMult(lvl, rar);
+    else if (sp.name === 'LIGHT_OF_EGGENDIL' && isEnl) earnMult = getEnlMult(lvl, rar);
+
+    for (const st of stList) {
+      const sl = st.level || 'INFERIOR';
+      if (st.name === 'PROPHECY_STONE') prophPts += PROPH_P[sl] || 0;
+      else if (st.name === 'SOUL_STONE') soulPts += SOUL_P[sl] || 0;
+      else if (st.name === 'SHELL_STONE') earnMult *= SHELL_M[sl] || 1;
+      else if (st.name === 'TERRA_STONE') terraAdd += TERRA_A[sl] || 0;
+      else if (st.name === 'LUNAR_STONE') lunarMult *= LUNAR_M[sl] || 1;
+    }
+
+    const seStatMult = (baseSE + soulPts) / baseSE;
+    const peStatMult = Math.pow((basePE + (bookAdd + prophPts) / 100) / basePE, peCount);
+    const rcbMult = mode === 'active' ? (baseMaxRCB + vialAdd + terraAdd) / Math.max(3, baseMaxRCB) : 1;
+    const awayMult = mode === 'lunar' ? lunarMult : 1;
+    const totalEarnMult = earnMult * seStatMult * peStatMult * rcbMult * awayMult;
+
+    return {
+      seGainMult: featherMult * Math.pow(Math.max(1, totalEarnMult), seExp),
+      awayMult: lunarMult,
+      isPureDilithium: dCount > 0 && dCount === stList.length
+    };
+  }
+
+  const sets = db.activeArtifactSets || [];
+  function getEquippedForFarmIndex(farmIdx) {
+    const slots = sets[farmIdx]?.slots || [];
+    const list = [];
+    for (let i = 0; i < maxArtSlots; i++) {
+      const sl = slots[i];
+      if (!sl?.occupied || !byId[sl.itemId]) continue;
+      const comp = byId[sl.itemId].artifact || {};
+      const sp = comp.spec || {};
+      const lvl = sp.level || 'INFERIOR';
+      const rar = sp.rarity || 'COMMON';
+      const stones = comp.stones || [];
+      const stLabels = formatStoneList(stones);
+      const slotCap = getSlotCapacity(rar);
+      const filled = stones.filter(s => s?.name).length;
+      list.push({
+        itemId: sl.itemId,
+        rawName: sp.name,
+        level: lvl,
+        rarity: rar,
+        score: (TIER_RANK[lvl] || 0) * 10 + (RARITY_RANK[rar] || 0),
+        baseName: formatArtLabel(sp),
+        name: formatArtLabel(sp) + (stLabels.length ? ` [${stLabels.join(', ')}]` : ''),
+        emptySlots: Math.max(0, slotCap - filled),
+        stones
+      });
+    }
+    return list;
+  }
+
+  const equippedHome = getEquippedForFarmIndex(0);
+  const emptyEquippedDetails = equippedHome.filter(x => x.emptySlots > 0).map(x => `${x.baseName} (${x.emptySlots} ריקים)`);
+  const equippedEmptySlots = equippedHome.reduce((s, x) => s + x.emptySlots, 0);
+
+  const bestOwned = {};
+  const bestActive = {};
+  const bestPassive = {};
+  const bestLunar = {};
+  const dilithiumHolders = [];
+  const looseStones = [];
+  const clarityPowers = [];
+  const demoteList = [];
+  const commonCraftCounts = {};
+  let bestTachyonMult = 1.05, bestQuantumMult = 1.05, bestProphPts = 0.15, bestSoulPts = 5;
+  let foundT = false, foundQ = false, foundP = false, foundS = false;
+
+  const recordStone = (stName, stLevel) => {
+    const sl = stLevel || 'INFERIOR';
+    if (stName === 'TACHYON_STONE') { const m = TACH_M[sl] || 1.02; if (!foundT || m > bestTachyonMult) { bestTachyonMult = m; foundT = true; } }
+    if (stName === 'QUANTUM_STONE') { const m = QUANT_M[sl] || 1.02; if (!foundQ || m > bestQuantumMult) { bestQuantumMult = m; foundQ = true; } }
+    if (stName === 'PROPHECY_STONE') { const p = PROPH_P[sl] || 0.05; if (!foundP || p > bestProphPts) { bestProphPts = p; foundP = true; } }
+    if (stName === 'SOUL_STONE') { const p = SOUL_P[sl] || 2; if (!foundS || p > bestSoulPts) { bestSoulPts = p; foundS = true; } }
+  };
+
+  for (const it of inv) {
+    if ((it.quantity || 0) <= 0) continue;
+    const comp = it.artifact || {};
+    const sp = comp.spec || {};
+    const lvl = sp.level || 'INFERIOR';
+    const rar = sp.rarity || 'COMMON';
+    const stones = comp.stones || [];
+
+    if (STONE_INFO[sp.name]) {
+      const sInfo = STONE_INFO[sp.name];
+      const sTier = STONE_TIER_MAP[lvl] || '';
+      looseStones.push({ rawName: sp.name, level: lvl, name: `${sInfo.name} (${sTier})`, desc: sInfo.desc, qty: it.quantity });
+      recordStone(sp.name, lvl);
+      if (sp.name === 'CLARITY_STONE') {
+        for (let q = 0; q < it.quantity; q++) clarityPowers.push(CLARITY_VAL[lvl] || 0);
+      }
+      continue;
+    }
+
+    if (rar === 'COMMON' && stones.length === 0) {
+      const cKey = `${sp.name}:${lvl}`;
+      commonCraftCounts[cKey] = (commonCraftCounts[cKey] || 0) + it.quantity;
+    }
+
+    for (const st of stones) {
+      if (!st?.name) continue;
+      recordStone(st.name, st.level);
+      if (st.name === 'CLARITY_STONE') clarityPowers.push(CLARITY_VAL[st.level || 'INFERIOR'] || 0);
+    }
+
+    const dCount = stones.filter(s => s?.name === 'DILITHIUM_STONE').length;
+    if (dCount > 0 && ART_INFO[sp.name]) {
+      let dMult = 1;
+      for (const st of stones) if (st?.name === 'DILITHIUM_STONE') dMult *= DILI_M[st.level || 'INFERIOR'] || 1;
+      dilithiumHolders.push({ rawName: sp.name, name: formatArtLabel(sp), dCount, mult: dMult });
+    }
+
+    if ((rar === 'RARE' || rar === 'EPIC' || rar === 'LEGENDARY') && stones.length === 0 && it.quantity > 1 && ART_INFO[sp.name]) {
+      demoteList.push({ name: formatArtLabel(sp), excess: it.quantity - 1 });
+    }
+
+    if (!ART_INFO[sp.name]) continue;
+    const score = (TIER_RANK[lvl] || 0) * 10 + (RARITY_RANK[rar] || 0);
+    const stLabels = formatStoneList(stones);
+    const displayLabel = formatArtLabel(sp) + (stLabels.length ? ` [${stLabels.join(', ')}]` : '');
+
+    const evA = evalPrestigeItem(sp, stones, 'active');
+    if (!bestActive[sp.name] || evA.seGainMult > bestActive[sp.name].seGainMult) {
+      bestActive[sp.name] = { rawName: sp.name, name: displayLabel, baseName: formatArtLabel(sp), score, seGainMult: evA.seGainMult };
+    }
+    const evP = evalPrestigeItem(sp, stones, 'passive');
+    if (!bestPassive[sp.name] || evP.seGainMult > bestPassive[sp.name].seGainMult) {
+      bestPassive[sp.name] = { rawName: sp.name, name: displayLabel, baseName: formatArtLabel(sp), score, seGainMult: evP.seGainMult };
+    }
+    const evL = evalPrestigeItem(sp, stones, 'lunar');
+    if (!bestLunar[sp.name] || evL.seGainMult > bestLunar[sp.name].seGainMult) {
+      bestLunar[sp.name] = { rawName: sp.name, name: displayLabel, baseName: formatArtLabel(sp), score, seGainMult: evL.seGainMult, awayMult: evL.awayMult };
+    }
+
+    if (!bestOwned[sp.name] || score > bestOwned[sp.name].score) {
+      let mult = 1;
+      if (sp.name === 'QUANTUM_METRONOME') mult = getMetronomeMult(lvl, rar);
+      else if (sp.name === 'INTERSTELLAR_COMPASS') mult = getCompassMult(lvl, rar);
+      else if (sp.name === 'ORNATE_GUSSET') mult = getGussetMult(lvl, rar);
+      else if (sp.name === 'THE_CHALICE') mult = getChaliceMult(lvl, rar);
+      else if (sp.name === 'LUNAR_TOTEM') mult = getTotemMult(lvl, rar);
+
+      bestOwned[sp.name] = {
+        rawName: sp.name,
+        name: displayLabel,
+        baseName: formatArtLabel(sp),
+        score,
+        qty: it.quantity,
+        slotCap: getSlotCapacity(rar),
+        mult
+      };
+    }
+  }
+
+  // Optimal sets
+  const pickSet = (keys, map = bestOwned) => {
+    const res = [];
+    for (const k of keys) if (map[k] && res.length < maxArtSlots) res.push(map[k]);
+    return res;
+  };
+
+  const bestDilByType = {};
+  for (const dh of dilithiumHolders) {
+    if (!bestDilByType[dh.rawName] || dh.mult > bestDilByType[dh.rawName].mult) bestDilByType[dh.rawName] = dh;
+  }
+  const setDilithium = Object.values(bestDilByType).sort((a, b) => b.mult - a.mult).slice(0, maxArtSlots);
+  const potentialDilithiumMult = setDilithium.reduce((m, x) => m * x.mult, 1);
+
+  const activeKeys = ['PHOENIX_FEATHER', 'BOOK_OF_BASAN', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'VIAL_MARTIAN_DUST', 'DILITHIUM_MONOCLE']
+    .filter(k => bestActive[k]).sort((a, b) => bestActive[b].seGainMult - bestActive[a].seGainMult);
+  const setActivePrestige = isEnl
+    ? pickSet(['LIGHT_OF_EGGENDIL', 'PHOENIX_FEATHER', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'ORNATE_GUSSET'])
+    : pickSet(activeKeys, bestActive);
+
+  const passiveKeys = ['PHOENIX_FEATHER', 'BOOK_OF_BASAN', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH']
+    .filter(k => bestPassive[k] && bestPassive[k].seGainMult > 1.001)
+    .sort((a, b) => bestPassive[b].seGainMult - bestPassive[a].seGainMult);
+  const setPassiveHome = isEnl ? setActivePrestige : pickSet(passiveKeys, bestPassive);
+
+  const lunarKeys = ['LUNAR_TOTEM', 'PHOENIX_FEATHER', 'BOOK_OF_BASAN', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'DILITHIUM_MONOCLE']
+    .filter(k => bestLunar[k]).sort((a, b) => bestLunar[b].seGainMult - bestLunar[a].seGainMult);
+  const setLunar = pickSet(lunarKeys, bestLunar);
+
+  const setIHR = pickSet(['THE_CHALICE', 'DILITHIUM_MONOCLE', 'ORNATE_GUSSET', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH']);
+  const setDrones = pickSet(['AURELIAN_BROOCH', 'NEODYMIUM_MEDALLION', 'BEAK_OF_MIDAS', 'PUZZLE_CUBE', 'DEMETERS_NECKLACE']);
+
+  // Contract set (excluding items equipped in other active contracts)
+  function getContractSetFor(contractId, stage = 'prod') {
+    const used = {};
+    const farms = backup.farms || [];
+    const closed = new Set();
+    for (const ct of backup.contracts?.contracts || []) {
+      const cid = ct.contract?.identifier || ct.contractIdentifier;
+      if (cid && (ct.cancelled || ct.coopContributionFinalized || ct.coopSimulationEndTime > 0 || ct.clearedForExit)) closed.add(cid);
+    }
+    for (let fi = 0; fi < farms.length; fi++) {
+      const fm = farms[fi];
+      if (fm?.farmType === 'CONTRACT' && fm.contractId && fm.contractId !== contractId && !closed.has(fm.contractId)) {
+        for (const sl of sets[fi]?.slots || []) if (sl?.occupied && sl.itemId) used[sl.itemId] = (used[sl.itemId] || 0) + 1;
+      }
+    }
+
+    const avail = {};
+    for (const it of inv) {
+      const sp = it.artifact?.spec;
+      if (!sp || !ART_INFO[sp.name]) continue;
+      const free = (it.quantity || 0) - (used[it.itemId] || 0);
+      if (free <= 0) continue;
+      const lvl = sp.level || 'INFERIOR';
+      const rar = sp.rarity || 'COMMON';
+      const sc = (TIER_RANK[lvl] || 0) * 10 + (RARITY_RANK[rar] || 0);
+      if (!avail[sp.name] || sc > avail[sp.name].score) {
+        const stL = formatStoneList(it.artifact?.stones || []);
+        avail[sp.name] = {
+          rawName: sp.name,
+          name: formatArtLabel(sp) + (stL.length ? ` [${stL.join(', ')}]` : ''),
+          baseName: formatArtLabel(sp),
+          score: sc,
+          slotCap: getSlotCapacity(rar)
+        };
+      }
+    }
+
+    const order = stage === 'research'
+      ? ['TACHYON_DEFLECTOR', 'PUZZLE_CUBE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'SHIP_IN_A_BOTTLE']
+      : stage === 'ihr'
+        ? ['TACHYON_DEFLECTOR', 'THE_CHALICE', 'ORNATE_GUSSET', 'DILITHIUM_MONOCLE', 'QUANTUM_METRONOME']
+        : ['TACHYON_DEFLECTOR', 'QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'ORNATE_GUSSET', 'THE_CHALICE'];
+
+    const picked = pickSet(order, avail);
+    if (!avail.TACHYON_DEFLECTOR && avail.SHIP_IN_A_BOTTLE && picked.length < maxArtSlots) picked.unshift(avail.SHIP_IN_A_BOTTLE);
+    return picked.slice(0, maxArtSlots);
+  }
+
+  // Stone Optimization
+  const bSE = 10 + (elv.soul_eggs || 0);
+  const bPE = 1 + (5 + (elv.prophecy_bonus || 0)) / 100;
+  const soulGainMult = (bSE + bestSoulPts) / bSE;
+  const prophGainMult = Math.pow((bPE + bestProphPts / 100) / bPE, peCount);
+  const useProphecy = prophGainMult >= soulGainMult;
+  const prestigeStoneAdvice = useProphecy
+    ? `Prophecy Stones עדיפות (+${((prophGainMult - 1) * 100).toFixed(2)}% לאבן מול +${((soulGainMult - 1) * 100).toFixed(2)}% ב-Soul Stone עם ${peCount} PE)`
+    : `Soul Stones עדיפות (+${((soulGainMult - 1) * 100).toFixed(2)}% לאבן מול +${((prophGainMult - 1) * 100).toFixed(2)}% ב-Prophecy Stone עם ${peCount} PE)`;
+
+  // T4 Crafting Readiness & Key Gaps
+  const craftTargets = T4_CRAFT_RECIPES.map(rec => {
+    const hasT4 = !!(bestOwned[rec.target] && bestOwned[rec.target].score >= 40);
+    const reqs = rec.reqs.map(rq => {
+      const have = commonCraftCounts[`${rq.name}:${rq.level}`] || 0;
+      return { label: rq.label, have, need: rq.qty, done: have >= rq.qty };
+    });
+    const pct = Math.min(100, Math.round((reqs.reduce((s, x) => s + Math.min(1, x.have / x.need), 0) / reqs.length) * 100));
+    return { target: rec.target, name: rec.name, hasT4, reqs, readyToCraft: reqs.every(x => x.done), pct };
+  });
+
+  const missingKeyArts = [
+    { k: 'TACHYON_DEFLECTOR', n: 'Tachyon Deflector', min: 30, why: 'קריטי לקו-אופ ולציון CS', ship: 'Voyegger / Henerprise' },
+    { k: 'QUANTUM_METRONOME', n: 'Quantum Metronome', min: 30, why: 'מגביר קצב הטלה ב-25%–35%', ship: 'Corvette → Henerprise' },
+    { k: 'INTERSTELLAR_COMPASS', n: 'Interstellar Compass', min: 30, why: 'מונע סתימת משלוחים בחוזים', ship: 'Galeggtica → Henerprise' },
+    { k: 'ORNATE_GUSSET', n: 'Ornate Gusset (Shiny/T4)', min: 22, why: 'מגדיל קיבולת לולים', ship: 'Galeggtica → Henerprise' },
+    { k: 'THE_CHALICE', n: 'The Chalice', min: 20, why: 'מאיץ דגירה פנימית (IHR)', ship: 'BCR / Quintillion+' },
+    { k: 'PHOENIX_FEATHER', n: 'Phoenix Feather', min: 10, why: 'מכפיל איסוף Soul Eggs', ship: 'Quintillion+' },
+    { k: 'BOOK_OF_BASAN', n: 'Book of Basan', min: 10, why: 'מחזק Prophecy Eggs', ship: 'Voyegger / Henerprise', peMin: 15 }
+  ].filter(gItem => !gItem.peMin || peCount >= gItem.peMin).map(gItem => {
+    const cur = bestOwned[gItem.k];
+    if (!cur) return { ...gItem, status: 'חסר במלאי', isMissing: true };
+    if (cur.score < gItem.min) return { ...gItem, status: `יש ${cur.baseName}`, isMissing: false };
+    return null;
+  }).filter(Boolean);
+
+  const socketableStones = looseStones.filter(x => isEnl ? x.rawName !== 'DILITHIUM_STONE' : x.rawName !== 'CLARITY_STONE');
+
+  return {
+    maxArtSlots,
+    isVirt,
+    isEnl,
+    equippedHome,
+    equippedEmptySlots,
+    emptyEquippedDetails,
+    socketableStones,
+    canSocketNow: equippedEmptySlots > 0 && socketableStones.length > 0,
+    setDilithium,
+    potentialDilithiumMult,
+    setPassiveHome,
+    setActivePrestige,
+    setLunar,
+    setIHR,
+    setDrones,
+    getEquippedForFarmIndex,
+    getContractSetFor,
+    prestigeStoneAdvice,
+    demoteList,
+    craftTargets,
+    missingKeyArts
+  };
+}
