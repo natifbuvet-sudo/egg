@@ -42,7 +42,6 @@ export function computeColleggtibles(backup, periodicals, manualOverrides = {}) 
     if (ce?.identifier || ce?.id) serverMap[ce.identifier || ce.id] = ce;
   }
 
-  // Merge backup.contracts.customEggInfo + manualOverrides
   const tierById = {};
   for (const ce of backup?.contracts?.customEggInfo || []) {
     const id = ce?.identifier || ce?.id;
@@ -86,7 +85,42 @@ export function computeColleggtibles(backup, periodicals, manualOverrides = {}) 
   return { mults, unlocked, tierById };
 }
 
-// Extract active artifact effects for a given farm index (0 = home, 1..N = contract)
+export function getContractModifiers(localContract, backup) {
+  const mods = {
+    eggVal: 1, layRate: 1, shipCap: 1, habCap: 1,
+    ihr: 1, away: 1, researchCost: 1, vehCost: 1, habCost: 1,
+    list: []
+  };
+  if (!localContract) return mods;
+
+  const k = localContract.contract || {};
+  const grade = localContract.grade || backup?.contracts?.lastGraded || '';
+  let rawMods = [];
+
+  if (Array.isArray(k.gradeSpecs) && k.gradeSpecs.length) {
+    const matched = k.gradeSpecs.find(gs => gs.grade === grade) || k.gradeSpecs[0];
+    if (Array.isArray(matched?.modifiers)) rawMods = rawMods.concat(matched.modifiers);
+  }
+  if (Array.isArray(k.modifiers)) rawMods = rawMods.concat(k.modifiers);
+
+  for (const m of rawMods) {
+    const dim = m?.dimension || '';
+    const v = Number(m?.value ?? 1);
+    if (!v || v === 1) continue;
+    mods.list.push({ dimension: dim, value: v });
+    if (dim === 'EGG_VALUE' || dim === 'EARNINGS') mods.eggVal *= v;
+    else if (dim === 'EGG_LAYING_RATE') mods.layRate *= v;
+    else if (dim === 'SHIPPING_CAPACITY') mods.shipCap *= v;
+    else if (dim === 'HAB_CAPACITY') mods.habCap *= v;
+    else if (dim === 'INTERNAL_HATCHERY_RATE') mods.ihr *= v;
+    else if (dim === 'AWAY_EARNINGS') mods.away *= v;
+    else if (dim === 'RESEARCH_COST') mods.researchCost *= v;
+    else if (dim === 'VEHICLE_COST') mods.vehCost *= v;
+    else if (dim === 'HAB_COST') mods.habCost *= v;
+  }
+  return mods;
+}
+
 export function getEquippedArtifactEffects(backup, farmIdx = 0, isVirt = false, isEnl = false) {
   const db = isVirt ? (backup?.virtue?.afx || {}) : (backup?.artifactsDb || {});
   const inv = db.inventoryItems || [];
@@ -263,7 +297,7 @@ function floorEps(x) {
   return Math.floor(x + Math.max(1e-9, Math.abs(x) * 1e-14));
 }
 
-export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, events = {}) {
+export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, events = {}, opts = {}) {
   const g = backup.game || {};
   const eggType = farm.eggType || 'EDIBLE';
   const isVirt = VIRTUE_KEYS.includes(eggType);
@@ -273,6 +307,9 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   const elv = lvMap(g.epicResearch);
   const clv = lvMap(farm.commonResearch);
   const cm = collegg?.mults || { eggVal: 1, layRate: 1, shipCap: 1, habCap: 1, ihr: 1, away: 1 };
+  const cMods = isContract ? getContractModifiers(opts.localContract, backup) : {
+    eggVal: 1, layRate: 1, shipCap: 1, habCap: 1, ihr: 1, away: 1, list: []
+  };
   const art = getEquippedArtifactEffects(backup, farmIdx, isVirt, isEnl);
 
   const eovArr = Array.isArray(backup?.virtue?.eovEarned) ? backup.virtue.eovEarned : [];
@@ -324,7 +361,7 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
       } else if (h < HAB_BASE.length) {
         const portalMult = (h === 17 || h === 18) ? resWormholeMult : 1;
         resMaxCap += floorEps(HAB_BASE[h] * resHabBaseMult * portalMult);
-        maxCap += floorEps(HAB_BASE[h] * resHabBaseMult * portalMult * cm.habCap * art.gussetMult);
+        maxCap += floorEps(HAB_BASE[h] * resHabBaseMult * portalMult * cm.habCap * cMods.habCap * art.gussetMult);
       }
     }
   }
@@ -335,7 +372,7 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   const sharingLv = elv.int_hatch_sharing || 0;
   const sharingEffHabs = activeHabs + (4 - activeHabs) * Math.min(1, 0.10 * sharingLv);
   const resIhrPerHab = ihrAddPerHab * (1 + 0.05 * (elv.epic_internal_incubators || 0));
-  const ihrOnlinePerMin = resIhrPerHab * sharingEffHabs * cm.ihr * art.chaliceMult * art.lifeStoneMult * eotMult;
+  const ihrOnlinePerMin = resIhrPerHab * sharingEffHabs * cm.ihr * cMods.ihr * art.chaliceMult * art.lifeStoneMult * eotMult;
   const ihrOfflinePerMin = ihrOnlinePerMin * (1 + 0.10 * (elv.int_hatch_calm || 0));
 
   const silosOwned = Math.max(1, Number(farm.silosOwned) || 1);
@@ -350,14 +387,14 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   const estPopNow = Math.min(maxCap, Math.floor(pop + awayMins * ihrOfflinePerMin));
   const minsToFullHabs = estPopNow < maxCap && ihrOfflinePerMin > 0 ? (maxCap - estPopNow) / ihrOfflinePerMin : 0;
 
-  // Laying Rate (uses estPopNow for live accuracy, plus pop for backup snapshot)
-  const layMult = resLayMult * cm.layRate * art.metronomeMult * art.tachyonStoneMult;
+  // Laying Rate (includes contract modifier if any)
+  const layMult = resLayMult * cm.layRate * cMods.layRate * art.metronomeMult * art.tachyonStoneMult;
   const layRatePerChickenPerMin = 2 * layMult;
   const layRatePerMin = estPopNow * layRatePerChickenPerMin;
   const layRatePerSec = layRatePerMin / 60;
   const layRatePerHour = layRatePerMin * 60;
 
-  // Shipping Capacity
+  // Shipping Capacity (includes contract modifier e.g. 65% shipping!)
   const vehs = farm.vehicles || [];
   const trainLens = farm.trainLength || [];
   let resTotalShipCap = 0;
@@ -372,11 +409,11 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
       if (v === 11) {
         const cars = trainLens[hlIdx++] || 5;
         resTotalShipCap += cars * floorEps(VEH_BASE[11] * resVehBaseMult * resHoverMult * resHyperMult);
-        totalShipCap += cars * floorEps(VEH_BASE[11] * resVehBaseMult * resHoverMult * resHyperMult * cm.shipCap * art.compassMult * art.quantumStoneMult);
+        totalShipCap += cars * floorEps(VEH_BASE[11] * resVehBaseMult * resHoverMult * resHyperMult * cm.shipCap * cMods.shipCap * art.compassMult * art.quantumStoneMult);
       } else if (v >= 0 && v < VEH_BASE.length) {
         const vHover = (v === 9 || v === 10) ? resHoverMult : 1;
         resTotalShipCap += floorEps(VEH_BASE[v] * resVehBaseMult * vHover);
-        totalShipCap += floorEps(VEH_BASE[v] * resVehBaseMult * vHover * cm.shipCap * art.compassMult * art.quantumStoneMult);
+        totalShipCap += floorEps(VEH_BASE[v] * resVehBaseMult * vHover * cm.shipCap * cMods.shipCap * art.compassMult * art.quantumStoneMult);
       }
     }
   }
@@ -399,23 +436,32 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
     : curSE * bonusPerSE * Math.pow(bonusPerPE, peCount) * eotMult;
   const fvEbMult = isVirt ? eotMult : (1 + ebPercent / 100);
 
-  // Income
-  const baseEggVal = isVirt ? 1 : (isContract && eggType === 'CUSTOM_EGG' ? 1 : (EGG_BASE_VAL[eggType] || 0.25));
-  const valMult = resValMult * cm.eggVal;
+  // Base egg value (supports CUSTOM_EGG value from periodicals.customEggs if matched)
+  let baseEggVal = isVirt ? 1 : (EGG_BASE_VAL[eggType] || 0.25);
+  if (isContract && eggType === 'CUSTOM_EGG') {
+    const cid = opts.localContract?.contract?.customEggId || opts.localContract?.contract?.identifier || '';
+    const customList = opts.customEggs || [];
+    const matchedCE = customList.find(ce => ce.identifier === cid) ||
+      customList.find(ce => cid.includes(ce.identifier));
+    baseEggVal = Number(matchedCE?.value || 5);
+  }
+
+  const valMult = resValMult * cm.eggVal * cMods.eggVal;
   const effectiveShippedPerMin = Math.min(layRatePerMin, totalShipCap);
   const evCashMult = (events.earningsMultiplier || 1) > 1 ? events.earningsMultiplier : 1;
 
   const baseIncomePerMin = effectiveShippedPerMin * baseEggVal * valMult * fvEbMult * art.artifactEarningsMult * evCashMult;
   const baseMaxRCB = calcBaseMaxRCB(clv, elv, researches);
   const maxRCB = Math.max(5, baseMaxRCB + art.vialAdd + art.terraAdd);
-  const lunarMult = 2 * cm.away * art.lunarTotemMult * art.lunarStoneMult;
+  const lunarMult = 2 * cm.away * cMods.away * art.lunarTotemMult * art.lunarStoneMult;
 
+  const baseIncomePerSec = baseIncomePerMin / 60;
   const activeIncomePerSec = (baseIncomePerMin * maxRCB) / 60;
   const idleIncomePerSec = (baseIncomePerMin * lunarMult) / 60;
 
-  // Farm Value (for Home Farm egg progression)
+  // Farm Value
   const resLayPerChicken = 2 * resLayMult;
-  const shipPopCap = (resLayPerChicken > 0 && resTotalShipCap > 0) ? Math.floor(resTotalShipCap / resLayPerChicken) : 0;
+  const shipPopCap = (resLayPerChicken > 0 && resTotalShipCap > 0) ? Math.floor((resTotalShipCap * cMods.shipCap) / resLayPerChicken) : 0;
   const fvCoeff = isVirt ? 6 : (isContract && !isEnl ? 10 : (EGG_FV_COEFF[eggType] || 2));
   const accTricksMult = 1 + 0.05 * (elv.accounting_tricks || 0);
   const rcbFVTerm = Math.pow(Math.max(1, baseMaxRCB - 4), 0.25);
@@ -425,7 +471,7 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
     const pEff = Math.floor(0.8 * Math.min(p, shipPopCap) + 0.2 * p);
     const emptySpace = Math.max(0, resMaxCap - p);
     const popTerm = pEff + Math.pow(emptySpace, 0.6) + hAwayFV;
-    return 500 * fvCoeff * baseEggVal * resValMult * resLayPerChicken * fvEbMult * accTricksMult * art.mercurysLensMult * popTerm * rcbFVTerm;
+    return 500 * fvCoeff * baseEggVal * (resValMult * cMods.eggVal) * resLayPerChicken * fvEbMult * accTricksMult * art.mercurysLensMult * popTerm * rcbFVTerm;
   }
 
   const farmValue = calcFVForPop(estPopNow);
@@ -442,6 +488,7 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
     ebPercent,
     farmerRole: getFarmerRole(ebPercent),
     eotCount,
+    contractModifiers: cMods.list,
     popSnapshot: pop,
     estPopNow,
     maxCap,
@@ -467,6 +514,7 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
     baseMaxRCB,
     maxRCB,
     lunarMult,
+    baseIncomePerSec,
     activeIncomePerSec,
     idleIncomePerSec,
     farmValue,

@@ -35,16 +35,21 @@ function renderFarmCard(title, phys, isHome) {
     ? `<div class="row-kv"><span>שווי חווה (${esc(phys.nextEggName)})</span><b>${fmt(phys.farmValue)} / ${fmt(phys.reqUpgradeFV)} (${phys.nextEggPct.toFixed(1)}%)</b></div>`
     : `<div class="row-kv"><span>שווי חווה (Farm Value)</span><b>${fmt(phys.farmValue)}</b></div>`;
 
+  const modsHtml = phys.contractModifiers?.length
+    ? `<div class="row-kv"><span>מודיפיירים של החוזה</span><b>${phys.contractModifiers.map(m => `${esc(m.dimension)}: ×${m.value}`).join(' • ')}</b></div>`
+    : '';
+
   return `
     <div class="card">
       <h3>${esc(title)} <span class="badge ${shipCls}">משלוח ${phys.rawShipUtilPct.toFixed(0)}%</span></h3>
-      <div class="row-kv"><span>אוכלוסייה (משוערת עכשיו / קיבולת)</span><b>${fmt(phys.estPopNow)} / ${fmt(phys.maxCap)} (${phys.habPct.toFixed(1)}%)</b></div>
-      <div class="row-kv"><span>קצב הטלה (ELR)</span><b>${fmt(phys.layRatePerSec)}/שנ׳ (${fmt(phys.layRatePerHour)}/שעה)</b></div>
-      <div class="row-kv"><span>קיבולת משלוח (Shipping)</span><b>${fmt(phys.shipCapPerSec)}/שנ׳ (${fmt(phys.shipCapPerHour)}/שעה)</b></div>
+      ${modsHtml}
+      <div class="row-kv"><span>אוכלוסייה (עכשיו / קיבולת)</span><b>${fmt(phys.estPopNow)} / ${fmt(phys.maxCap)} (${phys.habPct.toFixed(1)}%)</b></div>
+      <div class="row-kv"><span>קצב הטלה (ELR)</span><b>${fmt(phys.layRatePerMin)}/דק׳ <small>(${fmt(phys.layRatePerSec)}/שנ׳)</small></b></div>
+      <div class="row-kv"><span>קיבולת משלוח (Shipping)</span><b>${fmt(phys.shipCapPerMin)}/דק׳ <small>(${fmt(phys.shipCapPerSec)}/שנ׳)</small></b></div>
       <div class="row-kv"><span>עומס משלוחים • רכבים פנויים</span><b>${phys.rawShipUtilPct.toFixed(1)}% • ${phys.unusedVehSlots} פנויים</b></div>
       <div class="row-kv"><span>דגירה פנימית (IHR אונליין / אופליין)</span><b>+${fmt(phys.ihrOnlinePerMin)} / +${fmt(phys.ihrOfflinePerMin)} לדק׳</b></div>
       <div class="row-kv"><span>זמן למילוי לולים • מגבלת סילואים</span><b>${fmtWait(phys.minsToFullHabs)} • ${fmtWait(phys.maxSiloMins)} (${phys.silosOwned}/${phys.maxPossibleSilos})</b></div>
-      <div class="row-kv"><span>הכנסה לשנייה (אקטיבי ${phys.maxRCB.toFixed(0)}× / אופליין ${phys.lunarMult.toFixed(1)}×)</span><b>${fmt(phys.activeIncomePerSec)} / ${fmt(phys.idleIncomePerSec)}</b></div>
+      <div class="row-kv"><span>הכנסה/שנ׳ (בסיס 1× / שיא ריצה ${phys.maxRCB.toFixed(0)}× / אופליין ${phys.lunarMult.toFixed(1)}×)</span><b>${fmt(phys.baseIncomePerSec)} / ${fmt(phys.activeIncomePerSec)} / ${fmt(phys.idleIncomePerSec)}</b></div>
       ${nextEggLine}
     </div>
   `;
@@ -60,22 +65,24 @@ function renderAll(state) {
   const manCollegg = getManualCollegg();
   const collegg = computeColleggtibles(b, state.periodicals, manCollegg);
   const events = state.periodicals?.events || {};
+  const customEggs = state.periodicals?.customEggs || [];
 
-  const homePhys = calcFarmPhysics(b, homeFarm, homeIdx, state.researches, collegg, events);
+  const homePhys = calcFarmPhysics(b, homeFarm, homeIdx, state.researches, collegg, events, { customEggs });
 
   const activeContracts = (b.contracts?.contracts || [])
     .filter(c => c.accepted && !c.cancelled && !c.coopContributionFinalized);
 
+  const contractResults = [];
   const contractCards = activeContracts.map(c => {
     const cid = c.contractIdentifier || c.contract?.identifier || '';
     const fIdx = farms.findIndex(f => f.farmType === 'CONTRACT' && f.contractId === cid);
     if (fIdx < 0) return '';
     const cName = state.periodicals?.contractNames?.[cid] || c.contract?.name || cid;
-    const cPhys = calcFarmPhysics(b, farms[fIdx], fIdx, state.researches, collegg, events);
+    const cPhys = calcFarmPhysics(b, farms[fIdx], fIdx, state.researches, collegg, events, { localContract: c, customEggs });
+    contractResults.push({ id: cid, name: cName, physics: cPhys });
     return renderFarmCard(`חוזה: ${cName}`, cPhys, false);
   }).join('');
 
-  // Colleggtibles quick selector
   const colRows = Object.entries(COLLEGG_FALLBACK).map(([id, info]) => {
     const cur = collegg.tierById[id] ?? -1;
     return `
@@ -100,12 +107,13 @@ function renderAll(state) {
     ebPercent: Number(homePhys.ebPercent.toExponential(3)),
     farmerRole: homePhys.farmerRole,
     colleggtibles: collegg.unlocked,
-    homePhysics: homePhys
+    homePhysics: homePhys,
+    contractsPhysics: contractResults
   };
 
   $('out').innerHTML = `
     <div class="card">
-      <h3>חשבון ו-Earning Bonus (שלב 2) <span class="badge ok">${esc(homePhys.farmerRole)}</span></h3>
+      <h3>חשבון ו-Earning Bonus (שלב 2.1) <span class="badge ok">${esc(homePhys.farmerRole)}</span></h3>
       <div class="row-kv"><span>Earning Bonus (EB%)</span><b>${fmt(homePhys.ebPercent)}%</b></div>
       <div class="row-kv"><span>Colleggtibles פעילים (${collegg.unlocked.length})</span><b>${esc(colSummary)}</b></div>
       <details class="fold">
