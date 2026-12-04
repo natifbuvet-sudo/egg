@@ -306,6 +306,52 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
     };
   }
 
+  // Tank Fill Plan: what eggs to load into the tank now / after Prestige
+  let tankFillPlan = null;
+  if (hasFuelTank) {
+    const prepNext = (holdShipForSE || (nextUnlock && missingLaunches <= 3)) && nextMeta;
+    const planShipKey = prepNext ? nextShip : target;
+    const planMeta = SHIP_META[planShipKey] || tMeta;
+    const planDur = (planShipKey === 'ATREGGIES' || planShipKey === 'HENERPRISE') ? 'EXTENDED' : 'SHORT';
+    const planFuels = planMeta.fuels[planDur] || {};
+    const pKeys = Object.keys(planFuels);
+    const pOne = pKeys.reduce((s, k) => s + (planFuels[k] || 0), 0);
+    const pMaxEq = pOne > 0 ? Math.floor(tankCapacity / pOne) : 0;
+
+    if (pMaxEq >= 1) {
+      const targets = pKeys.map(k => {
+        const stored = tank[EGG_ORDER.indexOf(k)] || 0;
+        const ideal = planFuels[k] * pMaxEq;
+        return { egg: k, name: EGG_NAMES[k] || k, stored, ideal, toAdd: Math.max(0, ideal - stored) };
+      });
+      tankFillPlan = {
+        forShip: planMeta.name,
+        isNextShipPrep: !!prepNext,
+        mode: 'EQUAL_LOAD',
+        summary: `הכנת מיכל ל-${pMaxEq} שיגורי ${planMeta.name} (Equal Load)`,
+        targets
+      };
+    } else if (pKeys.length >= 2) {
+      // Tank smaller than 1 full launch -> sit on highest egg, fill tank with lower egg(s)
+      const sorted = [...pKeys].sort((a, b) => EGG_ORDER.indexOf(b) - EGG_ORDER.indexOf(a));
+      const sitEgg = sorted[0];
+      const tankEggs = sorted.slice(1);
+      const perEggCap = Math.floor(tankCapacity / tankEggs.length);
+      const targets = tankEggs.map(k => {
+        const stored = tank[EGG_ORDER.indexOf(k)] || 0;
+        return { egg: k, name: EGG_NAMES[k] || k, stored, ideal: perEggCap, toAdd: Math.max(0, perEggCap - stored) };
+      });
+      tankFillPlan = {
+        forShip: planMeta.name,
+        isNextShipPrep: !!prepNext,
+        mode: 'SIT_ON_HIGHEST',
+        sitEggName: EGG_NAMES[sitEgg] || sitEgg,
+        summary: `הכנת מיכל ל-${planMeta.name}: מלא את המיכל ב-${tankEggs.map(k => EGG_NAMES[k] || k).join(' + ')} ושב על ביצת ${EGG_NAMES[sitEgg] || sitEgg}`,
+        targets
+      };
+    }
+  }
+
   return {
     launchpadUnlocked,
     hasFuelTank,
@@ -347,6 +393,7 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
     needsPrestigeForFuel: missingBelow.length > 0 && !canFuelNow && !isVirt && !holdShipForSE,
     nextFuelAdvice,
     recommendedAction,
+    tankFillPlan,
     activeMissions,
     readyCount,
     busyCount,

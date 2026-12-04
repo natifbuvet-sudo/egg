@@ -96,6 +96,7 @@ function renderAll(state) {
     <div class="card">
       <h3>מיכל דלק (רמה ${sh.tank.level}) <small>${fmt(sh.tank.total)} / ${fmt(sh.tank.capacity)} (${tankPct.toFixed(0)}%)</small></h3>
       <div class="prog-bar"><div class="prog-fill" style="width:${tankPct.toFixed(1)}%"></div></div>
+      ${sh.tankFillPlan ? `<div class="banner do"><b>תוכנית מילוי מיכל (${sh.tankFillPlan.isNextShipPrep ? 'הכנה לספינה הבאה' : 'לספינה הנוכחית'}):</b><small>${esc(sh.tankFillPlan.summary)}<br>${sh.tankFillPlan.targets.map(t => `• ${esc(t.name)}: יש ${fmt(t.stored)} / יעד ${fmt(t.ideal)}${t.toAdd > 0 ? ` (להוסיף +${fmt(t.toAdd)})` : ' ✓'}`).join('<br>')}</small></div>` : ''}
       ${fuelRows}
       ${sh.tank.allStoredEggs.length ? `<div class="sub" style="margin-top:6px"><b>כל הביצים במיכל:</b> ${sh.tank.allStoredEggs.map(e => `${esc(e.name)}: ${fmt(e.amount)}`).join(' • ')}</div>` : ''}
     </div>
