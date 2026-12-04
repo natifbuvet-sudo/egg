@@ -252,13 +252,19 @@ export function analyzeContracts(state, art, collegg, homePhys) {
 
     const fIdx = farms.findIndex(f => f.farmType === 'CONTRACT' && f.contractId === cid);
     const cFarm = fIdx >= 0 ? farms[fIdx] : null;
-    let cPhys = null, cResPlan = null, cInfra = [], boostPlan = null, nextStep = '';
+    let cPhys = null, cResPlan = null, cInfra = [], boostPlan = null, artSet = null, nextStep = '';
 
     if (cFarm && !waitingCoop) {
       cPhys = calcFarmPhysics(b, cFarm, fIdx, state.researches, collegg, events, { localContract: c, customEggs, serverContracts });
       cResPlan = planCommonResearch(state.researches, cFarm, elv, cPhys, events, { keepOneWD: cPhys.habPct < 95 });
       cInfra = planInfrastructure(cPhys);
       boostPlan = planContractBoosts(b, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, csRaw, boostPool);
+      const artStage = boostPlan?.stage === 'RESEARCH' ? 'research' : (boostPlan?.stage === 'FILL_HABS' ? 'ihr' : 'prod');
+      const equipped = art?.getEquippedForFarmIndex ? art.getEquippedForFarmIndex(fIdx) : [];
+      const recommended = art?.getContractSetFor ? art.getContractSetFor(cid, artStage) : [];
+      const eqSig = equipped.map(x => `${x.rawName}:${x.score}`).sort().join('|');
+      const recSig = recommended.map(x => `${x.rawName}:${x.score}`).sort().join('|');
+      artSet = { stage: artStage, equipped, recommended, needsChange: !!(recommended.length && eqSig !== recSig) };
 
       if (!c.coopIdentifier) nextStep = 'הצטרף לקו-אופ דרך קוד קבוצה פעילה (Discord / Reddit)';
       else if (boostPlan.unclaimedTokens > 0) nextStep = `אסוף ${boostPlan.unclaimedTokens} טוקנים בחווה ואז: ${boostPlan.summary}`;
@@ -302,6 +308,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       researchPlan: cResPlan,
       infraAlerts: cInfra,
       boostPlan,
+      artSet,
       liveCoop,
       nextStep
     };

@@ -160,6 +160,16 @@ export function renderTabContracts(plan) {
           ? `<div class="banner" style="margin:6px 0; padding:6px 8px;"><b>בוסטים: ${esc(bp.summary)}</b><small>${esc(bp.detail)}${bp.tokenStatus ? ` • ${esc(bp.tokenStatus)}` : ''}</small></div>`
           : '';
 
+        const as = c.artSet;
+        const eqNames = (as?.equipped || []).map(x => x.name).join(' + ') || 'לא מורכב כלום';
+        const recNames = (as?.recommended || []).map(x => x.name).join(' + ');
+        const artBlock = as
+          ? `<div class="banner ${as.needsChange ? 'warn' : 'do'}" style="margin:6px 0; padding:6px 8px;">
+              <b>ארטיפקטים: ${as.needsChange ? 'מומלץ להחליף' : 'סט תקין ✓'}</b>
+              <small>מורכב: ${esc(eqNames)}${as.needsChange && recNames ? `<br>מומלץ: <b>${esc(recNames)}</b>` : ''}</small>
+            </div>`
+          : '';
+
         const cInfraHtml = (c.infraAlerts || []).map(a => `<div class="sub" style="color:var(--warn)">⚠ <b>${esc(a.title)}</b> — ${esc(a.detail)}</div>`).join('');
         const cRes = (c.researchPlan?.affordableList || []).slice(0, 5);
         const cResHtml = cp
@@ -177,6 +187,7 @@ export function renderTabContracts(plan) {
             ${!c.waitingCoop ? `
               ${physLine}
               ${boostBlock}
+              ${artBlock}
               ${cInfraHtml}
               ${cResHtml}
               <div class="sub" style="margin-top:6px; display:flex; align-items:center; gap:6px;">
