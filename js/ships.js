@@ -264,6 +264,7 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
     }
   }
 
+  const canLaunchNow = launchpadUnlocked && isTargetUnlocked && canFuelNow && canAffordFund && freeSlots > 0;
   let recommendedAction;
   if (!launchpadUnlocked) {
     recommendedAction = { type: 'LOCKED', ship: null, title: 'כן השיגור נעול (נדרש 10,000 SE)', detail: 'המשך לצבור Soul Eggs.' };
@@ -309,7 +310,7 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
   // Tank Fill Plan: what eggs to load into the tank now / after Prestige
   let tankFillPlan = null;
   if (hasFuelTank) {
-    const prepNext = (holdShipForSE || (nextUnlock && missingLaunches <= 3)) && nextMeta;
+    const prepNext = (holdShipForSE || (nextShip && missingLaunches <= 3)) && nextMeta;
     const planShipKey = prepNext ? nextShip : target;
     const planMeta = SHIP_META[planShipKey] || tMeta;
     const planDur = (planShipKey === 'ATREGGIES' || planShipKey === 'HENERPRISE') ? 'EXTENDED' : 'SHORT';

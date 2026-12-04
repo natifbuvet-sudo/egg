@@ -283,7 +283,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       waitingCoop,
       pointsOnly,
       hasPE: rew.hasPE,
-      rewardsText: isReplay ? '' : rew.text,
+      rewardsText: rew.text,
       physics: cPhys,
       researchPlan: cResPlan,
       infraAlerts: cInfra,
@@ -327,7 +327,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       seasonId: k.seasonId || null,
       hasPE: rew.hasPE,
       colNeed,
-      rewardsText: rew.text,
+      rewardsText: isReplay ? '' : rew.text,
       joinLeftSec: exp > now ? exp - now : 0,
       maxCoop: k.maxCoopSize || 0,
       prevCS: Number(arch?.evaluation?.cxp || arch?.cxp || 0)
