@@ -283,7 +283,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       waitingCoop,
       pointsOnly,
       hasPE: rew.hasPE,
-      rewardsText: rew.text,
+      rewardsText: isReplay ? '' : rew.text,
       physics: cPhys,
       researchPlan: cResPlan,
       infraAlerts: cInfra,
@@ -294,6 +294,17 @@ export function analyzeContracts(state, art, collegg, homePhys) {
   });
 
   // Available contracts (from backup + periodicals)
+  const completedIds = new Set(Object.keys(archivedMap));
+  for (const c of rawContracts) {
+    const cid = c.contractIdentifier || c.contract?.identifier || '';
+    if (!cid) continue;
+    const { goals } = getGoalsForContract(c, b, serverContracts);
+    const tot = goals.length || 3;
+    if (c.coopContributionFinalized || (c.numGoalsAchieved || 0) >= tot || c.pointsReplay) {
+      completedIds.add(cid);
+    }
+  }
+
   const availMap = new Map();
   const addAvail = (k, isReplayFlag = false) => {
     const cid = k.identifier || '';
@@ -302,7 +313,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
     if (exp > 1e12) exp /= 1000;
     if (exp > 0 && exp <= now) return;
     const arch = archivedMap[cid];
-    const isReplay = isReplayFlag || !!arch;
+    const isReplay = isReplayFlag || completedIds.has(cid);
     const { goals } = getGoalsForContract({ contract: k }, b, serverContracts);
     const rew = summarizeRewards(goals);
     const colNeed = !!(k.customEggId && !(collegg.tierById[k.customEggId] >= 3));
@@ -347,25 +358,55 @@ export function analyzeContracts(state, art, collegg, homePhys) {
     }
   }
 
-  // Seasonal CS summary
+  // Seasonal CS summary (uses seasonStartGrade!)
   const season = state.periodicals?.currentSeason;
   const seasonId = season?.id || 'fall_2026';
+  const normSid = s => String(s || '').toLowerCase().trim().replace(/[\s-]+/g, '_');
+  const targetSid = normSid(seasonId);
+  const gradeRank = { GRADE_C: 1, GRADE_B: 2, GRADE_A: 3, GRADE_AA: 4, GRADE_AAA: 5 };
+
   let seasonCS = 0;
-  for (const ac of Object.values(archivedMap)) {
-    const sid = String(ac.evaluation?.seasonId || ac.contract?.seasonId || '').toLowerCase();
-    if (sid && sid === String(seasonId).toLowerCase()) seasonCS += Number(ac.evaluation?.cxp || ac.cxp || 0);
+  const seasonEntries = [];
+  for (const ac of [...Object.values(archivedMap), ...rawContracts]) {
+    const sid = normSid(ac.evaluation?.seasonId || ac.contract?.seasonId || '');
+    if (!sid || sid !== targetSid) continue;
+    const gr = ac.grade || ac.evaluation?.grade;
+    if (gr && gradeRank[gr]) {
+      let ts = Number(ac.timeAccepted || ac.coopSharedEndTime || ac.evaluation?.evaluationStartTime || 0);
+      if (ts > 1e12) ts /= 1000;
+      seasonEntries.push({ grade: gr, ts: ts > 0 ? ts : 9e12 });
+    }
   }
-  const curGrade = b.contracts?.lastGraded || activeList[0]?.grade ? `GRADE_${activeList[0]?.grade || 'B'}` : 'GRADE_B';
-  let peTargetCS = 40000;
+  for (const ac of Object.values(archivedMap)) {
+    const sid = normSid(ac.evaluation?.seasonId || ac.contract?.seasonId || '');
+    if (sid && sid === targetSid && ac.evaluation?.countedInSeason !== false) {
+      seasonCS += Number(ac.evaluation?.cxp || ac.cxp || 0);
+    }
+  }
+  seasonEntries.sort((a, b2) => a.ts !== b2.ts ? a.ts - b2.ts : (gradeRank[a.grade] || 9) - (gradeRank[b2.grade] || 9));
+  const curGrade = b.contracts?.lastGraded || (activeList[0]?.grade ? `GRADE_${activeList[0].grade}` : 'GRADE_B');
+  const curSI = (b.contracts?.seasonInfos || []).find(si => normSid(si.id || si.seasonId) === targetSid);
+  const seasonStartGrade = (curSI?.startingGrade && gradeRank[curSI.startingGrade])
+    ? curSI.startingGrade
+    : (seasonEntries[0]?.grade || curGrade);
+
+  const peFb = { GRADE_C: 15000, GRADE_B: 40000, GRADE_A: 90000, GRADE_AA: 165000, GRADE_AAA: 260000 };
+  let peTargetCS = peFb[seasonStartGrade] || 30000;
   if (season?.gradeGoals) {
-    const gg = season.gradeGoals.find(x => x.grade === curGrade) || season.gradeGoals[0];
+    const gg = season.gradeGoals.find(x => x.grade === seasonStartGrade) || season.gradeGoals[0];
     const peG = (gg?.goals || []).find(g => g.rewardType === 'EGGS_OF_PROPHECY');
     if (peG?.cxp) peTargetCS = Math.round(Number(peG.cxp));
   }
 
   return {
     slots: { maxSlots, slotsUsed, slotsFree, reserveNeeded, dropImminent, ...sched },
-    seasonal: { seasonName: season?.name || seasonId, grade: curGrade.replace('GRADE_', ''), earnedCS: Math.round(seasonCS), peTargetCS },
+    seasonal: {
+      seasonName: season?.name || seasonId,
+      grade: curGrade.replace('GRADE_', ''),
+      startGrade: seasonStartGrade.replace('GRADE_', ''),
+      earnedCS: Math.round(seasonCS),
+      peTargetCS
+    },
     activeList,
     availList
   };

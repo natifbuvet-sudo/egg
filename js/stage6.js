@@ -84,7 +84,7 @@ function renderAll(state) {
             <b>${esc(av.name)}</b>
             <span class="tag ${av.prio === 1 ? 'ok' : 'wait'}">${av.colNeed ? 'Colleggtible' : av.hasPE ? 'PE' : av.isReplay ? 'Points Replay' : 'פרסים'}</span>
           </div>
-          ${av.rewardsText ? `<div class="sub">פרסים: ${esc(av.rewardsText)}</div>` : ''}
+          ${av.isReplay ? `<div class="sub">חוזה חוזר לשיפור ניקוד (CS)${av.prevCS > 0 ? ` • שיא קודם: <b>${fmt(av.prevCS)} CS</b>` : ''}</div>` : (av.rewardsText ? `<div class="sub">פרסים: ${esc(av.rewardsText)}</div>` : '')}
           ${av.guardWarning ? `<div class="sub" style="color:#f5b82e">⚠ ${esc(av.guardWarning)}</div>` : ''}
         </div>
       `).join('')
@@ -102,7 +102,7 @@ function renderAll(state) {
       <h3>סלוטים ועונה (${esc(seas.seasonName)}) <small>${sl.slotsUsed}/${sl.maxSlots} תפוסים</small></h3>
       ${sl.inGoldenWindow ? '<div class="banner do"><b>חלון זהב פתוח!</b><small>חוזה חדש יצא לפני פחות מ-6 שעות.</small></div>' : ''}
       ${sl.nextDrop ? `<div class="row-kv"><span>שחרור החוזה הבא</span><b>${esc(sl.nextDrop.shortLabel)} (בעוד ${hrs(sl.nextDrop.secsLeft)})</b></div>` : ''}
-      <div class="row-kv"><span>יעד PE עונתי (דרגה ${esc(seas.grade)})</span><b>${fmt(seas.earnedCS)} / ${fmt(seas.peTargetCS)} CS (${seasPct.toFixed(0)}%)</b></div>
+      <div class="row-kv"><span>יעד PE עונתי (תחילת עונה: ${esc(seas.startGrade)} • נוכחית: ${esc(seas.grade)})</span><b>${fmt(seas.earnedCS)} / ${fmt(seas.peTargetCS)} CS (${seasPct.toFixed(0)}%)</b></div>
       <div class="prog-bar"><div class="prog-fill" style="width:${seasPct.toFixed(1)}%"></div></div>
     </div>
 
