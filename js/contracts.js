@@ -1,0 +1,485 @@
+import { EGG_NAMES, fmt } from './constants.js';
+import { lvMap, calcFarmPhysics } from './farmMath.js';
+import { planCommonResearch, planInfrastructure } from './research.js';
+
+const BOOST_TOKEN_COST = {
+  jimbos_blue: 0, jimbos_blue_v2: 0, jimbos_blue_big: 1, jimbos_blue_big_v2: 1,
+  jimbos_purple: 1, jimbos_purple_v2: 1, jimbos_purple_big: 2, jimbos_purple_big_v2: 2,
+  jimbos_orange: 3, jimbos_orange_v2: 3, jimbos_orange_big: 3,
+  tachyon_prism_blue: 0, tachyon_prism_blue_v2: 0, tachyon_prism_blue_big: 0, tachyon_prism_blue_big_v2: 0,
+  tachyon_prism_purple: 2, tachyon_prism_purple_v2: 2, tachyon_prism_purple_big: 2, tachyon_prism_purple_big_v2: 2,
+  tachyon_prism_orange: 4, tachyon_prism_orange_v2: 4, tachyon_prism_orange_big: 4, tachyon_prism_orange_big_v2: 4,
+  boost_beacon_blue: 1, boost_blue: 1, boost_beacon_purple_big: 3, boost_purple_big: 3,
+  boost_beacon_purple: 4, boost_purple: 4, boost_beacon_orange: 8, boost_orange: 8,
+  soul_mirror_blue: 1, soul_mirror_purple: 2, soul_mirror_orange: 3
+};
+
+export function getBoostTokenCost(id) {
+  if (BOOST_TOKEN_COST[id] !== undefined) return BOOST_TOKEN_COST[id];
+  const s = String(id || '');
+  if (s.startsWith('jimbos')) return s.includes('orange') ? 3 : s.includes('purple_big') ? 2 : /purple|big|4h/.test(s) ? 1 : 0;
+  if (s.startsWith('tachyon')) return s.includes('orange') ? 4 : s.includes('purple') ? 2 : 0;
+  if (s.startsWith('boost_beacon') || s.startsWith('boost_')) return s.includes('orange') ? 8 : s.includes('purple_big') ? 3 : s.includes('purple') ? 4 : 1;
+  if (s.startsWith('soul_mirror')) return s.includes('orange') ? 3 : s.includes('purple') ? 2 : 1;
+  return 0;
+}
+
+export function getBoostInfo(id) {
+  const s = String(id || '');
+  const isOr = s.includes('orange'), isPu = s.includes('purple'), isBig = s.includes('big');
+  if (s.startsWith('jimbos')) {
+    const p = isOr ? 50 : (isPu && isBig ? 50 : isPu ? 10 : isBig ? 10 : 3);
+    return { id: s, name: `Bird Feed (${p}x)`, cat: 'feed', power: p };
+  }
+  if (s.startsWith('tachyon')) {
+    const p = isOr ? (isBig ? 1200 : 1000) : isPu ? (isBig ? 120 : 100) : (isBig ? 12 : 10);
+    return { id: s, name: `Tachyon Prism (${p >= 1000 ? 1000 : p >= 100 ? 100 : 10}x${isBig ? ' ארוך' : ''})`, cat: 'tachyon', power: p };
+  }
+  if (s.startsWith('soul_beacon') || (s.startsWith('soul_') && !s.includes('mirror'))) {
+    const p = isOr ? 500 : isPu ? 50 : 5;
+    return { id: s, name: `Soul Beacon (${p}x)`, cat: 'soul', power: p };
+  }
+  if (s.startsWith('boost_beacon') || s.startsWith('boost_')) {
+    const p = isOr ? 50 : (isPu && !isBig ? 10 : isPu ? 5 : 2);
+    return { id: s, name: `Boost Beacon (${p}x)`, cat: 'beacon', power: p };
+  }
+  if (s.startsWith('soul_mirror')) {
+    const p = isOr ? 1000 : isPu ? 500 : 100;
+    return { id: s, name: `Soul Mirror (${p}x)`, cat: 'mirror', power: p };
+  }
+  return { id: s, name: s, cat: 'other', power: 1 };
+}
+
+function pt9AmToUtcMs(y, m, d) {
+  let utc = Date.UTC(y, m - 1, d, 17, 0, 0);
+  try {
+    const f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hour12: false });
+    for (let i = 0; i < 2; i++) {
+      const mp = {};
+      for (const p of f.formatToParts(new Date(utc))) mp[p.type] = p.value;
+      const target = Date.UTC(y, m - 1, d, 9, 0, 0);
+      const got = Date.UTC(+mp.year, +mp.month - 1, +mp.day, (+mp.hour) % 24, +mp.minute, 0);
+      utc += target - got;
+    }
+  } catch (_) {}
+  return utc;
+}
+
+export function getNextContractRelease(nowSec) {
+  const nowMs = nowSec > 0 ? nowSec * 1000 : Date.now();
+  let ptY = new Date(nowMs).getUTCFullYear(), ptM = new Date(nowMs).getUTCMonth() + 1, ptD = new Date(nowMs).getUTCDate();
+  try {
+    const mp = {};
+    for (const p of new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(new Date(nowMs))) mp[p.type] = p.value;
+    ptY = +mp.year; ptM = +mp.month; ptD = +mp.day;
+  } catch (_) {}
+
+  const dayNames = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+  const dropMeta = {
+    1: { type: 'SEASONAL', shortLabel: 'יום שני (עונתי)', label: 'חוזה עונתי חדש', isPE: false, guardHours: 48 },
+    3: { type: 'LEGGACY_REWARDS', shortLabel: 'יום רביעי (Leggacy)', label: 'חוזה Leggacy (פרסים)', isPE: false, guardHours: 36 },
+    5: { type: 'LEGGACY_PE', shortLabel: 'יום שישי (PE)', label: 'חוזה Leggacy עם Prophecy Egg', isPE: true, guardHours: 48 }
+  };
+
+  let nextDrop = null, prevDropMs = 0;
+  for (let off = -3; off <= 8; off++) {
+    const probe = new Date(Date.UTC(ptY, ptM - 1, ptD + off, 12, 0, 0));
+    const wd = probe.getUTCDay();
+    if (!dropMeta[wd]) continue;
+    const relMs = pt9AmToUtcMs(probe.getUTCFullYear(), probe.getUTCMonth() + 1, probe.getUTCDate());
+    if (relMs <= nowMs) {
+      if (relMs > prevDropMs) prevDropMs = relMs;
+    } else if (!nextDrop) {
+      const meta = dropMeta[wd];
+      const ld = new Date(relMs);
+      nextDrop = {
+        ...meta,
+        secsLeft: Math.max(0, Math.floor((relMs - nowMs) / 1000)),
+        localTimeStr: `יום ${dayNames[ld.getDay()]} ב-${String(ld.getHours()).padStart(2, '0')}:${String(ld.getMinutes()).padStart(2, '0')}`
+      };
+    }
+  }
+  const hoursSinceLast = prevDropMs > 0 ? (nowMs - prevDropMs) / 3600000 : 999;
+  return { nextDrop, hoursSinceLast, inGoldenWindow: hoursSinceLast >= 0 && hoursSinceLast <= 6 };
+}
+
+function getGoalsForContract(c, backup, serverContracts = []) {
+  const cid = c.contractIdentifier || c.contract?.identifier || '';
+  const srv = serverContracts.find(sc => sc.identifier === cid);
+  const k = (c.contract?.gradeSpecs?.length || c.contract?.goals?.length) ? c.contract : (srv || c.contract || {});
+  const grade = c.grade || backup?.contracts?.lastGraded || '';
+  if (Array.isArray(k.gradeSpecs) && k.gradeSpecs.length) {
+    const m = k.gradeSpecs.find(gs => gs.grade === grade) || k.gradeSpecs[0];
+    if (Array.isArray(m?.goals)) return { goals: m.goals, k };
+  }
+  return { goals: Array.isArray(k.goals) ? k.goals : [], k };
+}
+
+function summarizeRewards(goals) {
+  let hasPE = false, peCount = 0;
+  const items = [];
+  for (const g of goals || []) {
+    const rt = g.rewardType || '';
+    const amt = Number(g.rewardAmount) || 0;
+    if (rt === 'EGGS_OF_PROPHECY') {
+      hasPE = true;
+      peCount += Math.max(1, Math.round(amt || 1));
+      items.push(`${amt > 1 ? Math.round(amt) + ' ' : ''}Prophecy Egg`);
+    } else if (rt === 'GOLDEN_EGGS' || rt === 'GOLD') items.push(`${fmt(amt)} GE`);
+    else if (rt === 'SOUL_EGGS') items.push(`${fmt(amt)} SE`);
+    else if (rt === 'ARTIFACT_CASE') items.push('תיבת ארטיפקטים');
+    else if (rt === 'EPIC_RESEARCH_ITEM') items.push('שדרוג Epic');
+    else if (rt === 'BOOST') items.push(`${amt > 1 ? Math.round(amt) + '× ' : ''}${g.rewardSubType ? getBoostInfo(g.rewardSubType).name : 'בוסט'}`);
+    else if (rt === 'PIGGY_FILL') items.push(`+${fmt(amt)} Piggy`);
+    else if (rt === 'PIGGY_LEVEL_BUMP') items.push('רמת Piggy +1');
+    else if (rt) items.push(rt);
+  }
+  return { hasPE, peCount, text: items.join(' • ') };
+}
+
+function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, walletTokens, boostPool) {
+  const g = backup.game || {};
+  const maxBoostSlots = g.permitLevel === 1 ? 5 : 2;
+  const owned = [];
+  for (const bo of g.boosts || []) {
+    const bid = bo.boostId || bo.id || '';
+    const rem = Math.max(0, (bo.count || 0) - (boostPool[bid] || 0));
+    if (bid && rem > 0) owned.push({ ...getBoostInfo(bid), count: rem });
+  }
+  const pick = (cat, minP = 0, maxP = 1e9) => owned.filter(x => x.cat === cat && x.power >= minP && x.power <= maxP).sort((a, b) => b.power - a.power)[0] || null;
+  const best10xFree = pick('tachyon', 1, 99);
+  const best100x = pick('tachyon', 100, 999);
+  const best1000x = pick('tachyon', 1000, 9999);
+  const bestBeacon10x = pick('beacon', 10, 49);
+  const bestBeacon2x = pick('beacon', 2, 4);
+  const bestMirror = pick('mirror', 1, 10000);
+  const bestFeed = pick('feed', 1, 50) || pick('feed', 1, 1000);
+
+  const unclaimedTokens = Number(cFarm?.unclaimedBoostTokens || 0);
+  const calmLv = elv.int_hatch_calm || 0;
+  const calmNote = calmLv > 0 ? `צא מחוות החוזה אחרי ההפעלה (Calm ×${(1 + 0.1 * calmLv).toFixed(1)})` : 'צא מחוות החוזה אחרי ההפעלה';
+
+  let stage = 'PRODUCTION', combo = [], summary = '', detail = '';
+  if (cPhys && cPhys.estPopNow < 5e7 && ((cResPlan?.affordableList?.length > 0) || cPhys.habPct < 15)) {
+    stage = 'RESEARCH';
+    if (best10xFree) combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
+    if (bestMirror && combo.length < maxBoostSlots) {
+      combo.push({ ...bestMirror, useQty: 1, tokens: getBoostTokenCost(bestMirror.id) });
+    } else if (bestFeed && combo.length < maxBoostSlots) {
+      combo.push({ ...bestFeed, useQty: 1, tokens: getBoostTokenCost(bestFeed.id) });
+    }
+    summary = combo.length ? `שלב מחקר (${combo.length}/${maxBoostSlots} סלוטים): ${combo.map(x => x.name).join(' + ')}` : 'שלב מחקר: הרץ תרנגולות ידנית עם Puzzle Cube';
+    detail = 'הרכב Puzzle Cube וקנה מחקרי הטלה, משלוח ולולים.';
+  } else if (!cPhys || cPhys.habPct < 80) {
+    stage = 'FILL_HABS';
+    if (best1000x && bestBeacon10x && maxBoostSlots >= 2) {
+      combo.push({ ...best1000x, useQty: 1, tokens: getBoostTokenCost(best1000x.id) });
+      combo.push({ ...bestBeacon10x, useQty: 1, tokens: getBoostTokenCost(bestBeacon10x.id) });
+    } else if (best100x) {
+      combo.push({ ...best100x, useQty: 1, tokens: getBoostTokenCost(best100x.id) });
+      if (bestBeacon2x && combo.length < maxBoostSlots) combo.push({ ...bestBeacon2x, useQty: 1, tokens: getBoostTokenCost(bestBeacon2x.id) });
+    } else if (best10xFree) {
+      combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
+    }
+    summary = combo.length ? `מילוי לולים: ${combo.map(x => x.name).join(' + ')}` : 'מצב תמיכה (אין בוסטי Tachyon): אסוף Chicken Boxes ושלח טוקנים לחזקים';
+    detail = combo.length ? `${calmNote}.` : 'הרכב Deflector/SIAB ובצע ריצות תרנגולות לחברים.';
+  } else {
+    stage = 'PRODUCTION';
+    summary = `לולים מלאים (${cPhys.habPct.toFixed(0)}%) — מקסימום תפוקה (Metronome + Compass + Deflector)`;
+    detail = 'אין צורך בבוסטים נוספים — וודא שאין צוואר בקבוק משלוחים.';
+  }
+
+  for (const it of combo) boostPool[it.id] = (boostPool[it.id] || 0) + (it.useQty || 1);
+  const tokensNeeded = combo.reduce((s, x) => s + (x.tokens || 0), 0);
+  const wTok = typeof walletTokens === 'number' ? walletTokens : null;
+  let tokenStatus = '';
+  if (tokensNeeded > 0 && wTok !== null) {
+    if (wTok >= tokensNeeded) tokenStatus = `מוכן להפעלה (${wTok}/${tokensNeeded} טוקנים בארנק)`;
+    else if (wTok + unclaimedTokens >= tokensNeeded) tokenStatus = `אסוף ${unclaimedTokens} טוקנים בחווה להפעלה (${wTok}+${unclaimedTokens} ≥ ${tokensNeeded})`;
+    else tokenStatus = `חסרים ${tokensNeeded - wTok - unclaimedTokens} טוקנים (יש ${wTok} בארנק${unclaimedTokens ? ` + ${unclaimedTokens} לאיסוף` : ''})`;
+  }
+
+  return { stage, combo, tokensNeeded, walletTokens: wTok, unclaimedTokens, tokenStatus, summary, detail };
+}
+
+export function analyzeContracts(state, art, collegg, homePhys) {
+  const b = state.backup || {};
+  const now = Date.now() / 1000;
+  const farms = b.farms || [];
+  const elv = lvMap(b.game?.epicResearch);
+  const events = state.periodicals?.events || {};
+  const customEggs = state.periodicals?.customEggs || [];
+  const serverContracts = state.periodicals?.serverContracts || [];
+  const rawContracts = b.contracts?.contracts || [];
+
+  // Merge archive from backup + server
+  const archivedMap = {};
+  for (const ac of [...(b.contracts?.archive || []), ...(state.archive?.list || [])]) {
+    const id = ac?.contractIdentifier || ac?.contract?.identifier;
+    if (!id) continue;
+    const cxpNew = Number(ac.evaluation?.cxp || ac.cxp || 0);
+    const cxpOld = Number(archivedMap[id]?.evaluation?.cxp || archivedMap[id]?.cxp || 0);
+    if (!archivedMap[id] || cxpNew >= cxpOld) archivedMap[id] = ac;
+  }
+
+  const boostPool = {};
+  const accepted = rawContracts.filter(c => c.accepted && !c.cancelled && !c.coopContributionFinalized);
+  const activeIds = new Set();
+
+  const activeList = accepted.map(c => {
+    const cid = c.contractIdentifier || c.contract?.identifier || '';
+    if (cid) activeIds.add(cid);
+    const name = state.periodicals?.contractNames?.[cid] || c.contract?.name || cid;
+    const { goals, k } = getGoalsForContract(c, b, serverContracts);
+    const rew = summarizeRewards(goals);
+    const achieved = c.numGoalsAchieved || 0;
+    const totGoals = goals.length || 3;
+    const finalGoal = goals.length ? Number(goals[goals.length - 1].targetAmount || 0) : 0;
+
+    const csRaw = c.coopIdentifier ? state.coopStatuses?.[`${cid}:${c.coopIdentifier}`] : null;
+    const waitingCoop = !!((c.coopSimulationEndTime || 0) > 0 || c.clearedForExit || csRaw?.allGoalsAchieved || csRaw?.clearedForExit);
+    const pointsOnly = (!!c.pointsReplay || achieved >= totGoals) && !waitingCoop;
+
+    const fIdx = farms.findIndex(f => f.farmType === 'CONTRACT' && f.contractId === cid);
+    const cFarm = fIdx >= 0 ? farms[fIdx] : null;
+    let cPhys = null, cResPlan = null, cInfra = [], boostPlan = null, nextStep = '';
+
+    if (cFarm && !waitingCoop) {
+      cPhys = calcFarmPhysics(b, cFarm, fIdx, state.researches, collegg, events, { localContract: c, customEggs, serverContracts });
+      cResPlan = planCommonResearch(state.researches, cFarm, elv, cPhys, events, { keepOneWD: cPhys.habPct < 95 });
+      cInfra = planInfrastructure(cPhys);
+      boostPlan = planContractBoosts(b, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, csRaw?.myBoostTokens ?? null, boostPool);
+
+      if (!c.coopIdentifier) nextStep = 'הצטרף לקו-אופ דרך קוד קבוצה פעילה (Discord / Reddit)';
+      else if (boostPlan.unclaimedTokens > 0) nextStep = `אסוף ${boostPlan.unclaimedTokens} טוקנים בחווה ואז: ${boostPlan.summary}`;
+      else if (cPhys.shipBottleneck) nextStep = `שחרר משלוחים (${cPhys.rawShipUtilPct.toFixed(0)}%) — שדרג רכבים או מחקר Shipping`;
+      else if (cResPlan.affordableList.length > 0) nextStep = `שדרג ${cResPlan.totalLevelsBought} רמות מחקר בחוזה (${cResPlan.affordableList[0].r.name}...)`;
+      else nextStep = boostPlan.summary;
+    } else if (waitingCoop) {
+      nextStep = 'כל היעדים הושלמו — ממתין לסגירת הקבוצה במשחק.';
+    }
+
+    let liveCoop = null;
+    if (csRaw) {
+      const remEggs = finalGoal > 0 ? Math.max(0, finalGoal - csRaw.totalAmount) : 0;
+      const etaSec = remEggs > 0 && csRaw.totalRate > 0 ? remEggs / csRaw.totalRate : 0;
+      const pctDone = finalGoal > 0 ? Math.min(100, (csRaw.totalAmount / finalGoal) * 100) : 0;
+      liveCoop = {
+        ...csRaw,
+        finalGoal,
+        pctDone,
+        etaSec,
+        tokenSinkRisk: pctDone >= 80 || csRaw.allGoalsAchieved || (cPhys?.habPct >= 85)
+      };
+    }
+
+    return {
+      id: cid,
+      name,
+      grade: String(c.grade || '').replace('GRADE_', ''),
+      coop: c.coopIdentifier || '',
+      achieved,
+      totGoals,
+      waitingCoop,
+      pointsOnly,
+      hasPE: rew.hasPE,
+      rewardsText: rew.text,
+      physics: cPhys,
+      researchPlan: cResPlan,
+      infraAlerts: cInfra,
+      boostPlan,
+      liveCoop,
+      nextStep
+    };
+  });
+
+
+  // Seasonal CS summary (uses seasonStartGrade!)
+  const season = state.periodicals?.currentSeason;
+  const seasonId = season?.id || 'fall_2026';
+  const normSid = s => String(s || '').toLowerCase().trim().replace(/[\s-]+/g, '_');
+  const targetSid = normSid(seasonId);
+  const gradeRank = { GRADE_C: 1, GRADE_B: 2, GRADE_A: 3, GRADE_AA: 4, GRADE_AAA: 5 };
+
+  let seasonCS = 0;
+  const seasonEntries = [];
+  for (const ac of [...Object.values(archivedMap), ...rawContracts]) {
+    const sid = normSid(ac.evaluation?.seasonId || ac.contract?.seasonId || '');
+    if (!sid || sid !== targetSid) continue;
+    const gr = ac.grade || ac.evaluation?.grade;
+    if (gr && gradeRank[gr]) {
+      let ts = Number(ac.timeAccepted || ac.coopSharedEndTime || ac.evaluation?.evaluationStartTime || 0);
+      if (ts > 1e12) ts /= 1000;
+      seasonEntries.push({ grade: gr, ts: ts > 0 ? ts : 9e12 });
+    }
+  }
+  for (const ac of Object.values(archivedMap)) {
+    const sid = normSid(ac.evaluation?.seasonId || ac.contract?.seasonId || '');
+    if (sid && sid === targetSid && ac.evaluation?.countedInSeason !== false) {
+      seasonCS += Number(ac.evaluation?.cxp || ac.cxp || 0);
+    }
+  }
+  seasonEntries.sort((a, b2) => a.ts !== b2.ts ? a.ts - b2.ts : (gradeRank[a.grade] || 9) - (gradeRank[b2.grade] || 9));
+  const curGrade = b.contracts?.lastGraded || (activeList[0]?.grade ? `GRADE_${activeList[0].grade}` : 'GRADE_B');
+  const curSI = (b.contracts?.seasonInfos || []).find(si => normSid(si.id || si.seasonId) === targetSid);
+  const seasonStartGrade = (curSI?.startingGrade && gradeRank[curSI.startingGrade])
+    ? curSI.startingGrade
+    : (seasonEntries[0]?.grade || curGrade);
+
+  const peFb = { GRADE_C: 15000, GRADE_B: 40000, GRADE_A: 90000, GRADE_AA: 165000, GRADE_AAA: 260000 };
+  const maxFb = { GRADE_C: 30000, GRADE_B: 80000, GRADE_A: 160000, GRADE_AA: 280000, GRADE_AAA: 420000 };
+  let peTargetCS = peFb[seasonStartGrade] || 15000;
+  let maxTargetCS = maxFb[seasonStartGrade] || 30000;
+  if (season?.gradeGoals) {
+    const gg = season.gradeGoals.find(x => x.grade === seasonStartGrade) || season.gradeGoals[0];
+    const gls = gg?.goals || [];
+    const peG = gls.find(g => g.rewardType === 'EGGS_OF_PROPHECY');
+    const lastG = gls[gls.length - 1];
+    if (peG?.cxp) peTargetCS = Math.round(Number(peG.cxp));
+    if (lastG?.cxp) maxTargetCS = Math.round(Number(lastG.cxp));
+  }
+
+
+  // Available contracts (from backup + periodicals)
+  const completedIds = new Set(Object.keys(archivedMap));
+  for (const c of rawContracts) {
+    const cid = c.contractIdentifier || c.contract?.identifier || '';
+    if (!cid) continue;
+    const { goals } = getGoalsForContract(c, b, serverContracts);
+    const tot = goals.length || 3;
+    if (c.coopContributionFinalized || (c.numGoalsAchieved || 0) >= tot || c.pointsReplay) {
+      completedIds.add(cid);
+    }
+  }
+
+  const availMap = new Map();
+  const addAvail = (k, isReplayFlag = false) => {
+    const cid = k.identifier || '';
+    if (!cid || activeIds.has(cid) || availMap.has(cid)) return;
+    let exp = Number(k.expirationTime || 0);
+    if (exp > 1e12) exp /= 1000;
+    if (exp > 0 && exp <= now) return;
+    const arch = archivedMap[cid];
+    const isReplay = isReplayFlag || completedIds.has(cid);
+    const { goals } = getGoalsForContract({ contract: k }, b, serverContracts);
+    const rew = summarizeRewards(goals);
+    const colNeed = !!(k.customEggId && !(collegg.tierById[k.customEggId] >= 3));
+    const prio = colNeed ? 1 : (rew.hasPE && !isReplay ? 1 : (!isReplay ? 2 : 3));
+    availMap.set(cid, {
+      id: cid,
+      name: k.name || cid,
+      prio,
+      isReplay,
+      isCurrentSeason: !!k.seasonId,
+      seasonId: k.seasonId || null,
+      hasPE: rew.hasPE,
+      colNeed,
+      rewardsText: isReplay ? '' : rew.text,
+      joinLeftSec: exp > now ? exp - now : 0,
+      maxCoop: k.maxCoopSize || 0,
+      prevCS: Number(arch?.evaluation?.cxp || arch?.cxp || 0)
+    });
+  };
+
+  for (const c of rawContracts) {
+    if ((c.accepted && !c.cancelled) || (c.coopContributionFinalized && !c.cancelled)) continue;
+    if (c.contract) addAvail(c.contract, !!c.pointsReplay);
+  }
+  for (const k of serverContracts) addAvail(k, false);
+
+  // Also include completed contracts from the CURRENT SEASON in archive (seasonal contracts stay replayable for CS all season!)
+  const curSeasonRaw = state.periodicals?.currentSeason?.id || '';
+  const normSeason = s => String(s || '').toLowerCase().trim().replace(/[\s-]+/g, '_');
+  const curSeasonNorm = normSeason(curSeasonRaw);
+  let hiddenReplays = [];
+  try { hiddenReplays = JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem('egg_v2_hidden_replays')) || '[]') || []; } catch (_) {}
+  const hiddenSet = new Set(hiddenReplays);
+
+  if (curSeasonNorm) {
+    for (const [cid, ac] of Object.entries(archivedMap)) {
+      if (activeIds.has(cid) || availMap.has(cid) || hiddenSet.has(cid)) continue;
+      const acSid = normSeason(ac.evaluation?.seasonId || ac.contract?.seasonId || '');
+      if (acSid !== curSeasonNorm) continue;
+      let tAcc = Number(ac.timeAccepted || ac.evaluation?.evaluationStartTime || 0);
+      if (tAcc > 1e12) tAcc /= 1000;
+      if (tAcc > 0 && (now - tAcc) > 25 * 86400) continue;
+      const niceTitle = state.periodicals?.contractNames?.[cid] || ac.contract?.name || cid.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+      availMap.set(cid, {
+        id: cid,
+        name: niceTitle,
+        prio: 3,
+        isReplay: true,
+        isCurrentSeason: true,
+        seasonId: curSeasonRaw,
+        hasPE: false,
+        colNeed: false,
+        rewardsText: '',
+        joinLeftSec: 0,
+        maxCoop: ac.contract?.maxCoopSize || 0,
+        prevCS: Number(ac.evaluation?.cxp || ac.cxp || 0),
+        fromArchiveOnly: true
+      });
+    }
+  }
+
+
+  // Score Points Replay candidates by CS improvement potential (Current Season + Grade Upgrade + low prevCS)
+  const gradeMult = { GRADE_C: 1, GRADE_B: 2, GRADE_A: 3.5, GRADE_AA: 5, GRADE_AAA: 7 };
+  const curGradeKey = b.contracts?.lastGraded || (activeList[0]?.grade ? `GRADE_${activeList[0].grade}` : 'GRADE_B');
+  const curGM = gradeMult[curGradeKey] || 2;
+  for (const av of availMap.values()) {
+    if (!av.isReplay) { av.csPotentialScore = 0; continue; }
+    const arch = archivedMap[av.id];
+    const prevGKey = arch?.grade || '';
+    const prevGM = gradeMult[prevGKey] || curGM;
+    av.gradeUpgraded = !!(prevGKey && curGM > prevGM);
+    av.prevGrade = prevGKey ? prevGKey.replace('GRADE_', '') : '';
+    av.curGrade = curGradeKey.replace('GRADE_', '');
+    const needSeasonCS = seasonCS < maxTargetCS;
+    let sc = (av.isCurrentSeason && needSeasonCS) ? 1000 : 200;
+    if (av.gradeUpgraded) sc += 350 * (curGM / prevGM);
+    if (av.prevCS === 0) sc += 900;
+    else sc += Math.max(-800, 900 - av.prevCS / 22);
+    av.csPotentialScore = Math.round(sc);
+  }
+
+
+  // Slot guard
+  const maxSlots = 4;
+  const slotsUsed = activeList.length;
+  const slotsFree = Math.max(0, maxSlots - slotsUsed);
+  const sched = getNextContractRelease(now);
+  const dropImminent = !!(sched.nextDrop && sched.nextDrop.secsLeft / 3600 <= sched.nextDrop.guardHours);
+  const reserveNeeded = dropImminent ? 2 : 1;
+
+  for (const av of availMap.values()) {
+    if (av.prio === 3 && slotsFree <= reserveNeeded) {
+      av.guardWarning = slotsFree <= 1
+        ? `שמור סלוט אחרון פנוי (${slotsUsed}/4) לחוזה PE/Colleggtible`
+        : `המתן: בעוד ${Math.round(sched.nextDrop.secsLeft / 3600)} ש׳ יוצא ${sched.nextDrop.shortLabel}`;
+    }
+  }
+
+
+  const availList = Array.from(availMap.values()).sort((a, b2) => {
+    if (a.prio !== b2.prio) return a.prio - b2.prio;
+    return (b2.csPotentialScore || 0) - (a.csPotentialScore || 0);
+  });
+  const bestReplay = availList.find(x => x.isReplay && !x.guardWarning) || availList.find(x => x.isReplay);
+  if (bestReplay) bestReplay.isBestReplay = true;
+
+
+  return {
+    slots: { maxSlots, slotsUsed, slotsFree, reserveNeeded, dropImminent, ...sched },
+    seasonal: {
+      seasonName: season?.name || seasonId,
+      grade: curGrade.replace('GRADE_', ''),
+      startGrade: seasonStartGrade.replace('GRADE_', ''),
+      earnedCS: Math.round(seasonCS),
+      peTargetCS,
+      maxTargetCS
+    },
+    activeList,
+    availList
+  };
+}

@@ -1,0 +1,428 @@
+import { loadAccountState } from './api.js';
+import { fmt, COLLEGG_FALLBACK } from './constants.js';
+import { computeColleggtibles, getManualContractMods } from './farmMath.js';
+import { planInfrastructure } from './research.js';
+import { buildOptimalNextSteps } from './optimizer.js';
+
+const $ = id => document.getElementById(id);
+
+function esc(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function hrs(sec) {
+  const s = Math.max(0, Number(sec) || 0);
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} דק׳`;
+  if (s < 86400) return `${(s / 3600).toFixed(1)} ש׳`;
+  return `${(s / 86400).toFixed(1)} ימים`;
+}
+
+function getManualCollegg() {
+  try { return JSON.parse(localStorage.getItem('egg_v2_collegg') || '{}') || {}; } catch (_) { return {}; }
+}
+
+let lastState = null;
+let activeTab = 'home';
+
+export function renderTabHome(plan, state) {
+  const hero = plan.actions[0];
+  const rest = plan.actions.slice(1, 7);
+  const p = plan.homePhys;
+  const ep = plan.eggProg;
+  const pr = plan.prestige;
+  const v = plan.endgame.virtue;
+  const se = Number(state.backup?.game?.soulEggsD || state.backup?.game?.soulEggs || 0);
+
+  const restHtml = rest.length
+    ? `<ol class="step-list">${rest.map((a, i) => `<li><b><span class="num">${i + 2}</span>${esc(a.title)}</b><small>${esc(a.detail)}</small></li>`).join('')}</ol>`
+    : '';
+
+  const fuelWarn = ep.stopForFuel
+    ? `<div class="banner warn"><b>עצירת דלק מתוכננת: ${esc(ep.stopForFuel.eggName)}</b><small>${esc(ep.stopForFuel.reason)}</small></div>`
+    : '';
+
+  const readyToAdvanceEgg = !!(ep.canUpgradeEgg && !ep.stopForFuel);
+  const resTop = readyToAdvanceEgg ? [] : (plan.homeResPlan?.affordableList || []).slice(0, 4);
+  const resHtml = readyToAdvanceEgg
+    ? `<div class="sub">אין טעם לשדרג מחקרים בחווה הנוכחית — מומלץ לעבור ישר לביצה הבאה (${esc(ep.nextName)}).</div>`
+    : (resTop.length
+        ? resTop.map(item => `<div class="row-kv"><span>${esc(item.r?.name || '')} (${item.from}→${item.to}, +${item.count})</span><b>${fmt(item.cost)}</b></div>`).join('')
+        : '<div class="sub">אין כרגע מחקר משתלם שזמין בתקציב המזומן הנוכחי.</div>');
+
+  const infraAlerts = readyToAdvanceEgg ? [] : (planInfrastructure(p) || []);
+  const infraHtml = infraAlerts.length
+    ? infraAlerts.map(a => `<div class="banner warn"><b>${esc(a.title)}</b><small>${esc(a.detail)}</small></div>`).join('')
+    : '';
+
+  const vEggsHtml = v.perEgg.map(e => `• <b>${esc(e.name)}:</b> ${e.eot} EoT <small>(${esc(e.facility)})</small>`).join('<br>');
+  const showVirtueProminent = v.totalEoT > 0 || p.isVirt || p.isEnl || se >= 5e16;
+  const virtueInner = `
+    <div class="banner">
+      <b>מצב נוכחי: ${v.totalEoT}/490 EoT • גביעי יהלום: ${plan.endgame.trophies.completed}/18</b>
+      <small>${esc(v.roadmapNote)}</small>
+    </div>
+    <div class="row-kv"><span>עלות Shift הבא ב-Virtue</span><b>~${fmt(v.nextShiftSECost)} SE (${v.shifts} החלפות)</b></div>
+    <div class="sub" style="margin-top:6px">${vEggsHtml}</div>
+  `;
+
+  const virtueCard = showVirtueProminent
+    ? `<div class="card"><h3>מפת הדרך ל-490 ביצי האמת (Path of Virtue)</h3>${virtueInner}</div>`
+    : `<details class="card"><summary>מסלול EoT מתקדם (490 ביצי האמת) — יופעל כשתתקרב ל-Enlightenment</summary>${virtueInner}</details>`;
+
+  return `
+    <div class="hero">
+      <small>הצעד האופטימלי הבא</small>
+      <h2>${esc(hero.title)}</h2>
+      <p>${esc(hero.detail)}</p>
+    </div>
+    ${restHtml}
+
+    <div class="card">
+      <h3>מצב חווה ו-Prestige <small>${esc(ep.curName)}</small></h3>
+      ${fuelWarn}
+      <div class="row-kv"><span>התקדמות לביצה הבאה (${esc(ep.nextName || 'מקס')})</span><b>${ep.pct.toFixed(1)}%</b></div>
+      <div class="prog-bar"><div class="prog-fill" style="width:${Math.min(100, ep.pct).toFixed(1)}%"></div></div>
+      <div class="row-kv"><span>Prestige צבור</span><b>+${fmt(pr.unclaimedSE)} SE (+${pr.gainPct.toFixed(1)}%)</b></div>
+      <div class="row-kv"><span>הטלה מול משלוח</span><b>${fmt(p.layRatePerHour)}/ש׳ | משלוח ${fmt(p.shipCapPerHour)}/ש׳ (${p.rawShipUtilPct.toFixed(0)}%)</b></div>
+      <div class="row-kv"><span>לולים / סיילואים</span><b>${fmt(p.estPopNow)} / ${fmt(p.maxCap)} (${p.habPct.toFixed(1)}%) • ${(p.maxSiloMins / 60).toFixed(1)} ש׳</b></div>
+      <div class="sub">${esc(pr.reason)}</div>
+    </div>
+
+    <div class="card">
+      <h3>מחקרים מומלצים בחווה עכשיו</h3>
+      ${infraHtml}
+      ${resHtml}
+    </div>
+
+    ${virtueCard}
+  `;
+}
+
+export function renderTabContracts(plan) {
+  const cData = plan.contracts;
+  const sl = cData.slots;
+  const seas = cData.seasonal;
+  const seasTarget = seas.earnedCS >= seas.peTargetCS ? seas.maxTargetCS : seas.peTargetCS;
+  const seasPct = Math.min(100, (seas.earnedCS / Math.max(1, seasTarget)) * 100);
+
+  const activeHtml = cData.activeList.length
+    ? cData.activeList.map(c => {
+        const manShip = getManualContractMods()[c.id]?.SHIPPING_CAPACITY ?? 1;
+        const coopLine = c.liveCoop
+          ? `<div class="sub">קו-אופ <b>${esc(c.coop)}</b>: ${c.liveCoop.pctDone.toFixed(0)}%${c.liveCoop.etaSec > 0 ? ` • סיום משוער בעוד ${hrs(c.liveCoop.etaSec)}` : ''}</div>`
+          : (c.coop ? `<div class="sub">קו-אופ: <b>${esc(c.coop)}</b></div>` : '<div class="sub">עדיין ללא קו-אופ</div>');
+        return `
+          <div class="item-box">
+            <div class="item-top">
+              <b>${esc(c.name)} <span class="badge">${esc(c.grade || '?')}</span></b>
+              <span class="badge ${c.waitingCoop ? 'ok' : c.hasPE ? 'y' : ''}">${c.waitingCoop ? 'ממתין לסגירה' : `${c.achieved}/${c.totGoals} יעדים`}</span>
+            </div>
+            ${coopLine}
+            <div class="sub">${esc(c.nextStep)}</div>
+            ${!c.waitingCoop ? `
+              <div class="sub" style="margin-top:6px; display:flex; align-items:center; gap:6px;">
+                <span>מודיפייר משלוח ידני:</span>
+                <select class="cmod-ship" data-cid="${esc(c.id)}" style="padding:2px 6px; font-size:.76rem;">
+                  <option value="1" ${manShip === 1 ? 'selected' : ''}>רגיל (1x)</option>
+                  <option value="0.5" ${manShip === 0.5 ? 'selected' : ''}>חצי (0.5x)</option>
+                  <option value="0.25" ${manShip === 0.25 ? 'selected' : ''}>רבע (0.25x)</option>
+                  <option value="2" ${manShip === 2 ? 'selected' : ''}>כפול (2x)</option>
+                </select>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('')
+    : '<div class="sub">אין כרגע חוזים פעילים.</div>';
+
+  const availHtml = cData.availList.length
+    ? cData.availList.map(av => {
+        const tag = av.colNeed
+          ? '<span class="badge y">Colleggtible</span>'
+          : (av.hasPE && !av.isReplay)
+            ? '<span class="badge y">Prophecy Egg</span>'
+            : av.isReplay
+              ? `<span class="badge acc">Points Replay${av.isCurrentSeason ? ' (עונתי)' : ''}</span>`
+              : '<span class="badge">חדש</span>';
+        const bestTag = av.isBestReplay ? ' <span class="badge ok">הכי מומלץ לניקוד</span>' : '';
+        const hideBtn = av.fromArchiveOnly ? ` <button class="btn-sm btn-ghost hide-replay" data-cid="${esc(av.id)}" title="הסתר אם נסגר במשחק">✕</button>` : '';
+        return `
+          <div class="item-box">
+            <div class="item-top">
+              <div><b>${esc(av.name)}</b> ${tag}${bestTag}</div>
+              <div>${av.joinLeftSec > 0 ? `<small class="sub">${hrs(av.joinLeftSec)}</small>` : ''}${hideBtn}</div>
+            </div>
+            ${av.rewardsText ? `<div class="sub">פרסים: ${esc(av.rewardsText)}</div>` : ''}
+            ${av.isReplay ? `<div class="sub">ציון קודם: ${av.prevCS ? fmt(av.prevCS) + ' CS' : 'לא זמין'}${av.gradeUpgraded ? ` • עלית דרגה (${esc(av.prevGrade)}→${esc(av.curGrade)})` : ''}</div>` : ''}
+            ${av.guardWarning ? `<div class="sub" style="color:var(--warn)">⚠ ${esc(av.guardWarning)}</div>` : ''}
+          </div>
+        `;
+      }).join('')
+    : '<div class="sub">אין חוזים זמינים להצטרפות כרגע.</div>';
+
+  return `
+    <div class="card">
+      <h3>סלוטים ועונה (${esc(seas.seasonName)}) <small>${sl.slotsUsed}/${sl.maxSlots} תפוסים</small></h3>
+      ${sl.inGoldenWindow ? '<div class="banner do"><b>חלון זהב פתוח!</b><small>חוזה חדש יצא לפני פחות מ-6 שעות — זמן מצוין להצטרף לקבוצה פעילה.</small></div>' : ''}
+      ${sl.nextDrop ? `<div class="row-kv"><span>שחרור החוזה הבא</span><b>${esc(sl.nextDrop.shortLabel)} (בעוד ${hrs(sl.nextDrop.secsLeft)})</b></div>` : ''}
+      <div class="row-kv"><span>עונה (${esc(seas.startGrade)} → ${esc(seas.grade)}) • PE: ${fmt(seas.peTargetCS)}${seas.earnedCS >= seas.peTargetCS ? ' ✓' : ''} • סוף עונה: ${fmt(seas.maxTargetCS)}${seas.earnedCS >= seas.maxTargetCS ? ' ✓' : ''}</span><b>${fmt(seas.earnedCS)} CS</b></div>
+      <div class="prog-bar"><div class="prog-fill" style="width:${seasPct.toFixed(1)}%"></div></div>
+    </div>
+
+    <div class="card">
+      <h3>חוזים פעילים (${cData.activeList.length})</h3>
+      ${activeHtml}
+    </div>
+
+    <div class="card">
+      <h3>חוזים זמינים להצטרפות (${cData.availList.length})</h3>
+      ${availHtml}
+    </div>
+  `;
+}
+
+export function renderTabShipsArt(plan) {
+  const sh = plan.ships;
+  const ar = plan.art;
+
+  const activeMissions = (sh.activeMissions || []).map(m =>
+    `<div class="row-kv"><span>${esc(m.shipName || m.ship || '')} (${esc(m.durLabel || m.duration || '')})</span><b>${m.ready ? 'מוכן לאיסוף!' : hrs(m.secsLeft)}</b></div>`
+  ).join('') || '<div class="sub">אין ספינות בטיסה כרגע.</div>';
+
+  const tankList = (sh.tank?.allStoredEggs || [])
+    .map(e => `${esc(e.name)}: ${fmt(e.amount)}`).join(' • ') || 'מיכל ריק';
+
+  const nu = sh.nextUnlock;
+  const nextShipLine = nu
+    ? `<div class="row-kv"><span>יעד שחרור הבא: ${esc(nu.name)}</span><b>${nu.missingLaunches > 0 ? `${nu.missingLaunches} שיגורים` : 'שיגורים הושלמו'}${nu.missingSE > 0 ? ` • +${fmt(nu.missingSE)} SE` : ''}</b></div>`
+    : '<div class="sub">כל הספינות פתוחות!</div>';
+
+  const formatSet = items => (items || []).map(x => `${x.name || x.title || ''} ${x.tierLabel || x.tier || ''}${x.rarityLabel || ''}`.trim()).filter(Boolean).join(' + ') || 'אין במלאי';
+  const loadouts = [
+    ['פסיבי (כרגע / יציאה)', ar.setPassiveHome],
+    ['פרסטיז׳ פעיל', ar.setActivePrestige],
+    ['לונאר (Away)', ar.setLunar],
+    ['רחפנים (GE)', ar.setDrones]
+  ].map(([lbl, items]) => `<div class="row-kv"><span>${lbl}</span><b>${esc(formatSet(items))}</b></div>`).join('');
+
+  const missingArts = (ar.missingKeyArts || []).filter(x => x.isMissing).map(x => `${x.n} (${x.ship})`).join(' • ');
+
+  return `
+    <div class="card">
+      <h3>ספינות ודלק <small>${sh.busyCount || 0}/${sh.shipSlots || 3} בטיסה</small></h3>
+      <div class="banner ${sh.readyCount > 0 ? 'do' : ''}">
+        <b>${esc(sh.recommendedAction?.title || 'מוכן לשיגור')}</b>
+        <small>${esc(sh.recommendedAction?.detail || '')}${sh.tankFillPlan?.summary ? ` • ${esc(sh.tankFillPlan.summary)}` : ''}</small>
+      </div>
+      ${activeMissions}
+      ${nextShipLine}
+      <div class="row-kv"><span>מיכל דלק (${fmt(sh.tank?.total || 0)} / ${fmt(sh.tank?.capacity || 2e9)})</span><b>${esc(tankList)}</b></div>
+    </div>
+
+    <div class="card">
+      <h3>סטים מומלצים לארטיפקטים</h3>
+      ${loadouts}
+      ${ar.prestigeStoneAdvice ? `<div class="sub" style="margin-top:6px"><b>אבנים:</b> ${esc(ar.prestigeStoneAdvice)}</div>` : ''}
+      ${missingArts ? `<div class="sub"><b>חסרים שכדאי להביא מספינות:</b> ${esc(missingArts)}</div>` : ''}
+    </div>
+  `;
+}
+
+export function renderTabEconomy(plan, state) {
+  const ge = plan.epicGE.geRecommendation;
+  const col = computeColleggtibles(state.backup, state.periodicals, getManualCollegg());
+  const manualCol = getManualCollegg();
+
+  const dimLabels = {
+    SHIPPING_CAPACITY: 'משלוח', AWAY_EARNINGS: 'רווח אופליין', INTERNAL_HATCHERY_RATE: 'IHR',
+    EARNINGS: 'רווחים', VEHICLE_COST: 'עלות רכבים', EGG_LAYING_RATE: 'הטלה',
+    RESEARCH_COST: 'עלות מחקר', HAB_COST: 'עלות לולים', HAB_CAPACITY: 'קיבולת לולים'
+  };
+  const epicTop = (plan.epicGE.buyList || []).slice(0, 5).map(item =>
+    `<div class="row-kv"><span>${esc(item.r?.name || '')} (${item.from}→${item.to}/${item.r?.levels || '?'})</span><b>${fmt(item.sum)} GE</b></div>`
+  ).join('') || ((plan.epicGE.topPriority || []).slice(0, 5).map(row =>
+    `<div class="row-kv"><span>היעד הבא: ${esc(row.r?.name || '')} (${row.L}→${row.L + 1}/${row.r?.levels || '?'})</span><b>${fmt(row.p)} GE</b></div>`
+  ).join('') || '<div class="sub">כל מחקרי ה-Epic החשובים הושלמו!</div>');
+
+  const colRows = Object.entries(COLLEGG_FALLBACK).map(([id, meta]) => {
+    const curTier = col.tierById[id] || 0;
+    const saved = manualCol[id];
+    const val = saved !== undefined ? saved : '';
+    const statLabel = dimLabels[meta.dim] || meta.dim || '';
+    return `
+      <div class="row-kv">
+        <span>${esc(meta.name)} (${esc(statLabel)} • נוכחי: Tier ${curTier})</span>
+        <select class="col-sel" data-colid="${esc(id)}" style="padding:2px 6px; font-size:.76rem;">
+          <option value="" ${val === '' ? 'selected' : ''}>אוטומטי</option>
+          <option value="0" ${val === 0 ? 'selected' : ''}>ללא (0)</option>
+          <option value="1" ${val === 1 ? 'selected' : ''}>10M (T1)</option>
+          <option value="2" ${val === 2 ? 'selected' : ''}>100M (T2)</option>
+          <option value="3" ${val === 3 ? 'selected' : ''}>1B (T3)</option>
+          <option value="4" ${val === 4 ? 'selected' : ''}>10B (T4)</option>
+        </select>
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div class="card">
+      <h3>כלכלת GE ומחקרי Epic <small>פנוי: ${fmt(plan.epicGE.availGE)} GE</small></h3>
+      <div class="banner">
+        <b>${esc(ge.title)}</b>
+        <small>${esc(ge.detail)}</small>
+      </div>
+      ${epicTop}
+    </div>
+
+    <div class="card">
+      <h3>Colleggtibles (התאמה ידנית אם חסר ב-API)</h3>
+      <div class="sub">חלק מביצי ה-Colleggtibles לא נשלחות מהשרת בגיבוי — עדכן כאן אם השלמת 10M/100M/1B/10B בחוזי עבר:</div>
+      ${colRows}
+    </div>
+  `;
+}
+
+function renderAll(state) {
+  lastState = state;
+  const collegg = computeColleggtibles(state.backup, state.periodicals, getManualCollegg());
+  const plan = buildOptimalNextSteps(state, { collegg });
+  const p = plan.homePhys;
+  const v = plan.endgame.virtue;
+  const se = Number(state.backup?.game?.soulEggsD || state.backup?.game?.soulEggs || 0);
+  const pe = Number(state.backup?.game?.eggsOfProphecy || 0);
+
+  const pillsHtml = `
+    <div class="pills">
+      <span class="pill"><b>${esc(p.farmerRole)}</b> (${fmt(p.ebPercent)}%)</span>
+      <span class="pill">SE: <b>${fmt(se)}</b></span>
+      <span class="pill">PE: <b>${pe}</b></span>
+      <span class="pill">EoT: <b>${v.totalEoT}/490</b></span>
+      <span class="pill">GE: <b>${fmt(plan.epicGE.availGE)}</b></span>
+    </div>
+  `;
+
+  $('app').innerHTML = `
+    ${pillsHtml}
+    <nav class="tabs">
+      <button class="tab ${activeTab === 'home' ? 'active' : ''}" data-tab="home">הצעד הבא</button>
+      <button class="tab ${activeTab === 'contracts' ? 'active' : ''}" data-tab="contracts">חוזים (${plan.contracts.activeList.length})</button>
+      <button class="tab ${activeTab === 'ships' ? 'active' : ''}" data-tab="ships">ספינות וציוד</button>
+      <button class="tab ${activeTab === 'econ' ? 'active' : ''}" data-tab="econ">כלכלה ו-GE</button>
+    </nav>
+    <section id="pane-home" class="pane ${activeTab === 'home' ? 'active' : ''}">${renderTabHome(plan, state)}</section>
+    <section id="pane-contracts" class="pane ${activeTab === 'contracts' ? 'active' : ''}">${renderTabContracts(plan)}</section>
+    <section id="pane-ships" class="pane ${activeTab === 'ships' ? 'active' : ''}">${renderTabShipsArt(plan)}</section>
+    <section id="pane-econ" class="pane ${activeTab === 'econ' ? 'active' : ''}">${renderTabEconomy(plan, state)}</section>
+  `;
+
+  for (const btn of $('app').querySelectorAll('.tab')) {
+    btn.onclick = () => {
+      activeTab = btn.dataset.tab;
+      for (const b2 of $('app').querySelectorAll('.tab')) b2.classList.toggle('active', b2 === btn);
+      for (const pn of $('app').querySelectorAll('.pane')) pn.classList.toggle('active', pn.id === `pane-${activeTab}`);
+    };
+  }
+
+  for (const btn of $('app').querySelectorAll('.hide-replay')) {
+    btn.onclick = () => {
+      let arr = [];
+      try { arr = JSON.parse(localStorage.getItem('egg_v2_hidden_replays') || '[]') || []; } catch (_) {}
+      if (!arr.includes(btn.dataset.cid)) arr.push(btn.dataset.cid);
+      localStorage.setItem('egg_v2_hidden_replays', JSON.stringify(arr));
+      if (lastState) renderAll(lastState);
+    };
+  }
+
+  for (const sel of $('app').querySelectorAll('.cmod-ship')) {
+    sel.onchange = () => {
+      const cur = getManualContractMods();
+      const val = Number(sel.value);
+      cur[sel.dataset.cid] = val === 1 ? undefined : { SHIPPING_CAPACITY: val };
+      if (!cur[sel.dataset.cid]) delete cur[sel.dataset.cid];
+      localStorage.setItem('egg_v2_cmods', JSON.stringify(cur));
+      if (lastState) renderAll(lastState);
+    };
+  }
+
+  for (const sel of $('app').querySelectorAll('.col-sel')) {
+    sel.onchange = () => {
+      const cur = getManualCollegg();
+      if (sel.value === '') delete cur[sel.dataset.colid];
+      else cur[sel.dataset.colid] = Number(sel.value);
+      localStorage.setItem('egg_v2_collegg', JSON.stringify(cur));
+      if (lastState) renderAll(lastState);
+    };
+  }
+}
+
+let nextPollAt = 0;
+let pollTimer = null;
+let isBusy = false;
+
+function fmtAge(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  if (s < 60) return `לפני ${s} שנ׳`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `לפני ${m} דק׳`;
+  return `לפני ${(s / 3600).toFixed(1)} ש׳`;
+}
+
+function updateBackupBar() {
+  const bar = $('backup-bar');
+  if (!bar || !lastState?.backup) return;
+  const approx = Number(lastState.backup.approxTime || 0);
+  const ageSec = approx > 1e9 ? Math.max(0, Math.floor(Date.now() / 1000 - approx)) : 0;
+  const dotCls = ageSec > 180 ? 'stale' : ageSec >= 60 ? 'mid' : '';
+  bar.className = `backup-bar${ageSec > 180 ? ' stale' : ''}`;
+  bar.style.display = 'flex';
+  const tsStr = approx > 1e9
+    ? new Date(approx * 1000).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
+    : '';
+  const remSec = Math.max(0, Math.ceil((nextPollAt - Date.now()) / 1000));
+  const pollLabel = isBusy ? 'בודק עדכון...' : `בדיקה בעוד ${remSec} שנ׳`;
+  bar.innerHTML = `<span><span class="live-dot ${dotCls}"></span><b>גיבוי אחרון: ${fmtAge(ageSec)}</b>${tsStr ? ` <small style="color:var(--mut)">(${tsStr})</small>` : ''}</span><small style="color:var(--mut)">${pollLabel}</small>`;
+}
+
+async function runLoad(silent = false) {
+  const eid = $('eid').value.trim();
+  if (!eid || isBusy) return;
+  isBusy = true;
+  updateBackupBar();
+  localStorage.setItem('egg_v2_eid', eid); localStorage.setItem('eid', eid);
+  if (!silent) $('app').innerHTML = '<div class="card">טוען נתונים מהשרת ומחשב המלצות...</div>';
+  try {
+    const state = await loadAccountState(eid);
+    nextPollAt = Date.now() + 20000;
+    renderAll(state);
+    if (!pollTimer) {
+      pollTimer = setInterval(() => {
+        if (document.hidden) return;
+        updateBackupBar();
+        const ae = document.activeElement;
+        const editing = ae && $('app')?.contains(ae) && /INPUT|SELECT/.test(ae.tagName);
+        if (!editing && nextPollAt && Date.now() >= nextPollAt) runLoad(true);
+      }, 1000);
+    }
+  } catch (err) {
+    nextPollAt = Date.now() + 20000;
+    if (!silent) $('app').innerHTML = `<div class="card err">${esc(err.message)}</div>`;
+  } finally {
+    isBusy = false;
+    updateBackupBar();
+  }
+}
+
+if (typeof document !== 'undefined') {
+  $('go').onclick = () => runLoad(false);
+  $('eid').onkeydown = e => { if (e.key === 'Enter') runLoad(false); };
+  const urlEid = new URLSearchParams(location.search).get('eid');
+  const saved = (urlEid || localStorage.getItem('egg_v2_eid') || localStorage.getItem('eid') || '').trim();
+  if (saved) {
+    $('eid').value = saved;
+    runLoad(false);
+  }
+}
