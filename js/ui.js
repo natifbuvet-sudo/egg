@@ -26,16 +26,38 @@ function barHtml(pct, cls = '', sm = false) {
   return `<div class="prog-bar${sm ? ' sm' : ''}"><div class="prog-fill ${cls}" style="width:${w}%"></div></div>`;
 }
 
-function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמינים בתקציב.') {
-  if (!items || !items.length) return `<div class="sub">${esc(emptyMsg)}</div>`;
-  return items.map(item => {
-    const r = item.r || {};
-    const maxLv = Number(r.levels || 0);
-    const isMax = maxLv > 0 && item.to >= maxLv;
-    const tierTag = r.tier ? `<span class="tier-pill">T${r.tier}</span>` : '';
-    const toPart = isMax ? '<span class="badge ok">MAX</span>' : esc(item.to);
-    return `<div class="row-kv"><span>${tierTag}<b>${esc(r.name || '')}</b> (${item.from}→${toPart})</span><b>${fmt(item.cost)}</b></div>`;
-  }).join('');
+function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמינים בתקציב.', nextItems = [], totalSpent = 0) {
+  let html = '';
+  if (!items || !items.length) {
+    html += `<div class="sub">${esc(emptyMsg)}</div>`;
+  } else {
+    html += items.map(item => {
+      const r = item.r || {};
+      const maxLv = Number(r.levels || 0);
+      const isMax = maxLv > 0 && item.to >= maxLv;
+      const tierTag = r.tier ? `<span class="tier-pill">T${r.tier}</span>` : '';
+      const toPart = isMax ? '<span class="badge ok">MAX</span>' : esc(item.to);
+      return `<div class="row-kv"><span>${tierTag}<b>${esc(r.name || '')}</b> (${item.from}→${toPart})</span><b>${fmt(item.cost)}</b></div>`;
+    }).join('');
+    if (totalSpent > 0) {
+      html += `<div class="sub" style="text-align:end; margin-top:3px;">סה״כ להשקעה כעת: <b>${fmt(totalSpent)}</b></div>`;
+    }
+  }
+  const nxt = (nextItems || []).slice(0, 3);
+  if (nxt.length) {
+    html += `<div class="sub" style="margin-top:7px; color:var(--acc);"><b>הבאים בתור (אחרי שייגמר הכסף):</b></div>`;
+    html += nxt.map(item => {
+      const r = item.r || {};
+      const maxLv = Number(r.levels || 0);
+      const isMax = maxLv > 0 && item.to >= maxLv;
+      const tierTag = r.tier ? `<span class="tier-pill">T${r.tier}</span>` : '';
+      const toPart = isMax ? '<span class="badge ok">MAX</span>' : esc(item.to);
+      const waitTxt = item.activeWaitMins > 0 && isFinite(item.activeWaitMins) && item.activeWaitMins < 600
+        ? ` <small style="color:var(--mut)">(${Math.max(1, Math.round(item.activeWaitMins))} דק׳)</small>` : '';
+      return `<div class="row-kv" style="opacity:.85"><span>${tierTag}<b>${esc(r.name || '')}</b> (${item.from}→${toPart})${waitTxt}</span><b>${fmt(item.cost)}</b></div>`;
+    }).join('');
+  }
+  return html;
 }
 
 function getActiveEventLabels(ev) {
@@ -79,10 +101,11 @@ export function renderTabHome(plan, state) {
     : '';
 
   const readyToAdvanceEgg = !!(ep.canUpgradeEgg && !ep.stopForFuel);
-  const resTop = readyToAdvanceEgg ? [] : (plan.homeResPlan?.affordableList || []).slice(0, 5);
+  const resTop = readyToAdvanceEgg ? [] : (plan.homeResPlan?.affordableList || []).slice(0, 12);
+  const resNext = readyToAdvanceEgg ? [] : (plan.homeResPlan?.nextList || []).slice(0, 3);
   const resHtml = readyToAdvanceEgg
     ? `<div class="sub">אין טעם לשדרג מחקרים בחווה הנוכחית — מומלץ לעבור ישר לביצה הבאה (${esc(ep.nextName)}).</div>`
-    : renderResearchRows(resTop, 'אין כרגע מחקר משתלם שזמין בתקציב המזומן הנוכחי.');
+    : renderResearchRows(resTop, 'אין כרגע מחקר משתלם שזמין בתקציב המזומן הנוכחי.', resNext, plan.homeResPlan?.totalSpent || 0);
 
   const infraAlerts = readyToAdvanceEgg ? [] : (planInfrastructure(p) || []);
   const infraHtml = infraAlerts.length
@@ -140,6 +163,16 @@ export function renderTabHome(plan, state) {
         ${barHtml(ep.pct)}
       </div>
       <div class="sub">${esc(pr.reason)}</div>
+      ${(() => {
+        const ha = plan.homeArtCheck;
+        if (!ha) return '';
+        const eqN = (ha.equipped || []).map(x => x.name).join(' + ') || 'לא מורכב כלום';
+        const recN = (ha.recommended || []).map(x => x.name).join(' + ');
+        return `<div class="banner ${ha.needsChange ? 'warn' : 'do'}" style="margin-top:8px; padding:7px 9px;">
+          <b>ארטיפקטים בחווה: ${ha.needsChange ? `מומלץ להחליף (${esc(ha.modeLabel)})` : 'סט תקין ✓'}</b>
+          <small>מורכב: ${esc(eqN)}${ha.needsChange && recN ? `<br>מומלץ: <b>${esc(recN)}</b>` : ''}</small>
+        </div>`;
+      })()}
     </div>
 
     <div class="card">
@@ -187,9 +220,10 @@ export function renderTabContracts(plan) {
           : '';
 
         const cInfraHtml = (c.infraAlerts || []).map(a => `<div class="sub" style="color:var(--warn)">⚠ <b>${esc(a.title)}</b> — ${esc(a.detail)}</div>`).join('');
-        const cRes = (c.researchPlan?.affordableList || []).slice(0, 5);
+        const cRes = (c.researchPlan?.affordableList || []).slice(0, 12);
+        const cNext = (c.researchPlan?.nextList || []).slice(0, 3);
         const cResHtml = cp
-          ? `<div style="margin-top:6px"><div class="sub" style="margin-bottom:2px"><b>מחקרים מומלצים בחוזה:</b></div>${renderResearchRows(cRes, 'אין כרגע מחקר משתלם בתקציב החוזה.')}</div>`
+          ? `<div style="margin-top:6px"><div class="sub" style="margin-bottom:2px"><b>מחקרים מומלצים בחוזה:</b></div>${renderResearchRows(cRes, 'אין כרגע מחקר משתלם בתקציב החוזה.', cNext, c.researchPlan?.totalSpent || 0)}</div>`
           : '';
 
         return `
@@ -332,6 +366,16 @@ export function renderTabShipsArt(plan) {
 
     <div class="card">
       <h3>סטים מומלצים לארטיפקטים</h3>
+      ${(() => {
+        const ha = plan.homeArtCheck;
+        if (!ha) return '';
+        const eqN = (ha.equipped || []).map(x => x.name).join(' + ') || 'לא מורכב כלום';
+        const recN = (ha.recommended || []).map(x => x.name).join(' + ');
+        return `<div class="banner ${ha.needsChange ? 'warn' : 'do'}" style="margin-bottom:8px; padding:7px 9px;">
+          <b>מורכב כרגע בחווה: ${ha.needsChange ? 'מומלץ להחליף' : 'סט תקין ✓'}</b>
+          <small>${esc(eqN)}${ha.needsChange && recN ? `<br>מומלץ (${esc(ha.modeLabel)}): <b>${esc(recN)}</b>` : ''}</small>
+        </div>`;
+      })()}
       ${loadouts}
       ${ar.prestigeStoneAdvice ? `<div class="sub" style="margin-top:6px"><b>אבנים:</b> ${esc(ar.prestigeStoneAdvice)}</div>` : ''}
       ${missingArts ? `<div class="sub"><b>חסרים שכדאי להביא מספינות:</b> ${esc(missingArts)}</div>` : ''}

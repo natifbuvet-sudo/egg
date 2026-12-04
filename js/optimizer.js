@@ -283,6 +283,28 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
 
   const readyToAdvanceEgg = !!(eggProg.canUpgradeEgg && !eggProg.stopForFuel);
 
+  // Home Farm Artifact Set check (Drones during drone event, otherwise Passive Home)
+  const droneEv = (events?.droneMultiplier || 1) > 1;
+  const targetArtSet = (droneEv && art.setDrones?.length) ? art.setDrones : (art.setPassiveHome || []);
+  const eqSig = (art.equippedHome || []).map(x => `${x.rawName}:${x.score}`).sort().join('|');
+  const recSig = targetArtSet.map(x => `${x.rawName}:${x.score}`).sort().join('|');
+  const homeArtNeedsChange = !!(targetArtSet.length && eqSig !== recSig);
+  const homeArtCheck = {
+    modeLabel: droneEv ? 'איוונט רחפנים פעיל' : 'סט פסיבי אופטימלי',
+    equipped: art.equippedHome || [],
+    recommended: targetArtSet,
+    needsChange: homeArtNeedsChange
+  };
+  if (homeArtNeedsChange && !readyToAdvanceEgg) {
+    const recNames = targetArtSet.map(x => x.name).join(' + ');
+    actions.push({
+      prio: 16,
+      sec: 'art',
+      title: `החלף ארטיפקטים בחווה הראשית (${homeArtCheck.modeLabel})`,
+      detail: `מומלץ: ${recNames}`
+    });
+  }
+
   // Infrastructure alerts on Home Farm (skip if leaving this egg right now)
   if (!readyToAdvanceEgg) {
     for (const inf of homeInfra) {
@@ -356,6 +378,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   return {
     homePhys,
     art,
+    homeArtCheck,
     homeResPlan,
     ships,
     epicGE,

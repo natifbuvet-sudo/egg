@@ -192,7 +192,8 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
   let bridgeInfo = null;
 
   for (let step = 0; step < 2500; step++) {
-    let best = null;
+    let bestAff = null;
+    let bestAny = null;
     let cheapOpen = null;
     const openCands = [];
     let openT = 1;
@@ -205,9 +206,11 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
       if (!p) continue;
       const sc = marginalGain(r, L, ctx, p) / p;
       openCands.push({ r, L });
-      if (!best || sc > best.score) best = { r, L, price: p, score: sc };
+      if (sc > 0 && p <= remCash && (!bestAff || sc > bestAff.score)) bestAff = { r, L, price: p, score: sc };
+      if (!bestAny || sc > bestAny.score) bestAny = { r, L, price: p, score: sc };
       if (!cheapOpen || p < cheapOpen.price) cheapOpen = { r, L, price: p, score: sc };
     }
+    let best = bestAff || bestAny;
 
     if (openT < TIER_THRESHOLDS.length && cheapOpen && remCash >= cheapOpen.price) {
       const miss = TIER_THRESHOLDS[openT] - boughtInTiers(openT);
