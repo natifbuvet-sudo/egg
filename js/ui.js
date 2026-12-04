@@ -164,6 +164,14 @@ export function renderTabHome(plan, state) {
       </div>
       <div class="sub">${esc(pr.reason)}</div>
       ${(() => {
+        const pb = plan.prestigeBoosts;
+        if (!pb || (!pb.active && !pb.readyToBoost)) return '';
+        return `<div class="banner ${pb.active ? 'do' : 'warn'}" style="margin-top:8px; padding:7px 9px;">
+          <b>${esc(pb.summary)}</b>
+          <small>${esc(pb.detail)}</small>
+        </div>`;
+      })()}
+      ${(() => {
         const ha = plan.homeArtCheck;
         if (!ha) return '';
         const eqN = (ha.equipped || []).map(x => x.name).join(' + ') || 'לא מורכב כלום';

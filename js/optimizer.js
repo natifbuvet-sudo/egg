@@ -212,6 +212,72 @@ function analyzeEndgameAndVirtue(backup, homePhys, art, collegg) {
   };
 }
 
+function planHomePrestigeBoosts(backup, homeFarm, homePhys, prestige, art, events) {
+  const g = backup.game || {};
+  const maxSlots = g.permitLevel === 1 ? 5 : 2;
+  const active = (homeFarm?.activeBoosts || [])
+    .filter(ab => (ab.boostId || ab.id) && Number(ab.timeRemaining || 0) > 0)
+    .map(ab => ({ ...getBoostInfo(ab.boostId || ab.id), timeRemaining: Number(ab.timeRemaining || 0) }));
+  if (active.length) {
+    const desc = active.map(x => `${x.name} (${Math.max(1, Math.round(x.timeRemaining / 60))} דק׳)`).join(' + ');
+    return {
+      active: true,
+      combo: [],
+      summary: `בוסט פעיל בחווה (${desc}) — הרץ תרנגולות ידנית!`,
+      detail: `הרכב סט פרסטיז׳ פעיל (${(art.setActivePrestige || []).map(x => x.name).join(' + ') || 'הכי טוב שיש'}) ושמור את הבוסטים הנדירים להמשך.`
+    };
+  }
+
+  const se = Number(g.soulEggsD || g.soulEggs || 0);
+  const is2x = (events?.prestigeMultiplier || 1) > 1;
+  const owned = (g.boosts || []).filter(bo => (bo.boostId || bo.id) && (bo.count || 0) > 0)
+    .map(bo => ({ ...getBoostInfo(bo.boostId || bo.id), count: Number(bo.count || 0) }));
+
+  // Reserve guard: never burn ultra-rare 500x Soul Beacon or 50x Boost Beacon early; always keep >=1 of mid-rare boosts
+  const allow500x = se >= 1e12 || (is2x && owned.some(x => x.cat === 'soul' && x.power >= 500 && x.count >= 3));
+  const allowMidRare = is2x || se >= 1e7;
+
+  const pickSafe = (cat, minP, maxP, keepOne = false) => owned
+    .filter(x => x.cat === cat && x.power >= minP && x.power <= maxP && (!keepOne || x.count > 1))
+    .sort((a, b) => b.power - a.power)[0] || null;
+
+  const soul = (allow500x ? pickSafe('soul', 500, 9999, true) : null)
+    || (allowMidRare ? pickSafe('soul', 50, 499, true) : null)
+    || pickSafe('soul', 1, 49, false);
+
+  const feed = (allowMidRare ? pickSafe('feed', 50, 999, true) : null)
+    || pickSafe('feed', 1, 49, false);
+
+  const beacon = (allow500x ? pickSafe('beacon', 50, 999, true) : null)
+    || (allowMidRare ? pickSafe('beacon', 10, 49, true) : null)
+    || pickSafe('beacon', 2, 9, false);
+
+  const combo = [];
+  if (soul) combo.push(soul);
+  if (feed && combo.length < maxSlots) combo.push(feed);
+  if (beacon && combo.length < maxSlots) combo.push(beacon);
+
+  const readyToBoost = !homePhys.isVirt && !homePhys.isEnl && (prestige.status === 'ready' || (prestige.gainPct >= 15 && homePhys.habPct >= 40));
+  if (!readyToBoost || !combo.length) {
+    return {
+      active: false,
+      readyToBoost: false,
+      combo: [],
+      summary: combo.length ? `שמור בוסטים לרגע שלפני Prestige (${combo.map(x => x.name).join(' + ')})` : 'שמור בוסטים נדירים (50x/500x) לאירועי 2x Prestige',
+      detail: 'הבוסטים הנדירים שמורים אוטומטית (נשמר לפחות עותק רזרבי במלאי).'
+    };
+  }
+
+  const setNames = (art.setActivePrestige || []).map(x => x.name).join(' + ') || 'הכי טוב במלאי';
+  return {
+    active: false,
+    readyToBoost: true,
+    combo,
+    summary: `לפני Prestige: הפעל ${combo.map(x => x.name).join(' + ')}`,
+    detail: `הרכב ${setNames}, הרץ תרנגולות ידנית כל זמן הבוסט, ואז בצע Prestige (בוסטים נדירים שמורים בצד).`
+  };
+}
+
 export function buildOptimalNextSteps(state, manualOpts = {}) {
   const b = state.backup || {};
   const g = b.game || {};
@@ -268,6 +334,12 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     });
   }
 
+  const readyToAdvanceEgg = !!(eggProg.canUpgradeEgg && !eggProg.stopForFuel);
+  const prestigeBoosts = planHomePrestigeBoosts(b, homeFarm, homePhys, prestige, art, events);
+  if (prestigeBoosts.active || (prestigeBoosts.readyToBoost && !readyToAdvanceEgg)) {
+    actions.push({ prio: prestigeBoosts.active ? 10 : 13, sec: 'prestige', title: prestigeBoosts.summary, detail: prestigeBoosts.detail });
+  }
+
   // Prestige milestone / wall
   if (prestige.status === 'ready') {
     actions.push({ prio: 12, sec: 'prestige', title: prestige.title, detail: prestige.reason });
@@ -280,8 +352,6 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   if (ships.freeSlots > 0 && (ships.recommendedAction.type === 'LAUNCH_BEST' || ships.recommendedAction.type === 'LAUNCH_SAFE_FALLBACK')) {
     actions.push({ prio: 16, sec: 'ships', title: ships.recommendedAction.title, detail: ships.recommendedAction.detail });
   }
-
-  const readyToAdvanceEgg = !!(eggProg.canUpgradeEgg && !eggProg.stopForFuel);
 
   // Home Farm Artifact Set check (Drones during drone event, otherwise Passive Home)
   const droneEv = (events?.droneMultiplier || 1) > 1;
@@ -385,6 +455,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     contracts,
     eggProg,
     prestige,
+    prestigeBoosts,
     endgame,
     actions
   };

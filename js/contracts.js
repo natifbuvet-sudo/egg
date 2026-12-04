@@ -213,12 +213,15 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
     }
   } else if (!cPhys || cPhys.habPct < 80) {
     stage = 'FILL_HABS';
-    if (best1000x && bestBeacon10x && maxBoostSlots >= 2) {
+    const isPrioContract = !!(pointsOnly || c.contract?.seasonId);
+    const canSpend1000x = best1000x && bestBeacon10x && (isPrioContract ? best1000x.count > 1 : best1000x.count > 2);
+    const canSpend100x = best100x && (isPrioContract || best100x.count > 1);
+    if (canSpend1000x && maxBoostSlots >= 2) {
       combo.push({ ...best1000x, useQty: 1, tokens: getBoostTokenCost(best1000x.id) });
       combo.push({ ...bestBeacon10x, useQty: 1, tokens: getBoostTokenCost(bestBeacon10x.id) });
-    } else if (best100x) {
+    } else if (canSpend100x) {
       combo.push({ ...best100x, useQty: 1, tokens: getBoostTokenCost(best100x.id) });
-      if (bestBeacon2x && combo.length < maxBoostSlots) combo.push({ ...bestBeacon2x, useQty: 1, tokens: getBoostTokenCost(bestBeacon2x.id) });
+      if (bestBeacon2x && bestBeacon2x.count > 1 && combo.length < maxBoostSlots) combo.push({ ...bestBeacon2x, useQty: 1, tokens: getBoostTokenCost(bestBeacon2x.id) });
     } else if (best10xFree) {
       combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
     }
