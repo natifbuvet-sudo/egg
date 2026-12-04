@@ -347,7 +347,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
   if (curSeasonNorm) {
     for (const [cid, ac] of Object.entries(archivedMap)) {
       if (activeIds.has(cid) || availMap.has(cid)) continue;
-      const acSid = normSeason(ac.evaluation?.seasonId || ac.contract?.seasonId || '');
+      const acSid = normSeason(ac.contract?.seasonId || '');
       if (acSid !== curSeasonNorm) continue;
       const niceTitle = state.periodicals?.contractNames?.[cid] || ac.contract?.name || cid.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
       availMap.set(cid, {
@@ -379,12 +379,10 @@ export function analyzeContracts(state, art, collegg, homePhys) {
     av.gradeUpgraded = !!(prevGKey && curGM > prevGM);
     av.prevGrade = prevGKey ? prevGKey.replace('GRADE_', '') : '';
     av.curGrade = curGradeKey.replace('GRADE_', '');
-    const durDays = 5;
-    const estCeiling = 18000 * curGM * (1 + durDays / 3);
-    let sc = av.isCurrentSeason ? 1000 : 100;
-    if (av.gradeUpgraded) sc += 600 * (curGM / prevGM);
-    if (av.prevCS === 0) sc += 200;
-    else if (av.prevCS < estCeiling * 0.75) sc += Math.min(400, ((estCeiling - av.prevCS) / estCeiling) * 400);
+    let sc = av.isCurrentSeason ? 1000 : 150;
+    if (av.gradeUpgraded) sc += 350 * (curGM / prevGM);
+    if (av.prevCS === 0) sc += 900;
+    else sc += Math.max(-800, 900 - av.prevCS / 22);
     av.csPotentialScore = Math.round(sc);
   }
 
