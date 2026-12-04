@@ -392,7 +392,7 @@ async function runLoad(silent = false) {
   if (!eid || isBusy) return;
   isBusy = true;
   updateBackupBar();
-  localStorage.setItem('egg_v2_eid', eid);
+  localStorage.setItem('egg_v2_eid', eid); localStorage.setItem('eid', eid);
   if (!silent) $('app').innerHTML = '<div class="card">טוען נתונים מהשרת ומחשב המלצות...</div>';
   try {
     const state = await loadAccountState(eid);
@@ -419,9 +419,10 @@ async function runLoad(silent = false) {
 if (typeof document !== 'undefined') {
   $('go').onclick = () => runLoad(false);
   $('eid').onkeydown = e => { if (e.key === 'Enter') runLoad(false); };
-  const saved = localStorage.getItem('egg_v2_eid');
+  const urlEid = new URLSearchParams(location.search).get('eid');
+  const saved = (urlEid || localStorage.getItem('egg_v2_eid') || localStorage.getItem('eid') || '').trim();
   if (saved) {
     $('eid').value = saved;
-    runLoad();
+    runLoad(false);
   }
 }
