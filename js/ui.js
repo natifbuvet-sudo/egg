@@ -21,6 +21,11 @@ function hrs(sec) {
   return `${(s / 86400).toFixed(1)} ימים`;
 }
 
+function barHtml(pct, cls = '', sm = false) {
+  const w = Math.max(0, Math.min(100, Number(pct) || 0)).toFixed(1);
+  return `<div class="prog-bar${sm ? ' sm' : ''}"><div class="prog-fill ${cls}" style="width:${w}%"></div></div>`;
+}
+
 function getManualCollegg() {
   try { return JSON.parse(localStorage.getItem('egg_v2_collegg') || '{}') || {}; } catch (_) { return {}; }
 }
@@ -30,7 +35,7 @@ let activeTab = 'home';
 
 export function renderTabHome(plan, state) {
   const hero = plan.actions[0];
-  const rest = plan.actions.slice(1, 7);
+  const rest = plan.actions.slice(1, 6);
   const p = plan.homePhys;
   const ep = plan.eggProg;
   const pr = plan.prestige;
@@ -58,6 +63,9 @@ export function renderTabHome(plan, state) {
     ? infraAlerts.map(a => `<div class="banner warn"><b>${esc(a.title)}</b><small>${esc(a.detail)}</small></div>`).join('')
     : '';
 
+  const shipCls = p.rawShipUtilPct >= 98 ? 'err' : p.rawShipUtilPct >= 85 ? 'warn' : '';
+  const habCls = p.habPct >= 95 ? 'err' : p.habPct >= 80 ? 'warn' : '';
+
   const vEggsHtml = v.perEgg.map(e => `• <b>${esc(e.name)}:</b> ${e.eot} EoT <small>(${esc(e.facility)})</small>`).join('<br>');
   const showVirtueProminent = v.totalEoT > 0 || p.isVirt || p.isEnl || se >= 5e16;
   const virtueInner = `
@@ -84,12 +92,27 @@ export function renderTabHome(plan, state) {
     <div class="card">
       <h3>מצב חווה ו-Prestige <small>${esc(ep.curName)}</small></h3>
       ${fuelWarn}
-      <div class="row-kv"><span>כסף זמין בחווה</span><b>${fmt(p.cash)}</b></div>
-      <div class="row-kv"><span>שווי חווה / יעד ל-${esc(ep.nextName || 'מקס')}</span><b>${fmt(p.farmValue)}${ep.reqUpgradeFV ? ` / ${fmt(ep.reqUpgradeFV)}` : ''} (${ep.pct.toFixed(1)}%)</b></div>
-      <div class="prog-bar"><div class="prog-fill" style="width:${Math.min(100, ep.pct).toFixed(1)}%"></div></div>
-      <div class="row-kv"><span>Prestige צבור</span><b>+${fmt(pr.unclaimedSE)} SE (+${pr.gainPct.toFixed(1)}%)</b></div>
-      <div class="row-kv"><span>הטלה מול משלוח</span><b>${fmt(p.layRatePerHour)}/ש׳ | משלוח ${fmt(p.shipCapPerHour)}/ש׳ (${p.rawShipUtilPct.toFixed(0)}%)</b></div>
-      <div class="row-kv"><span>לולים / סיילואים</span><b>${fmt(p.estPopNow)} / ${fmt(p.maxCap)} (${p.habPct.toFixed(1)}%) • ${(p.maxSiloMins / 60).toFixed(1)} ש׳</b></div>
+      <div class="kpi-grid">
+        <div class="kpi"><small>כסף זמין בחווה</small><b>${fmt(p.cash)}</b></div>
+        <div class="kpi"><small>Prestige צבור</small><b>+${fmt(pr.unclaimedSE)} SE (${pr.gainPct >= 0 ? '+' : ''}${pr.gainPct.toFixed(1)}%)</b></div>
+        <div class="kpi">
+          <small>הטלה מול משלוח (${p.rawShipUtilPct.toFixed(0)}%)</small>
+          <b>${fmt(p.layRatePerHour)} / ${fmt(p.shipCapPerHour)}</b>
+          ${barHtml(p.rawShipUtilPct, shipCls, true)}
+        </div>
+        <div class="kpi">
+          <small>לולים (${p.habPct.toFixed(0)}%) • ${(p.maxSiloMins / 60).toFixed(1)} ש׳ סיילו</small>
+          <b>${fmt(p.estPopNow)} / ${fmt(p.maxCap)}</b>
+          ${barHtml(p.habPct, habCls, true)}
+        </div>
+      </div>
+      <div class="prog-wrap">
+        <div class="prog-head">
+          <span>התקדמות ל-${esc(ep.nextName || 'מקס')}: <b>${fmt(p.farmValue)}</b>${ep.reqUpgradeFV ? ` / ${fmt(ep.reqUpgradeFV)}` : ''}</span>
+          <b>${ep.pct.toFixed(1)}%</b>
+        </div>
+        ${barHtml(ep.pct)}
+      </div>
       <div class="sub">${esc(pr.reason)}</div>
     </div>
 
@@ -114,7 +137,7 @@ export function renderTabContracts(plan) {
     ? cData.activeList.map(c => {
         const manShip = getManualContractMods()[c.id]?.SHIPPING_CAPACITY ?? 1;
         const coopLine = c.liveCoop
-          ? `<div class="sub">קו-אופ <b>${esc(c.coop)}</b>: ${c.liveCoop.pctDone.toFixed(0)}%${c.liveCoop.etaSec > 0 ? ` • סיום משוער בעוד ${hrs(c.liveCoop.etaSec)}` : ''}</div>`
+          ? `<div class="sub">קו-אופ <b>${esc(c.coop)}</b>: ${c.liveCoop.pctDone.toFixed(0)}%${c.liveCoop.etaSec > 0 ? ` • סיום משוער בעוד ${hrs(c.liveCoop.etaSec)}` : ''}</div>${barHtml(c.liveCoop.pctDone, '', true)}`
           : (c.coop ? `<div class="sub">קו-אופ: <b>${esc(c.coop)}</b></div>` : '<div class="sub">עדיין ללא קו-אופ</div>');
         return `
           <div class="item-box">
@@ -170,8 +193,13 @@ export function renderTabContracts(plan) {
       <h3>סלוטים ועונה (${esc(seas.seasonName)}) <small>${sl.slotsUsed}/${sl.maxSlots} תפוסים</small></h3>
       ${sl.inGoldenWindow ? '<div class="banner do"><b>חלון זהב פתוח!</b><small>חוזה חדש יצא לפני פחות מ-6 שעות — זמן מצוין להצטרף לקבוצה פעילה.</small></div>' : ''}
       ${sl.nextDrop ? `<div class="row-kv"><span>שחרור החוזה הבא</span><b>${esc(sl.nextDrop.shortLabel)} (בעוד ${hrs(sl.nextDrop.secsLeft)})</b></div>` : ''}
-      <div class="row-kv"><span>עונה (${esc(seas.startGrade)} → ${esc(seas.grade)}) • PE: ${fmt(seas.peTargetCS)}${seas.earnedCS >= seas.peTargetCS ? ' ✓' : ''} • סוף עונה: ${fmt(seas.maxTargetCS)}${seas.earnedCS >= seas.maxTargetCS ? ' ✓' : ''}</span><b>${fmt(seas.earnedCS)} CS</b></div>
-      <div class="prog-bar"><div class="prog-fill" style="width:${seasPct.toFixed(1)}%"></div></div>
+      <div class="prog-wrap">
+        <div class="prog-head">
+          <span>עונה (${esc(seas.startGrade)} → ${esc(seas.grade)}) • PE: ${fmt(seas.peTargetCS)}${seas.earnedCS >= seas.peTargetCS ? ' ✓' : ''} • סוף עונה: ${fmt(seas.maxTargetCS)}${seas.earnedCS >= seas.maxTargetCS ? ' ✓' : ''}</span>
+          <b>${fmt(seas.earnedCS)} CS</b>
+        </div>
+        ${barHtml(seasPct)}
+      </div>
     </div>
 
     <div class="card">
@@ -191,15 +219,29 @@ export function renderTabShipsArt(plan) {
   const ar = plan.art;
 
   const activeMissions = (sh.activeMissions || []).map(m =>
-    `<div class="row-kv"><span>${esc(m.shipName || m.ship || '')} (${esc(m.durLabel || m.duration || '')})</span><b>${m.ready ? 'מוכן לאיסוף!' : hrs(m.secsLeft)}</b></div>`
+    `<div class="row-kv"><span>${esc(m.shipName || m.ship || '')} (${esc(m.durLabel || m.duration || '')})</span><b>${m.ready ? '<span class="badge ok">מוכן לאיסוף!</span>' : hrs(m.secsLeft)}</b></div>`
   ).join('') || '<div class="sub">אין ספינות בטיסה כרגע.</div>';
 
+  const tankTotal = sh.tank?.total || 0;
+  const tankCap = sh.tank?.capacity || 2e9;
+  const tankPct = Math.min(100, (tankTotal / Math.max(1, tankCap)) * 100);
   const tankList = (sh.tank?.allStoredEggs || [])
     .map(e => `${esc(e.name)}: ${fmt(e.amount)}`).join(' • ') || 'מיכל ריק';
 
   const nu = sh.nextUnlock;
-  const nextShipLine = nu
-    ? `<div class="row-kv"><span>יעד שחרור הבא: ${esc(nu.name)}</span><b>${nu.missingLaunches > 0 ? `${nu.missingLaunches} שיגורים` : 'שיגורים הושלמו'}${nu.missingSE > 0 ? ` • +${fmt(nu.missingSE)} SE` : ''}</b></div>`
+  const nextShipBlock = nu
+    ? (() => {
+        const lPct = nu.reqLaunches > 0 ? Math.min(100, (nu.curLaunches / nu.reqLaunches) * 100) : 100;
+        return `
+          <div class="prog-wrap">
+            <div class="prog-head">
+              <span>יעד שחרור הבא: <b>${esc(nu.name)}</b></span>
+              <b>${nu.missingLaunches > 0 ? `חסרים ${nu.missingLaunches} שיגורים` : 'שיגורים ✓'}${nu.missingSE > 0 ? ` • +${fmt(nu.missingSE)} SE` : ''}</b>
+            </div>
+            ${barHtml(lPct, nu.missingLaunches === 0 ? '' : 'warn')}
+          </div>
+        `;
+      })()
     : '<div class="sub">כל הספינות פתוחות!</div>';
 
   const formatSet = items => (items || []).map(x => `${x.name || x.title || ''} ${x.tierLabel || x.tier || ''}${x.rarityLabel || ''}`.trim()).filter(Boolean).join(' + ') || 'אין במלאי';
@@ -220,8 +262,14 @@ export function renderTabShipsArt(plan) {
         <small>${esc(sh.recommendedAction?.detail || '')}${sh.tankFillPlan?.summary ? ` • ${esc(sh.tankFillPlan.summary)}` : ''}</small>
       </div>
       ${activeMissions}
-      ${nextShipLine}
-      <div class="row-kv"><span>מיכל דלק (${fmt(sh.tank?.total || 0)} / ${fmt(sh.tank?.capacity || 2e9)})</span><b>${esc(tankList)}</b></div>
+      ${nextShipBlock}
+      <div class="prog-wrap">
+        <div class="prog-head">
+          <span>מיכל דלק (${esc(tankList)})</span>
+          <b>${fmt(tankTotal)} / ${fmt(tankCap)} (${tankPct.toFixed(0)}%)</b>
+        </div>
+        ${barHtml(tankPct)}
+      </div>
     </div>
 
     <div class="card">
@@ -237,12 +285,15 @@ export function renderTabEconomy(plan, state) {
   const ge = plan.epicGE.geRecommendation;
   const col = computeColleggtibles(state.backup, state.periodicals, getManualCollegg());
   const manualCol = getManualCollegg();
-
   const dimLabels = {
     SHIPPING_CAPACITY: 'משלוח', AWAY_EARNINGS: 'רווח אופליין', INTERNAL_HATCHERY_RATE: 'IHR',
     EARNINGS: 'רווחים', VEHICLE_COST: 'עלות רכבים', EGG_LAYING_RATE: 'הטלה',
     RESEARCH_COST: 'עלות מחקר', HAB_COST: 'עלות לולים', HAB_CAPACITY: 'קיבולת לולים'
   };
+
+  const nextCost = plan.epicGE.buyList?.[0]?.sum || plan.epicGE.topPriority?.[0]?.p || 0;
+  const gePct = nextCost > 0 ? Math.min(100, (plan.epicGE.availGE / nextCost) * 100) : 100;
+
   const epicTop = (plan.epicGE.buyList || []).slice(0, 5).map(item =>
     `<div class="row-kv"><span>${esc(item.r?.name || '')} (${item.from}→${item.to}/${item.r?.levels || '?'})</span><b>${fmt(item.sum)} GE</b></div>`
   ).join('') || ((plan.epicGE.topPriority || []).slice(0, 5).map(row =>
@@ -276,6 +327,7 @@ export function renderTabEconomy(plan, state) {
         <b>${esc(ge.title)}</b>
         <small>${esc(ge.detail)}</small>
       </div>
+      ${nextCost > 0 ? `<div class="prog-wrap"><div class="prog-head"><span>תקציב מול עלות שדרוג</span><b>${fmt(plan.epicGE.availGE)} / ${fmt(nextCost)} GE</b></div>${barHtml(gePct)}</div>` : ''}
       ${epicTop}
     </div>
 
@@ -309,10 +361,10 @@ function renderAll(state) {
   $('app').innerHTML = `
     ${pillsHtml}
     <nav class="tabs">
-      <button class="tab ${activeTab === 'home' ? 'active' : ''}" data-tab="home">הצעד הבא</button>
-      <button class="tab ${activeTab === 'contracts' ? 'active' : ''}" data-tab="contracts">חוזים (${plan.contracts.activeList.length})</button>
-      <button class="tab ${activeTab === 'ships' ? 'active' : ''}" data-tab="ships">ספינות וציוד</button>
-      <button class="tab ${activeTab === 'econ' ? 'active' : ''}" data-tab="econ">כלכלה ו-GE</button>
+      <button class="tab ${activeTab === 'home' ? 'active' : ''}" data-tab="home">🎯 הצעד הבא</button>
+      <button class="tab ${activeTab === 'contracts' ? 'active' : ''}" data-tab="contracts">📜 חוזים (${plan.contracts.activeList.length})</button>
+      <button class="tab ${activeTab === 'ships' ? 'active' : ''}" data-tab="ships">🚀 ספינות</button>
+      <button class="tab ${activeTab === 'econ' ? 'active' : ''}" data-tab="econ">💎 כלכלה</button>
     </nav>
     <section id="pane-home" class="pane ${activeTab === 'home' ? 'active' : ''}">${renderTabHome(plan, state)}</section>
     <section id="pane-contracts" class="pane ${activeTab === 'contracts' ? 'active' : ''}">${renderTabContracts(plan)}</section>
@@ -393,7 +445,8 @@ async function runLoad(silent = false) {
   if (!eid || isBusy) return;
   isBusy = true;
   updateBackupBar();
-  localStorage.setItem('egg_v2_eid', eid); localStorage.setItem('eid', eid);
+  localStorage.setItem('egg_v2_eid', eid);
+  localStorage.setItem('eid', eid);
   if (!silent) $('app').innerHTML = '<div class="card">טוען נתונים מהשרת ומחשב המלצות...</div>';
   try {
     const state = await loadAccountState(eid);
