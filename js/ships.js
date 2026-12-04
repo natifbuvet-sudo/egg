@@ -244,6 +244,26 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
     ? fuelBreakdown.every(fb => fb.missingAmt === 0 || fb.onEgg)
     : (reqFuels.length === 1 && reqFuels[0] === curEgg);
 
+  const holdShipForSE = isAuto && !!nextShip && missingLaunches === 0 && missingSE > 0 && unlockedIdx < 9 && !((events.missionCapacityMultiplier || 1) > 1);
+
+  // Check if a lower ship can launch right now from existing tank fuel without touching shared fuels of nextShip
+  let safeFallbackShip = null;
+  if (!canFuelNow && hasFuelTank && freeSlots > 0) {
+    const nextFuels = nextMeta ? Object.keys(nextMeta.fuels[(nextShip === 'ATREGGIES' || nextShip === 'HENERPRISE') ? 'EXTENDED' : 'SHORT'] || {}) : [];
+    for (let fi = tIdx - 1; fi >= 0; fi--) {
+      const fk = SHIP_ORDER[fi];
+      const fm = SHIP_META[fk];
+      const fMap = fm.fuels.SHORT || {};
+      const fKeys = Object.keys(fMap);
+      if (fKeys.some(k => nextFuels.includes(k))) continue; // don't burn next ship's fuel!
+      const launches = Math.min(...fKeys.map(k => Math.floor((tank[EGG_ORDER.indexOf(k)] || 0) / (fMap[k] || 1))));
+      if (launches > 0 && physics.cash >= fm.fundCost) {
+        safeFallbackShip = { ship: fk, name: fm.name, launches, fundCost: fm.fundCost, fuels: fKeys.map(k => EGG_NAMES[k] || k).join(', ') };
+        break;
+      }
+    }
+  }
+
   return {
     launchpadUnlocked,
     hasFuelTank,
@@ -280,7 +300,9 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
       allStoredEggs: EGG_ORDER.map((eg, i) => ({ egg: eg, name: EGG_NAMES[eg], amount: tank[i] || 0 })).filter(x => x.amount > 0)
     },
     missingBelow,
-    needsPrestigeForFuel: missingBelow.length > 0 && !canFuelNow && !isVirt,
+    holdShipForSE,
+    safeFallbackShip,
+    needsPrestigeForFuel: missingBelow.length > 0 && !canFuelNow && !isVirt && !holdShipForSE,
     nextFuelAdvice,
     activeMissions,
     readyCount,
