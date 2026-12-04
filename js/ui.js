@@ -84,7 +84,8 @@ export function renderTabHome(plan, state) {
     <div class="card">
       <h3>מצב חווה ו-Prestige <small>${esc(ep.curName)}</small></h3>
       ${fuelWarn}
-      <div class="row-kv"><span>התקדמות לביצה הבאה (${esc(ep.nextName || 'מקס')})</span><b>${ep.pct.toFixed(1)}%</b></div>
+      <div class="row-kv"><span>כסף זמין בחווה</span><b>${fmt(p.cash)}</b></div>
+      <div class="row-kv"><span>שווי חווה / יעד ל-${esc(ep.nextName || 'מקס')}</span><b>${fmt(p.farmValue)}${ep.reqUpgradeFV ? ` / ${fmt(ep.reqUpgradeFV)}` : ''} (${ep.pct.toFixed(1)}%)</b></div>
       <div class="prog-bar"><div class="prog-fill" style="width:${Math.min(100, ep.pct).toFixed(1)}%"></div></div>
       <div class="row-kv"><span>Prestige צבור</span><b>+${fmt(pr.unclaimedSE)} SE (+${pr.gainPct.toFixed(1)}%)</b></div>
       <div class="row-kv"><span>הטלה מול משלוח</span><b>${fmt(p.layRatePerHour)}/ש׳ | משלוח ${fmt(p.shipCapPerHour)}/ש׳ (${p.rawShipUtilPct.toFixed(0)}%)</b></div>
