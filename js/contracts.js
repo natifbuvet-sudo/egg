@@ -340,7 +340,60 @@ export function analyzeContracts(state, art, collegg, homePhys) {
   }
   for (const k of serverContracts) addAvail(k, false);
 
-  const availList = Array.from(availMap.values()).sort((a, b2) => a.prio - b2.prio);
+  // Also include completed contracts from the CURRENT SEASON in archive (seasonal contracts stay replayable for CS all season!)
+  const curSeasonRaw = state.periodicals?.currentSeason?.id || '';
+  const normSeason = s => String(s || '').toLowerCase().trim().replace(/[\s-]+/g, '_');
+  const curSeasonNorm = normSeason(curSeasonRaw);
+  if (curSeasonNorm) {
+    for (const [cid, ac] of Object.entries(archivedMap)) {
+      if (activeIds.has(cid) || availMap.has(cid)) continue;
+      const acSid = normSeason(ac.evaluation?.seasonId || ac.contract?.seasonId || '');
+      if (acSid !== curSeasonNorm) continue;
+      const niceTitle = state.periodicals?.contractNames?.[cid] || ac.contract?.name || cid.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+      availMap.set(cid, {
+        id: cid,
+        name: niceTitle,
+        prio: 3,
+        isReplay: true,
+        isCurrentSeason: true,
+        seasonId: curSeasonRaw,
+        hasPE: false,
+        colNeed: false,
+        rewardsText: '',
+        joinLeftSec: 0,
+        maxCoop: ac.contract?.maxCoopSize || 0,
+        prevCS: Number(ac.evaluation?.cxp || ac.cxp || 0)
+      });
+    }
+  }
+
+  // Score Points Replay candidates by CS improvement potential (Current Season + Grade Upgrade + low prevCS)
+  const gradeMult = { GRADE_C: 1, GRADE_B: 2, GRADE_A: 3.5, GRADE_AA: 5, GRADE_AAA: 7 };
+  const curGradeKey = b.contracts?.lastGraded || (activeList[0]?.grade ? `GRADE_${activeList[0].grade}` : 'GRADE_B');
+  const curGM = gradeMult[curGradeKey] || 2;
+  for (const av of availMap.values()) {
+    if (!av.isReplay) { av.csPotentialScore = 0; continue; }
+    const arch = archivedMap[av.id];
+    const prevGKey = arch?.grade || '';
+    const prevGM = gradeMult[prevGKey] || curGM;
+    av.gradeUpgraded = !!(prevGKey && curGM > prevGM);
+    av.prevGrade = prevGKey ? prevGKey.replace('GRADE_', '') : '';
+    av.curGrade = curGradeKey.replace('GRADE_', '');
+    const durDays = 5;
+    const estCeiling = 18000 * curGM * (1 + durDays / 3);
+    let sc = av.isCurrentSeason ? 1000 : 100;
+    if (av.gradeUpgraded) sc += 600 * (curGM / prevGM);
+    if (av.prevCS === 0) sc += 200;
+    else if (av.prevCS < estCeiling * 0.75) sc += Math.min(400, ((estCeiling - av.prevCS) / estCeiling) * 400);
+    av.csPotentialScore = Math.round(sc);
+  }
+
+  const availList = Array.from(availMap.values()).sort((a, b2) => {
+    if (a.prio !== b2.prio) return a.prio - b2.prio;
+    return (b2.csPotentialScore || 0) - (a.csPotentialScore || 0);
+  });
+  const bestReplay = availList.find(x => x.isReplay && !x.guardWarning) || availList.find(x => x.isReplay);
+  if (bestReplay) bestReplay.isBestReplay = true;
 
   // Slot guard
   const maxSlots = 4;

@@ -82,9 +82,9 @@ function renderAll(state) {
         <div class="sub-box">
           <div class="row-kv" style="border-top:0">
             <b>${esc(av.name)}</b>
-            <span class="tag ${av.prio === 1 ? 'ok' : 'wait'}">${av.colNeed ? 'Colleggtible' : av.hasPE ? 'PE' : av.isReplay ? 'Points Replay' : 'פרסים'}</span>
+            <span class="tag ${av.prio === 1 ? 'ok' : 'wait'}">${av.isReplay ? 'Points Replay' : (av.colNeed ? 'Colleggtible' : av.hasPE ? 'PE' : 'פרסים')}</span>
           </div>
-          ${av.isReplay ? `<div class="sub">חוזה חוזר לשיפור ניקוד (CS)${av.prevCS > 0 ? ` • שיא קודם: <b>${fmt(av.prevCS)} CS</b>` : ''}</div>` : (av.rewardsText ? `<div class="sub">פרסים: ${esc(av.rewardsText)}</div>` : '')}
+          ${av.isReplay ? `<div class="sub">${av.isBestReplay ? '<b style="color:#6dd58c">★ מומלץ ל-Points Replay</b> • ' : ''}${av.isCurrentSeason ? 'עונתי (Fall 2026) • ' : ''}${av.gradeUpgraded ? `שדרוג דרגה ${esc(av.prevGrade)} → ${esc(av.curGrade)} • ` : ''}${av.prevCS > 0 ? `שיא קודם: <b>${fmt(av.prevCS)} CS</b>` : 'ללא שיא קודם'}</div>` : (av.rewardsText ? `<div class="sub">פרסים: ${esc(av.rewardsText)}</div>` : '')}
           ${av.guardWarning ? `<div class="sub" style="color:#f5b82e">⚠ ${esc(av.guardWarning)}</div>` : ''}
         </div>
       `).join('')
