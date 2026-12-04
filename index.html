@@ -3,52 +3,80 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Egg Inc V2 — שלב 7: מנוע העל (EoT)</title>
+  <title>Egg Inc V2 — יועץ חכם לביצי האמת (EoT)</title>
   <style>
-    :root { --bg:#12151d; --s:#1b2030; --ink:#eceef5; --mut:#9aa3b8; --line:#2c3348; --acc:#7b9bff; --y:#f5b82e; }
+    :root {
+      --bg:#0f131c; --s:#181e2c; --s2:#21283a; --ink:#eef1f8; --mut:#98a3ba;
+      --line:#2b344b; --acc:#7b9bff; --y:#f5b82e; --ok:#4ade80; --warn:#fbbf24; --err:#ff8a80;
+    }
     * { box-sizing:border-box; }
     body { margin:0; background:var(--bg); color:var(--ink); font-family:system-ui,"Segoe UI",Arial,sans-serif; font-size:15px; line-height:1.45; }
-    main { max-width:580px; margin:0 auto; padding:14px 12px 40px; }
-    header { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
-    h1 { font-size:1.05rem; margin:0; }
-    .ver { font-size:.75rem; background:var(--s); border:1px solid var(--line); padding:2px 8px; border-radius:6px; color:var(--mut); }
+    main { max-width:680px; margin:0 auto; padding:12px 12px 48px; }
+    header { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; }
+    h1 { font-size:1.08rem; margin:0; }
+    .ver { font-size:.74rem; background:var(--s); border:1px solid var(--line); padding:2px 8px; border-radius:6px; color:var(--mut); white-space:nowrap; }
     .bar { display:flex; gap:8px; margin-bottom:10px; }
-    input { flex:1; background:var(--s); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:7px 10px; font:inherit; }
-    button { background:var(--acc); color:#0f1320; border:0; border-radius:8px; padding:8px 14px; font:inherit; font-weight:700; cursor:pointer; }
+    input, select { background:var(--s); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:7px 10px; font:inherit; }
+    input { flex:1; min-width:0; }
+    button { background:var(--acc); color:#0d1220; border:0; border-radius:8px; padding:8px 14px; font:inherit; font-weight:700; cursor:pointer; }
+    button:hover { opacity:.92; }
+    .btn-sm { padding:4px 9px; font-size:.77rem; border-radius:6px; }
+    .btn-ghost { background:var(--s2); color:var(--ink); border:1px solid var(--line); }
     .btn-full { width:100%; margin:8px 0; }
-    .hero { background:#232b42; border-radius:14px; padding:14px 15px; margin:10px 0; border-inline-start:6px solid var(--y); }
+    .pills { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+    .pill { background:var(--s); border:1px solid var(--line); border-radius:999px; padding:3px 10px; font-size:.78rem; color:var(--mut); }
+    .pill b { color:var(--ink); }
+    .tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-bottom:12px; position:sticky; top:0; background:var(--bg); padding:6px 0; z-index:10; }
+    .tab { background:var(--s); color:var(--mut); border:1px solid var(--line); border-radius:9px; padding:8px 4px; font-size:.82rem; font-weight:700; text-align:center; cursor:pointer; }
+    .tab.active { background:var(--acc); color:#0d1220; border-color:var(--acc); }
+    .pane { display:none; }
+    .pane.active { display:block; }
+    .hero { background:linear-gradient(135deg,#222b44,#1b2236); border-radius:14px; padding:14px 15px; margin-bottom:10px; border-inline-start:6px solid var(--y); }
     .hero small { display:block; color:var(--y); font-weight:700; font-size:.76rem; margin-bottom:4px; }
-    .hero h2 { margin:0 0 6px; font-size:1.15rem; }
+    .hero h2 { margin:0 0 6px; font-size:1.14rem; }
     .hero p { margin:0; opacity:.92; font-size:.87rem; }
     .step-list { list-style:none; padding:0; margin:0 0 10px; }
     .step-list li { background:var(--s); border:1px solid var(--line); border-radius:10px; padding:9px 11px; margin-bottom:7px; }
-    .step-list li b { display:block; font-size:.9rem; }
+    .step-list li b { display:block; font-size:.89rem; }
     .step-list li small { color:var(--mut); font-size:.81rem; display:block; margin-top:2px; }
     .num { display:inline-block; background:var(--line); padding:0 6px; border-radius:5px; font-size:.73rem; margin-inline-end:6px; }
-    .card { background:var(--s); border:1px solid var(--line); border-radius:12px; padding:11px 13px; margin-bottom:10px; }
-    .card h3 { margin:0 0 8px; font-size:.95rem; }
+    .card { background:var(--s); border:1px solid var(--line); border-radius:12px; padding:12px 13px; margin-bottom:10px; }
+    .card h3 { margin:0 0 8px; font-size:.95rem; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .card h3 small { color:var(--mut); font-weight:500; font-size:.78rem; }
     .row-kv { display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-top:1px solid var(--line); font-size:.85rem; }
     .row-kv:first-of-type { border-top:0; }
-    .sub { font-size:.79rem; color:var(--mut); margin:4px 0; }
+    .sub { font-size:.8rem; color:var(--mut); margin:4px 0; }
+    .prog-bar { height:8px; background:var(--bg); border-radius:999px; overflow:hidden; margin:6px 0; border:1px solid var(--line); }
+    .prog-fill { height:100%; background:linear-gradient(90deg,var(--acc),var(--ok)); }
     .banner { border-radius:8px; padding:8px 10px; margin:6px 0; border:1px solid var(--line); background:var(--bg); }
+    .banner.do { border-color:#2e6b48; background:#14281e; }
+    .banner.warn { border-color:#6b5222; background:#261f12; }
     .banner b { display:block; font-size:.86rem; }
-    .banner small { color:var(--mut); font-size:.78rem; }
-    .err { color:#ff8a80; font-weight:600; }
+    .banner small { color:var(--mut); font-size:.79rem; display:block; margin-top:2px; }
+    .badge { display:inline-block; padding:1px 7px; border-radius:999px; font-size:.72rem; font-weight:700; background:var(--s2); border:1px solid var(--line); color:var(--ink); }
+    .badge.ok { background:#183a27; border-color:#2f7d52; color:var(--ok); }
+    .badge.y { background:#33270d; border-color:#785b1c; color:var(--y); }
+    .badge.acc { background:#1e2a4a; border-color:#4461ad; color:#b8cbff; }
+    .item-box { background:var(--bg); border:1px solid var(--line); border-radius:9px; padding:9px 10px; margin-bottom:7px; }
+    .item-top { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+    details.card summary { cursor:pointer; font-weight:700; font-size:.9rem; color:var(--mut); }
+    details.card[open] summary { color:var(--ink); margin-bottom:8px; }
+    .err { color:var(--err); font-weight:600; }
   </style>
 </head>
 <body>
   <main>
     <header>
-      <h1>Egg Inc V2 — שלב 7 (מנוע העל ל-EoT)</h1>
-      <span class="ver">Stage 7</span>
+      <h1>Egg Inc V2 — יועץ חכם לביצי האמת</h1>
+      <span class="ver">V2.0</span>
     </header>
     <div class="bar">
       <input id="eid" placeholder="הזן EID (מתחיל ב-EI)" autocomplete="off" aria-label="EID">
-      <button id="go">חשב צעד הבא</button>
+      <button id="go">טען / רענן</button>
     </div>
-    <div id="out"></div>
+    <div id="app"></div>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/protobufjs@7.2.6/dist/protobuf.min.js"></script>
-  <script type="module" src="./js/stage7.js"></script>
+  <script type="module" src="./js/ui.js"></script>
 </body>
 </html>
