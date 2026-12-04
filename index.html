@@ -72,12 +72,15 @@
 <body>
   <main>
     <header>
-      <h1>Egg Inc V2 — יועץ חכם לביצי האמת</h1>
-      <span class="ver">V2.0</span>
+      <h1>Egg Inc V2 <span class="ver">V2.0</span></h1>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <button class="btn-sm btn-ghost" id="btn-ref" title="רענן עכשיו">↻ רענן</button>
+        <button class="btn-sm btn-ghost" id="btn-eid" title="החלף / ערוך EID">EID</button>
+      </div>
     </header>
-    <div class="bar">
+    <div class="bar" id="eid-bar">
       <input id="eid" placeholder="הזן EID (מתחיל ב-EI)" autocomplete="off" aria-label="EID">
-      <button id="go">טען / רענן</button>
+      <button id="go">טען</button>
     </div>
     <div id="backup-bar" class="backup-bar" style="display:none"></div>
     <div id="app"></div>
