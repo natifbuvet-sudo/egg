@@ -439,6 +439,11 @@ export function renderTabEconomy(plan, state) {
       </div>
       ${nextCost > 0 ? `<div class="prog-wrap"><div class="prog-head"><span>תקציב מול עלות שדרוג</span><b>${fmt(plan.epicGE.availGE)} / ${fmt(nextCost)} GE</b></div>${barHtml(gePct)}</div>` : ''}
       ${epicTop}
+      ${(() => {
+        const st = plan.epicGE.saveTarget;
+        if (!st || st.pureHold) return '';
+        return `<div class="sub" style="margin-top:4px">היתרה (${fmt(plan.epicGE.remGE)} GE) נשמרת עבור <b>${esc(st.r?.name || '')}</b> (${st.L}→${st.L + 1}, עולה ${fmt(st.price)} GE).</div>`;
+      })()}
     </div>
 
     <div class="card">
