@@ -82,7 +82,10 @@ function renderAll(state) {
         <div class="sub-box">
           <div class="row-kv" style="border-top:0">
             <b>${esc(av.name)}</b>
-            <span class="tag ${av.prio === 1 ? 'ok' : 'wait'}">${av.isReplay ? 'Points Replay' : (av.colNeed ? 'Colleggtible' : av.hasPE ? 'PE' : 'פרסים')}</span>
+            <span>
+              <span class="tag ${av.prio === 1 ? 'ok' : 'wait'}">${av.isReplay ? 'Points Replay' : (av.colNeed ? 'Colleggtible' : av.hasPE ? 'PE' : 'פרסים')}</span>
+              ${av.fromArchiveOnly ? `<button type="button" class="hide-btn" data-hide-rep="${esc(av.id)}" title="הסתר אם כבר פג תוקף במשחק" style="padding:1px 6px;font-size:.7rem;margin-inline-start:4px;background:var(--line);color:var(--ink)">✕</button>` : ''}
+            </span>
           </div>
           ${av.isReplay ? `<div class="sub">${av.isBestReplay ? '<b style="color:#6dd58c">★ מומלץ ל-Points Replay</b> • ' : ''}${av.isCurrentSeason ? 'עונתי (Fall 2026) • ' : ''}${av.gradeUpgraded ? `שדרוג דרגה ${esc(av.prevGrade)} → ${esc(av.curGrade)} • ` : ''}${av.prevCS > 0 ? `שיא קודם: <b>${fmt(av.prevCS)} CS</b>` : 'ללא שיא קודם'}</div>` : (av.rewardsText ? `<div class="sub">פרסים: ${esc(av.rewardsText)}</div>` : '')}
           ${av.guardWarning ? `<div class="sub" style="color:#f5b82e">⚠ ${esc(av.guardWarning)}</div>` : ''}
@@ -95,15 +98,7 @@ function renderAll(state) {
     seasonal: seas,
     activeContracts: cData.activeList.map(c => ({ id: c.id, waitingCoop: c.waitingCoop, nextStep: c.nextStep, boostPlan: c.boostPlan?.summary })),
     availContracts: cData.availList,
-    archiveInspect: (state.archive?.list || []).slice(-5).map(ac => ({
-      id: ac.contractIdentifier || ac.contract?.identifier,
-      contractKeys: Object.keys(ac.contract || {}),
-      evalSeason: ac.evaluation?.seasonId || null,
-      evalStart: ac.evaluation?.evaluationStartTime || null,
-      timeAccepted: ac.timeAccepted || null,
-      cxp: Math.round(ac.evaluation?.cxp || ac.cxp || 0)
-    })),
-    seasonKeys: Object.keys(state.periodicals?.currentSeason || {})
+
   };
 
   $('out').innerHTML = `
@@ -127,6 +122,16 @@ function renderAll(state) {
 
     <button id="copy-s6" class="btn-full">העתק נתוני שלב 6 (JSON)</button>
   `;
+
+  document.querySelectorAll('button[data-hide-rep]').forEach(btn => {
+    btn.onclick = () => {
+      let arr = [];
+      try { arr = JSON.parse(localStorage.getItem('egg_v2_hidden_replays') || '[]') || []; } catch (_) {}
+      if (!arr.includes(btn.dataset.hideRep)) arr.push(btn.dataset.hideRep);
+      localStorage.setItem('egg_v2_hidden_replays', JSON.stringify(arr));
+      if (cachedState) renderAll(cachedState);
+    };
+  });
 
   document.querySelectorAll('select[data-cmod-id]').forEach(sel => {
     sel.onchange = () => {

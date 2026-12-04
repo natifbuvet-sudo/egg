@@ -344,11 +344,18 @@ export function analyzeContracts(state, art, collegg, homePhys) {
   const curSeasonRaw = state.periodicals?.currentSeason?.id || '';
   const normSeason = s => String(s || '').toLowerCase().trim().replace(/[\s-]+/g, '_');
   const curSeasonNorm = normSeason(curSeasonRaw);
+  let hiddenReplays = [];
+  try { hiddenReplays = JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem('egg_v2_hidden_replays')) || '[]') || []; } catch (_) {}
+  const hiddenSet = new Set(hiddenReplays);
+
   if (curSeasonNorm) {
     for (const [cid, ac] of Object.entries(archivedMap)) {
-      if (activeIds.has(cid) || availMap.has(cid)) continue;
-      const acSid = normSeason(ac.contract?.seasonId || '');
+      if (activeIds.has(cid) || availMap.has(cid) || hiddenSet.has(cid)) continue;
+      const acSid = normSeason(ac.evaluation?.seasonId || ac.contract?.seasonId || '');
       if (acSid !== curSeasonNorm) continue;
+      let tAcc = Number(ac.timeAccepted || ac.evaluation?.evaluationStartTime || 0);
+      if (tAcc > 1e12) tAcc /= 1000;
+      if (tAcc > 0 && (now - tAcc) > 25 * 86400) continue;
       const niceTitle = state.periodicals?.contractNames?.[cid] || ac.contract?.name || cid.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
       availMap.set(cid, {
         id: cid,
@@ -362,7 +369,8 @@ export function analyzeContracts(state, art, collegg, homePhys) {
         rewardsText: '',
         joinLeftSec: 0,
         maxCoop: ac.contract?.maxCoopSize || 0,
-        prevCS: Number(ac.evaluation?.cxp || ac.cxp || 0)
+        prevCS: Number(ac.evaluation?.cxp || ac.cxp || 0),
+        fromArchiveOnly: true
       });
     }
   }
