@@ -281,13 +281,17 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     actions.push({ prio: 16, sec: 'ships', title: ships.recommendedAction.title, detail: ships.recommendedAction.detail });
   }
 
-  // Infrastructure alerts on Home Farm
-  for (const inf of homeInfra) {
-    actions.push({ prio: inf.level === 'alert' ? 15 : 22, sec: 'research', title: inf.title, detail: inf.detail });
+  const readyToAdvanceEgg = !!(eggProg.canUpgradeEgg && !eggProg.stopForFuel);
+
+  // Infrastructure alerts on Home Farm (skip if leaving this egg right now)
+  if (!readyToAdvanceEgg) {
+    for (const inf of homeInfra) {
+      actions.push({ prio: inf.level === 'alert' ? 15 : 22, sec: 'research', title: inf.title, detail: inf.detail });
+    }
   }
 
-  // Common Research on Home Farm
-  if (homeResPlan.affordableList.length > 0) {
+  // Common Research on Home Farm (skip if leaving this egg right now)
+  if (!readyToAdvanceEgg && homeResPlan.affordableList.length > 0) {
     const top3 = homeResPlan.affordableList.slice(0, 3).map(x => `${x.r.name} → ${x.to}`).join(' • ');
     actions.push({
       prio: 18,
