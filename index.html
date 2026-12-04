@@ -61,6 +61,11 @@
     .item-top { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
     details.card summary { cursor:pointer; font-weight:700; font-size:.9rem; color:var(--mut); }
     details.card[open] summary { color:var(--ink); margin-bottom:8px; }
+    .backup-bar { display:flex; justify-content:space-between; align-items:center; gap:8px; background:var(--s); border:1px solid var(--line); border-radius:9px; padding:6px 10px; margin-bottom:10px; font-size:.79rem; }
+    .backup-bar.stale { border-color:#785b1c; background:#241e12; }
+    .live-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--ok); margin-inline-end:6px; vertical-align:middle; }
+    .live-dot.mid { background:var(--warn); }
+    .live-dot.stale { background:var(--err); }
     .err { color:var(--err); font-weight:600; }
   </style>
 </head>
@@ -74,6 +79,7 @@
       <input id="eid" placeholder="הזן EID (מתחיל ב-EI)" autocomplete="off" aria-label="EID">
       <button id="go">טען / רענן</button>
     </div>
+    <div id="backup-bar" class="backup-bar" style="display:none"></div>
     <div id="app"></div>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/protobufjs@7.2.6/dist/protobuf.min.js"></script>
