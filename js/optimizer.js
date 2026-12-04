@@ -215,9 +215,14 @@ function analyzeEndgameAndVirtue(backup, homePhys, art, collegg) {
 function planHomePrestigeBoosts(backup, homeFarm, homePhys, prestige, art, events) {
   const g = backup.game || {};
   const maxSlots = g.permitLevel === 1 ? 5 : 2;
+  const nowSec = Date.now() / 1000;
+  let snapSec = Number(homeFarm?.lastStepTime || g.lastBackupTime || backup?.approxTime || 0);
+  if (snapSec > 1e12) snapSec /= 1000;
+  const elapsedSnap = snapSec > 1e9 ? Math.max(0, nowSec - snapSec) : 0;
   const active = (homeFarm?.activeBoosts || [])
-    .filter(ab => (ab.boostId || ab.id) && Number(ab.timeRemaining || 0) > 0)
-    .map(ab => ({ ...getBoostInfo(ab.boostId || ab.id), timeRemaining: Number(ab.timeRemaining || 0) }));
+    .map(ab => ({ id: ab.boostId || ab.id, rem: Number(ab.timeRemaining || 0) - elapsedSnap }))
+    .filter(ab => ab.id && ab.rem > 0)
+    .map(ab => ({ ...getBoostInfo(ab.id), timeRemaining: ab.rem }));
   if (active.length) {
     const desc = active.map(x => `${x.name} (${Math.max(1, Math.round(x.timeRemaining / 60))} דק׳)`).join(' + ');
     return {

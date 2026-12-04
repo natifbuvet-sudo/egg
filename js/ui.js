@@ -26,36 +26,47 @@ function barHtml(pct, cls = '', sm = false) {
   return `<div class="prog-bar${sm ? ' sm' : ''}"><div class="prog-fill ${cls}" style="width:${w}%"></div></div>`;
 }
 
+function isMobileView() {
+  return typeof window !== 'undefined' && window.innerWidth <= 640;
+}
+
 function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמינים בתקציב.', nextItems = [], totalSpent = 0) {
-  let html = '';
+  const rowHtml = (item, isNext = false) => {
+    const r = item.r || {};
+    const maxLv = Number(r.levels || 0);
+    const isMax = maxLv > 0 && item.to >= maxLv;
+    const tierTag = r.tier ? `<span class="tier-pill">T${r.tier}</span>` : '';
+    const toPart = isMax ? '<span class="badge ok">MAX</span>' : esc(item.to);
+    const waitTxt = isNext && item.activeWaitMins > 0 && isFinite(item.activeWaitMins) && item.activeWaitMins < 600
+      ? ` <small style="color:var(--mut)">(${Math.max(1, Math.round(item.activeWaitMins))} דק׳)</small>` : '';
+    return `<div class="row-kv" style="${isNext ? 'opacity:.85' : ''}"><span>${tierTag}<b>${esc(r.name || '')}</b> (${item.from}→${toPart})${waitTxt}</span><b>${fmt(item.cost)}</b></div>`;
+  };
+
   if (!items || !items.length) {
-    html += `<div class="sub">${esc(emptyMsg)}</div>`;
-  } else {
-    html += items.map(item => {
-      const r = item.r || {};
-      const maxLv = Number(r.levels || 0);
-      const isMax = maxLv > 0 && item.to >= maxLv;
-      const tierTag = r.tier ? `<span class="tier-pill">T${r.tier}</span>` : '';
-      const toPart = isMax ? '<span class="badge ok">MAX</span>' : esc(item.to);
-      return `<div class="row-kv"><span>${tierTag}<b>${esc(r.name || '')}</b> (${item.from}→${toPart})</span><b>${fmt(item.cost)}</b></div>`;
-    }).join('');
-    if (totalSpent > 0) {
-      html += `<div class="sub" style="text-align:end; margin-top:3px;">סה״כ להשקעה כעת: <b>${fmt(totalSpent)}</b></div>`;
+    let html = `<div class="sub">${esc(emptyMsg)}</div>`;
+    const nxt = (nextItems || []).slice(0, 3);
+    if (nxt.length) {
+      html += `<div class="sub" style="margin-top:7px; color:var(--acc);"><b>הבאים בתור (אחרי שייגמר הכסף):</b></div>`;
+      html += nxt.map(x => rowHtml(x, true)).join('');
     }
+    return html;
   }
+
+  const limit = isMobileView() ? 5 : items.length;
+  const visible = items.slice(0, limit);
+  const hidden = items.slice(limit);
   const nxt = (nextItems || []).slice(0, 3);
-  if (nxt.length) {
-    html += `<div class="sub" style="margin-top:7px; color:var(--acc);"><b>הבאים בתור (אחרי שייגמר הכסף):</b></div>`;
-    html += nxt.map(item => {
-      const r = item.r || {};
-      const maxLv = Number(r.levels || 0);
-      const isMax = maxLv > 0 && item.to >= maxLv;
-      const tierTag = r.tier ? `<span class="tier-pill">T${r.tier}</span>` : '';
-      const toPart = isMax ? '<span class="badge ok">MAX</span>' : esc(item.to);
-      const waitTxt = item.activeWaitMins > 0 && isFinite(item.activeWaitMins) && item.activeWaitMins < 600
-        ? ` <small style="color:var(--mut)">(${Math.max(1, Math.round(item.activeWaitMins))} דק׳)</small>` : '';
-      return `<div class="row-kv" style="opacity:.85"><span>${tierTag}<b>${esc(r.name || '')}</b> (${item.from}→${toPart})${waitTxt}</span><b>${fmt(item.cost)}</b></div>`;
-    }).join('');
+
+  let html = visible.map(x => rowHtml(x, false)).join('');
+  const nxtBlock = nxt.length
+    ? `<div class="sub" style="margin-top:7px; color:var(--acc);"><b>הבאים בתור (אחרי שייגמר הכסף):</b></div>${nxt.map(x => rowHtml(x, true)).join('')}`
+    : '';
+  const spentLine = totalSpent > 0 ? `<div class="sub" style="text-align:end; margin-top:3px;">סה״כ להשקעה כעת: <b>${fmt(totalSpent)}</b></div>` : '';
+
+  if (hidden.length > 0) {
+    html += `<details style="margin-top:6px"><summary style="cursor:pointer; color:var(--acc); font-size:.81rem; font-weight:700;">הצג עוד ${hidden.length} מחקרים זמינים${nxt.length ? ' + הבאים בתור' : ''}</summary>${hidden.map(x => rowHtml(x, false)).join('')}${spentLine}${nxtBlock}</details>`;
+  } else {
+    html += spentLine + nxtBlock;
   }
   return html;
 }
@@ -92,8 +103,29 @@ export function renderTabHome(plan, state) {
   const v = plan.endgame.virtue;
   const se = Number(state.backup?.game?.soulEggsD || state.backup?.game?.soulEggs || 0);
 
-  const restHtml = rest.length
-    ? `<ol class="step-list">${rest.map((a, i) => `<li><b><span class="num">${i + 2}</span>${esc(a.title)}</b><small>${esc(a.detail)}</small></li>`).join('')}</ol>`
+  const secLabels = { egg: 'ביצה', prestige: 'Prestige', ships: 'ספינות', art: 'ארטיפקטים', research: 'מחקר', contracts: 'חוזים', epic: 'כלכלה', eot: 'EoT', home: 'חווה' };
+  const stepLi = (a, i) => `<li><b><span class="num">${i + 2}</span><span class="badge" style="margin-inline-end:5px">${esc(secLabels[a.sec] || 'משימה')}</span>${esc(a.title)}</b><small>${esc(a.detail)}</small></li>`;
+  const restVisible = rest.slice(0, 3);
+  const restHidden = rest.slice(3);
+  const restHtml = restVisible.length
+    ? `<ol class="step-list">${restVisible.map((a, i) => stepLi(a, i)).join('')}</ol>${restHidden.length ? `<details style="margin-bottom:9px"><summary style="cursor:pointer; color:var(--mut); font-size:.79rem;">הצג עוד ${restHidden.length} שלבים בתור</summary><ol class="step-list" style="margin-top:6px">${restHidden.map((a, i) => stepLi(a, i + 3)).join('')}</ol></details>` : ''}`
+    : '';
+
+  const pb = plan.prestigeBoosts;
+  const pbBanner = pb && (pb.active || pb.readyToBoost)
+    ? `<div class="banner ${pb.active ? 'do' : 'warn'}" style="margin-bottom:8px; padding:7px 9px;"><b>${esc(pb.summary)}</b><small>${esc(pb.detail)}</small></div>`
+    : '';
+
+  const ha = plan.homeArtCheck;
+  const haBanner = ha
+    ? (() => {
+        const eqN = (ha.equipped || []).map(x => x.name).join(' + ') || 'לא מורכב כלום';
+        const recN = (ha.recommended || []).map(x => x.name).join(' + ');
+        return `<div class="banner ${ha.needsChange ? 'warn' : 'do'}" style="margin-bottom:8px; padding:7px 9px;">
+          <b>ארטיפקטים בחווה: ${ha.needsChange ? `מומלץ להחליף (${esc(ha.modeLabel)})` : 'סט תקין ✓'}</b>
+          <small>מורכב: ${esc(eqN)}${ha.needsChange && recN ? `<br>מומלץ: <b>${esc(recN)}</b>` : ''}</small>
+        </div>`;
+      })()
     : '';
 
   const fuelWarn = ep.stopForFuel
@@ -101,7 +133,7 @@ export function renderTabHome(plan, state) {
     : '';
 
   const readyToAdvanceEgg = !!(ep.canUpgradeEgg && !ep.stopForFuel);
-  const resTop = readyToAdvanceEgg ? [] : (plan.homeResPlan?.affordableList || []).slice(0, 12);
+  const resTop = readyToAdvanceEgg ? [] : (plan.homeResPlan?.affordableList || []);
   const resNext = readyToAdvanceEgg ? [] : (plan.homeResPlan?.nextList || []).slice(0, 3);
   const resHtml = readyToAdvanceEgg
     ? `<div class="sub">אין טעם לשדרג מחקרים בחווה הנוכחית — מומלץ לעבור ישר לביצה הבאה (${esc(ep.nextName)}).</div>`
@@ -136,6 +168,8 @@ export function renderTabHome(plan, state) {
       <h2>${esc(hero.title)}</h2>
       <p>${esc(hero.detail)}</p>
     </div>
+    ${pbBanner}
+    ${haBanner?.includes('מומלץ להחליף') ? haBanner : ''}
     ${restHtml}
 
     <div class="card">
@@ -163,24 +197,7 @@ export function renderTabHome(plan, state) {
         ${barHtml(ep.pct)}
       </div>
       <div class="sub">${esc(pr.reason)}</div>
-      ${(() => {
-        const pb = plan.prestigeBoosts;
-        if (!pb || (!pb.active && !pb.readyToBoost)) return '';
-        return `<div class="banner ${pb.active ? 'do' : 'warn'}" style="margin-top:8px; padding:7px 9px;">
-          <b>${esc(pb.summary)}</b>
-          <small>${esc(pb.detail)}</small>
-        </div>`;
-      })()}
-      ${(() => {
-        const ha = plan.homeArtCheck;
-        if (!ha) return '';
-        const eqN = (ha.equipped || []).map(x => x.name).join(' + ') || 'לא מורכב כלום';
-        const recN = (ha.recommended || []).map(x => x.name).join(' + ');
-        return `<div class="banner ${ha.needsChange ? 'warn' : 'do'}" style="margin-top:8px; padding:7px 9px;">
-          <b>ארטיפקטים בחווה: ${ha.needsChange ? `מומלץ להחליף (${esc(ha.modeLabel)})` : 'סט תקין ✓'}</b>
-          <small>מורכב: ${esc(eqN)}${ha.needsChange && recN ? `<br>מומלץ: <b>${esc(recN)}</b>` : ''}</small>
-        </div>`;
-      })()}
+      ${!haBanner?.includes('מומלץ להחליף') ? haBanner : ''}
     </div>
 
     <div class="card">
@@ -228,7 +245,7 @@ export function renderTabContracts(plan) {
           : '';
 
         const cInfraHtml = (c.infraAlerts || []).map(a => `<div class="sub" style="color:var(--warn)">⚠ <b>${esc(a.title)}</b> — ${esc(a.detail)}</div>`).join('');
-        const cRes = (c.researchPlan?.affordableList || []).slice(0, 12);
+        const cRes = c.researchPlan?.affordableList || [];
         const cNext = (c.researchPlan?.nextList || []).slice(0, 3);
         const cResHtml = cp
           ? `<div style="margin-top:6px"><div class="sub" style="margin-bottom:2px"><b>מחקרים מומלצים בחוזה:</b></div>${renderResearchRows(cRes, 'אין כרגע מחקר משתלם בתקציב החוזה.', cNext, c.researchPlan?.totalSpent || 0)}</div>`
@@ -248,15 +265,18 @@ export function renderTabContracts(plan) {
               ${artBlock}
               ${cInfraHtml}
               ${cResHtml}
-              <div class="sub" style="margin-top:6px; display:flex; align-items:center; gap:6px;">
-                <span>מודיפייר משלוח ידני:</span>
-                <select class="cmod-ship" data-cid="${esc(c.id)}" style="padding:2px 6px; font-size:.76rem;">
-                  <option value="1" ${manShip === 1 ? 'selected' : ''}>רגיל (1x)</option>
-                  <option value="0.5" ${manShip === 0.5 ? 'selected' : ''}>חצי (0.5x)</option>
-                  <option value="0.25" ${manShip === 0.25 ? 'selected' : ''}>רבע (0.25x)</option>
-                  <option value="2" ${manShip === 2 ? 'selected' : ''}>כפול (2x)</option>
-                </select>
-              </div>
+              <details style="margin-top:6px">
+                <summary style="cursor:pointer; color:var(--mut); font-size:.75rem;">הגדרות מתקדמות לחוזה</summary>
+                <div class="sub" style="margin-top:4px; display:flex; align-items:center; gap:6px;">
+                  <span>מודיפייר משלוח ידני:</span>
+                  <select class="cmod-ship" data-cid="${esc(c.id)}" style="padding:2px 6px; font-size:.76rem;">
+                    <option value="1" ${manShip === 1 ? 'selected' : ''}>רגיל (1x)</option>
+                    <option value="0.5" ${manShip === 0.5 ? 'selected' : ''}>חצי (0.5x)</option>
+                    <option value="0.25" ${manShip === 0.25 ? 'selected' : ''}>רבע (0.25x)</option>
+                    <option value="2" ${manShip === 2 ? 'selected' : ''}>כפול (2x)</option>
+                  </select>
+                </div>
+              </details>
             ` : ''}
           </div>
         `;
@@ -274,14 +294,16 @@ export function renderTabContracts(plan) {
               : '<span class="badge">חדש</span>';
         const bestTag = av.isBestReplay ? ' <span class="badge ok">הכי מומלץ לניקוד</span>' : '';
         const hideBtn = av.fromArchiveOnly ? ` <button class="btn-sm btn-ghost hide-replay" data-cid="${esc(av.id)}" title="הסתר אם נסגר במשחק">✕</button>` : '';
+        const csCls = av.prevCS > 0 && av.prevCS < 6000 ? 'ok' : av.prevCS > 15000 ? '' : 'y';
+        const csPill = av.isReplay ? `<span class="badge ${csCls}">${av.prevCS ? fmt(av.prevCS) + ' CS' : 'חדש לניקוד'}</span>` : '';
         return `
           <div class="item-box">
             <div class="item-top">
               <div><b>${esc(av.name)}</b> ${tag}${bestTag}</div>
-              <div>${av.joinLeftSec > 0 ? `<small class="sub">${hrs(av.joinLeftSec)}</small>` : ''}${hideBtn}</div>
+              <div style="display:flex; align-items:center; gap:5px;">${csPill}${av.joinLeftSec > 0 ? `<small class="sub">${hrs(av.joinLeftSec)}</small>` : ''}${hideBtn}</div>
             </div>
             ${av.rewardsText ? `<div class="sub">פרסים: ${esc(av.rewardsText)}</div>` : ''}
-            ${av.isReplay ? `<div class="sub">ציון קודם: ${av.prevCS ? fmt(av.prevCS) + ' CS' : 'לא זמין'}${av.gradeUpgraded ? ` • עלית דרגה (${esc(av.prevGrade)}→${esc(av.curGrade)})` : ''}</div>` : ''}
+            ${av.isReplay && av.gradeUpgraded ? `<div class="sub">עלית דרגה (${esc(av.prevGrade)}→${esc(av.curGrade)}) — פוטנציאל קפיצת ניקוד גבוה!</div>` : ''}
             ${av.guardWarning ? `<div class="sub" style="color:var(--warn)">⚠ ${esc(av.guardWarning)}</div>` : ''}
           </div>
         `;
@@ -289,16 +311,18 @@ export function renderTabContracts(plan) {
     : '<div class="sub">אין חוזים זמינים להצטרפות כרגע.</div>';
 
   return `
-    <div class="card">
-      <h3>סלוטים ועונה (${esc(seas.seasonName)}) <small>${sl.slotsUsed}/${sl.maxSlots} תפוסים</small></h3>
-      ${sl.inGoldenWindow ? '<div class="banner do"><b>חלון זהב פתוח!</b><small>חוזה חדש יצא לפני פחות מ-6 שעות — זמן מצוין להצטרף לקבוצה פעילה.</small></div>' : ''}
-      ${sl.nextDrop ? `<div class="row-kv"><span>שחרור החוזה הבא</span><b>${esc(sl.nextDrop.shortLabel)} (בעוד ${hrs(sl.nextDrop.secsLeft)})</b></div>` : ''}
-      <div class="prog-wrap">
+    <div class="card" style="padding:9px 11px;">
+      ${sl.inGoldenWindow ? '<div class="banner do" style="margin:0 0 6px; padding:6px 8px;"><b>חלון זהב פתוח!</b> <small style="display:inline">זמן מצוין להצטרף לקבוצה פעילה.</small></div>' : ''}
+      <div class="row-kv" style="padding:2px 0; border-top:0;">
+        <span>סלוטים: <b>${sl.slotsUsed}/${sl.maxSlots}</b>${sl.nextDrop ? ` • הבא: <b>${esc(sl.nextDrop.shortLabel)}</b> (${hrs(sl.nextDrop.secsLeft)})` : ''}</span>
+        <b>${esc(seas.seasonName)}</b>
+      </div>
+      <div class="prog-wrap" style="margin:4px 0 0;">
         <div class="prog-head">
-          <span>עונה (${esc(seas.startGrade)} → ${esc(seas.grade)}) • PE: ${fmt(seas.peTargetCS)}${seas.earnedCS >= seas.peTargetCS ? ' ✓' : ''} • סוף עונה: ${fmt(seas.maxTargetCS)}${seas.earnedCS >= seas.maxTargetCS ? ' ✓' : ''}</span>
+          <span>${esc(seas.startGrade)}→${esc(seas.grade)} • PE ${fmt(seas.peTargetCS)}${seas.earnedCS >= seas.peTargetCS ? ' ✓' : ''} • סוף ${fmt(seas.maxTargetCS)}${seas.earnedCS >= seas.maxTargetCS ? ' ✓' : ''}</span>
           <b>${fmt(seas.earnedCS)} CS</b>
         </div>
-        ${barHtml(seasPct)}
+        ${barHtml(seasPct, '', true)}
       </div>
     </div>
 
@@ -318,9 +342,18 @@ export function renderTabShipsArt(plan) {
   const sh = plan.ships;
   const ar = plan.art;
 
-  const activeMissions = (sh.activeMissions || []).map(m =>
-    `<div class="row-kv"><span>${esc(m.shipName || m.ship || '')} (${esc(m.durLabel || m.duration || '')})</span><b>${m.ready ? '<span class="badge ok">מוכן לאיסוף!</span>' : hrs(m.secsLeft)}</b></div>`
-  ).join('') || '<div class="sub">אין ספינות בטיסה כרגע.</div>';
+  const activeMissions = (sh.activeMissions || []).map(m => {
+    const ready = m.leftSec <= 0;
+    return `
+      <div class="item-box" style="padding:6px 9px; margin-bottom:5px;">
+        <div class="item-top">
+          <span><b>${esc(m.ship || '')}</b> <small class="sub">(${esc(m.duration || '')})</small></span>
+          <b>${ready ? '<span class="badge ok">מוכן לאיסוף!</span>' : hrs(m.leftSec)}</b>
+        </div>
+        ${ready ? barHtml(100, '', true) : ''}
+      </div>
+    `;
+  }).join('') || '<div class="sub">אין ספינות בטיסה כרגע.</div>';
 
   const tankTotal = sh.tank?.total || 0;
   const tankCap = sh.tank?.capacity || 2e9;
@@ -353,6 +386,16 @@ export function renderTabShipsArt(plan) {
   ].map(([lbl, items]) => `<div class="row-kv"><span>${lbl}</span><b>${esc(formatSet(items))}</b></div>`).join('');
 
   const missingArts = (ar.missingKeyArts || []).filter(x => x.isMissing).map(x => `${x.n} (${x.ship})`).join(' • ');
+  const ha = plan.homeArtCheck;
+  const eqN = (ha?.equipped || []).map(x => x.name).join(' + ') || 'לא מורכב כלום';
+  const recN = (ha?.recommended || []).map(x => x.name).join(' + ');
+
+  const optLines = [];
+  if (ar.canSocketNow) optLines.push(`סלוטים ריקים לשבץ אבנים: ${(ar.emptyEquippedDetails || []).join(', ')}`);
+  if ((ar.demoteList || []).length) optLines.push(`כפילויות Rare/Epic ל-Demote (GE): ${ar.demoteList.slice(0, 4).map(d => `${d.name} (×${d.excess})`).join(', ')}`);
+  const optBlock = optLines.length
+    ? `<div class="banner" style="margin-top:8px; padding:7px 9px;"><b>אופטימיזציית אבנים ו-Demote</b><small>${optLines.map(esc).join('<br>')}</small></div>`
+    : '';
 
   return `
     <div class="card">
@@ -374,19 +417,14 @@ export function renderTabShipsArt(plan) {
 
     <div class="card">
       <h3>סטים מומלצים לארטיפקטים</h3>
-      ${(() => {
-        const ha = plan.homeArtCheck;
-        if (!ha) return '';
-        const eqN = (ha.equipped || []).map(x => x.name).join(' + ') || 'לא מורכב כלום';
-        const recN = (ha.recommended || []).map(x => x.name).join(' + ');
-        return `<div class="banner ${ha.needsChange ? 'warn' : 'do'}" style="margin-bottom:8px; padding:7px 9px;">
-          <b>מורכב כרגע בחווה: ${ha.needsChange ? 'מומלץ להחליף' : 'סט תקין ✓'}</b>
-          <small>${esc(eqN)}${ha.needsChange && recN ? `<br>מומלץ (${esc(ha.modeLabel)}): <b>${esc(recN)}</b>` : ''}</small>
-        </div>`;
-      })()}
+      ${ha ? `<div class="banner ${ha.needsChange ? 'warn' : 'do'}" style="margin-bottom:8px; padding:7px 9px;">
+        <b>מורכב כרגע בחווה: ${ha.needsChange ? 'מומלץ להחליף' : 'סט תקין ✓'}</b>
+        <small>${esc(eqN)}${ha.needsChange && recN ? `<br>מומלץ (${esc(ha.modeLabel)}): <b>${esc(recN)}</b>` : ''}</small>
+      </div>` : ''}
       ${loadouts}
       ${ar.prestigeStoneAdvice ? `<div class="sub" style="margin-top:6px"><b>אבנים:</b> ${esc(ar.prestigeStoneAdvice)}</div>` : ''}
       ${missingArts ? `<div class="sub"><b>חסרים שכדאי להביא מספינות:</b> ${esc(missingArts)}</div>` : ''}
+      ${optBlock}
     </div>
   `;
 }
@@ -410,6 +448,16 @@ export function renderTabEconomy(plan, state) {
     `<div class="row-kv"><span>היעד הבא: ${esc(row.r?.name || '')} (${row.L}→${row.L + 1}/${row.r?.levels || '?'})</span><b>${fmt(row.p)} GE</b></div>`
   ).join('') || '<div class="sub">כל מחקרי ה-Epic החשובים הושלמו!</div>');
 
+  const st = plan.epicGE.saveTarget;
+  const saveNote = (st && !st.pureHold)
+    ? `<div class="sub" style="margin-top:4px">היתרה (${fmt(plan.epicGE.remGE)} GE) נשמרת עבור <b>${esc(st.r?.name || '')}</b> (${st.L}→${st.L + 1}, עולה ${fmt(st.price)} GE).</div>`
+    : '';
+
+  const activeColPills = Object.entries(COLLEGG_FALLBACK)
+    .filter(([id]) => (col.tierById[id] || 0) > 0)
+    .map(([id, meta]) => `<span class="badge ok" style="margin:2px">${esc(meta.name)} T${col.tierById[id]}</span>`)
+    .join('') || '<span class="sub">לא זוהו Colleggtibles פעילים עדיין</span>';
+
   const colRows = Object.entries(COLLEGG_FALLBACK).map(([id, meta]) => {
     const curTier = col.tierById[id] || 0;
     const saved = manualCol[id];
@@ -417,7 +465,7 @@ export function renderTabEconomy(plan, state) {
     const statLabel = dimLabels[meta.dim] || meta.dim || '';
     return `
       <div class="row-kv">
-        <span>${esc(meta.name)} (${esc(statLabel)} • נוכחי: Tier ${curTier})</span>
+        <span>${esc(meta.name)} (${esc(statLabel)} • T${curTier})</span>
         <select class="col-sel" data-colid="${esc(id)}" style="padding:2px 6px; font-size:.76rem;">
           <option value="" ${val === '' ? 'selected' : ''}>אוטומטי</option>
           <option value="0" ${val === 0 ? 'selected' : ''}>ללא (0)</option>
@@ -439,17 +487,17 @@ export function renderTabEconomy(plan, state) {
       </div>
       ${nextCost > 0 ? `<div class="prog-wrap"><div class="prog-head"><span>תקציב מול עלות שדרוג</span><b>${fmt(plan.epicGE.availGE)} / ${fmt(nextCost)} GE</b></div>${barHtml(gePct)}</div>` : ''}
       ${epicTop}
-      ${(() => {
-        const st = plan.epicGE.saveTarget;
-        if (!st || st.pureHold) return '';
-        return `<div class="sub" style="margin-top:4px">היתרה (${fmt(plan.epicGE.remGE)} GE) נשמרת עבור <b>${esc(st.r?.name || '')}</b> (${st.L}→${st.L + 1}, עולה ${fmt(st.price)} GE).</div>`;
-      })()}
+      ${saveNote}
     </div>
 
     <div class="card">
-      <h3>Colleggtibles (התאמה ידנית אם חסר ב-API)</h3>
-      <div class="sub">חלק מביצי ה-Colleggtibles לא נשלחות מהשרת בגיבוי — עדכן כאן אם השלמת 10M/100M/1B/10B בחוזי עבר:</div>
-      ${colRows}
+      <h3>Colleggtibles</h3>
+      <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:6px;">${activeColPills}</div>
+      <details>
+        <summary style="cursor:pointer; color:var(--acc); font-size:.81rem; font-weight:700;">ערוך Colleggtibles ידנית (אם חסר ב-API)</summary>
+        <div class="sub" style="margin:6px 0 4px;">עדכן כאן אם השלמת 10M/100M/1B/10B בחוזי עבר:</div>
+        ${colRows}
+      </details>
     </div>
   `;
 }
@@ -464,24 +512,30 @@ function renderAll(state) {
   const pe = Number(state.backup?.game?.eggsOfProphecy || 0);
 
   const evLabels = getActiveEventLabels(state.periodicals?.events);
-  const evPills = evLabels.map(lbl => `<span class="pill" style="border-color:rgba(245,184,46,.55); background:#241e12; color:var(--y);">⚡ <b>${esc(lbl)}</b></span>`).join('');
+  const evPills = evLabels.map(lbl => `<span class="pill" style="border-color:rgba(245,184,46,.6); background:#241e12; color:var(--y);">⚡ <b>${esc(lbl)}</b></span>`).join('');
   const pillsHtml = `
     <div class="pills">
+      ${evPills}
       <span class="pill"><b>${esc(p.farmerRole)}</b> (${fmt(p.ebPercent)}%)</span>
       <span class="pill">SE: <b>${fmt(se)}</b></span>
       <span class="pill">PE: <b>${pe}</b></span>
       <span class="pill">EoT: <b>${v.totalEoT}/490</b></span>
       <span class="pill">GE: <b>${fmt(plan.epicGE.availGE)}</b></span>
-      ${evPills}
     </div>
   `;
+
+  const hasContractAlert = !!(
+    plan.contracts.slots.inGoldenWindow ||
+    plan.contracts.activeList.some(c => c.artSet?.needsChange || c.boostPlan?.stage === 'ACTIVE_HATCHERY_BOOST' || c.boostPlan?.stage === 'ACTIVE_EARNINGS_BOOST')
+  );
+  const hasShipAlert = !!(plan.ships.readyCount > 0 || (plan.ships.freeSlots > 0 && plan.ships.canLaunchNow));
 
   $('app').innerHTML = `
     ${pillsHtml}
     <nav class="tabs">
       <button class="tab ${activeTab === 'home' ? 'active' : ''}" data-tab="home">🎯 הצעד הבא</button>
-      <button class="tab ${activeTab === 'contracts' ? 'active' : ''}" data-tab="contracts">📜 חוזים (${plan.contracts.activeList.length})</button>
-      <button class="tab ${activeTab === 'ships' ? 'active' : ''}" data-tab="ships">🚀 ספינות</button>
+      <button class="tab ${activeTab === 'contracts' ? 'active' : ''}" data-tab="contracts">📜 חוזים (${plan.contracts.activeList.length})${hasContractAlert ? '<span class="tab-dot"></span>' : ''}</button>
+      <button class="tab ${activeTab === 'ships' ? 'active' : ''}" data-tab="ships">🚀 ספינות${hasShipAlert ? '<span class="tab-dot ok"></span>' : ''}</button>
       <button class="tab ${activeTab === 'econ' ? 'active' : ''}" data-tab="econ">💎 כלכלה</button>
     </nav>
     <section id="pane-home" class="pane ${activeTab === 'home' ? 'active' : ''}">${renderTabHome(plan, state)}</section>

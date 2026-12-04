@@ -162,9 +162,17 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
   const mirrorPick = canUseMirror ? pickSmallest('mirror', 1, 10000) : null;
   const feedPick = pickSmallest('feed', 1, 50) || pickSmallest('feed', 1, 1000);
 
+  const nowSec = Date.now() / 1000;
+  let snapSec = Number(cFarm?.lastStepTime || backup?.approxTime || 0);
+  if (snapSec > 1e12) snapSec /= 1000;
+  const elapsedSnap = snapSec > 1e9 ? Math.max(0, nowSec - snapSec) : 0;
   const activeBoosts = (cFarm?.activeBoosts || [])
-    .filter(ab => (ab.boostId || ab.id) && Number(ab.timeRemaining || 0) > 0)
-    .map(ab => ({ ...getBoostInfo(ab.boostId || ab.id), timeRemaining: Number(ab.timeRemaining || 0) }));
+    .map(ab => ({
+      id: ab.boostId || ab.id,
+      rem: Number(ab.timeRemaining || 0) - elapsedSnap
+    }))
+    .filter(ab => ab.id && ab.rem > 0)
+    .map(ab => ({ ...getBoostInfo(ab.id), timeRemaining: ab.rem }));
   const hasActiveHatchery = activeBoosts.some(x => x.cat === 'tachyon' || x.cat === 'beacon');
   const hasActiveEarn = activeBoosts.some(x => x.cat === 'mirror' || x.cat === 'feed');
   const activeDesc = activeBoosts.map(x => {
