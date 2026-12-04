@@ -294,16 +294,25 @@ export async function fetchCoopStatuses(eid, backup) {
       if (dec && (dec.totalAmount !== undefined || Array.isArray(dec.contributors))) {
         let rate = 0;
         let myTokens = null;
+        let mySP = -Infinity;
+        let maxOtherSP = -Infinity;
         for (const m of dec.contributors || []) {
           rate += Number(m.contributionRate || 0);
-          if (cleanEid && (m.userId === cleanEid || m.uuid === cleanEid)) {
+          const sp = Number(m.soulPower ?? -Infinity);
+          const isMe = cleanEid && (m.userId === cleanEid || m.uuid === cleanEid);
+          if (isMe) {
             myTokens = Number(m.boostTokens || 0);
+            if (isFinite(sp)) mySP = sp;
+          } else if (isFinite(sp) && sp > maxOtherSP) {
+            maxOtherSP = sp;
           }
         }
+        const memberCount = (dec.contributors || []).length;
         results[`${cid}:${coop}`] = {
           totalAmount: Number(dec.totalAmount || 0),
           totalRate: rate,
-          memberCount: (dec.contributors || []).length,
+          memberCount,
+          hasStrongerTeammate: memberCount > 1 && isFinite(maxOtherSP) && (!isFinite(mySP) || maxOtherSP > mySP + 0.05),
           secondsRemaining: Number(dec.secondsRemaining || 0),
           allGoalsAchieved: !!dec.allGoalsAchieved,
           clearedForExit: !!dec.clearedForExit,

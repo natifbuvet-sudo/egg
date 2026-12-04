@@ -137,7 +137,8 @@ function summarizeRewards(goals) {
   return { hasPE, peCount, text: items.join(' • ') };
 }
 
-function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, walletTokens, boostPool) {
+function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, csRaw, boostPool) {
+  const walletTokens = csRaw?.myBoostTokens ?? null;
   const g = backup.game || {};
   const maxBoostSlots = g.permitLevel === 1 ? 5 : 2;
   const owned = [];
@@ -152,8 +153,10 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
   const best1000x = pick('tachyon', 1000, 9999);
   const bestBeacon10x = pick('beacon', 10, 49);
   const bestBeacon2x = pick('beacon', 2, 4);
-  const bestMirror = pick('mirror', 1, 10000);
-  const bestFeed = pick('feed', 1, 50) || pick('feed', 1, 1000);
+  const pickSmallest = (cat, minP = 0, maxP = 1e9) => owned.filter(x => x.cat === cat && x.power >= minP && x.power <= maxP).sort((a, b) => a.power - b.power)[0] || null;
+  const canUseMirror = !!(c.coopIdentifier && csRaw && csRaw.memberCount > 1 && csRaw.hasStrongerTeammate);
+  const mirrorPick = canUseMirror ? pickSmallest('mirror', 1, 10000) : null;
+  const feedPick = pickSmallest('feed', 1, 50) || pickSmallest('feed', 1, 1000);
 
   const unclaimedTokens = Number(cFarm?.unclaimedBoostTokens || 0);
   const calmLv = elv.int_hatch_calm || 0;
@@ -163,13 +166,20 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
   if (cPhys && cPhys.estPopNow < 5e7 && ((cResPlan?.affordableList?.length > 0) || cPhys.habPct < 15)) {
     stage = 'RESEARCH';
     if (best10xFree) combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
-    if (bestMirror && combo.length < maxBoostSlots) {
-      combo.push({ ...bestMirror, useQty: 1, tokens: getBoostTokenCost(bestMirror.id) });
-    } else if (bestFeed && combo.length < maxBoostSlots) {
-      combo.push({ ...bestFeed, useQty: 1, tokens: getBoostTokenCost(bestFeed.id) });
+    if (mirrorPick && combo.length < maxBoostSlots) {
+      combo.push({ ...mirrorPick, useQty: 1, tokens: getBoostTokenCost(mirrorPick.id) });
+    } else if (!cResPlan?.affordableList?.length && feedPick && combo.length < maxBoostSlots) {
+      combo.push({ ...feedPick, useQty: 1, tokens: getBoostTokenCost(feedPick.id) });
     }
-    summary = combo.length ? `שלב מחקר (${combo.length}/${maxBoostSlots} סלוטים): ${combo.map(x => x.name).join(' + ')}` : 'שלב מחקר: הרץ תרנגולות ידנית עם Puzzle Cube';
-    detail = 'הרכב Puzzle Cube וקנה מחקרי הטלה, משלוח ולולים.';
+    if (combo.length) {
+      summary = `שלב מחקר (ממה שיש במלאי, ${combo.length}/${maxBoostSlots}): ${combo.map(x => x.name).join(' + ')}`;
+      detail = 'הרכב Puzzle Cube וקנה קודם את המחקרים הזמינים (אין צורך לקנות בוסטים ב-GE).';
+    } else {
+      summary = 'שלב מחקר: קנה מחקרים זמינים והרץ תרנגולות ידנית עם Puzzle Cube';
+      detail = !c.coopIdentifier || (csRaw && csRaw.memberCount <= 1)
+        ? 'המתן שעוד שחקנים יצטרפו לקו-אופ לפני שימוש ב-Soul Mirror.'
+        : 'השתמש רק בבוסטים שכבר יש במלאי — אל תקנה בוסטים ב-GE.';
+    }
   } else if (!cPhys || cPhys.habPct < 80) {
     stage = 'FILL_HABS';
     if (best1000x && bestBeacon10x && maxBoostSlots >= 2) {
@@ -248,7 +258,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       cPhys = calcFarmPhysics(b, cFarm, fIdx, state.researches, collegg, events, { localContract: c, customEggs, serverContracts });
       cResPlan = planCommonResearch(state.researches, cFarm, elv, cPhys, events, { keepOneWD: cPhys.habPct < 95 });
       cInfra = planInfrastructure(cPhys);
-      boostPlan = planContractBoosts(b, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, csRaw?.myBoostTokens ?? null, boostPool);
+      boostPlan = planContractBoosts(b, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, csRaw, boostPool);
 
       if (!c.coopIdentifier) nextStep = 'הצטרף לקו-אופ דרך קוד קבוצה פעילה (Discord / Reddit)';
       else if (boostPlan.unclaimedTokens > 0) nextStep = `אסוף ${boostPlan.unclaimedTokens} טוקנים בחווה ואז: ${boostPlan.summary}`;
