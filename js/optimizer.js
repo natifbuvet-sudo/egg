@@ -1,0 +1,364 @@
+import { EGG_ORDER, EGG_NAMES, EGG_DISCOVER_FV, EGG_UPGRADE_FV, VIRTUE_KEYS, fmt, fmtWait } from './constants.js';
+import { lvMap, calcFarmPhysics } from './farmMath.js';
+import { planCommonResearch, planInfrastructure, planEpicAndGE } from './research.js';
+import { analyzeArtifacts } from './artifacts.js';
+import { analyzeShipsAndFuel } from './ships.js';
+import { analyzeContracts, getBoostInfo } from './contracts.js';
+
+const VIRT_FACILITY = {
+  CURIOSITY: 'מחקר רגיל (Common Research) בלבד',
+  INTEGRITY: 'לולים (Habitats) בלבד',
+  KINDNESS: 'רכבי משלוח (Shipping Vehicles) בלבד',
+  RESILIENCE: 'ממגורות (Silos / זמן אופליין) בלבד',
+  HUMILITY: 'ספינות וארטיפקטים (Path of Virtue) בלבד'
+};
+
+export function calcVirtueShiftSECost(shifts, curSE) {
+  const n = Math.max(0, Number(shifts) || 0) + 1;
+  return Math.floor(Math.max(0, Number(curSE) || 0) * (Math.pow(n, 3) / (10000 + Math.pow(n, 3))));
+}
+
+function analyzeEggProgression(backup, homePhys, ships) {
+  const g = backup.game || {};
+  const curEgg = homePhys.eggType || 'EDIBLE';
+  const curIdx = EGG_ORDER.indexOf(curEgg);
+  const fv = homePhys.farmValue || 0;
+
+  if (homePhys.isVirt || curIdx < 0) {
+    return { curEgg, curName: homePhys.eggName, canUpgradeEgg: false, highestEgg: null, stopForFuel: null, pct: 100 };
+  }
+
+  let highestIdx = curIdx;
+  for (let i = curIdx + 1; i < EGG_ORDER.length; i++) {
+    if (fv >= (EGG_UPGRADE_FV[i] || Infinity)) highestIdx = i;
+    else break;
+  }
+
+  const nextIdx = curIdx < EGG_ORDER.length - 1 ? curIdx + 1 : -1;
+  const nextEgg = nextIdx >= 0 ? EGG_ORDER[nextIdx] : null;
+  const reqUpgradeFV = nextIdx >= 0 ? (EGG_UPGRADE_FV[nextIdx] || 0) : 0;
+  const reqDiscoverFV = nextIdx >= 0 ? (EGG_DISCOVER_FV[nextIdx] || 0) : 0;
+  const pct = reqUpgradeFV > 0 ? Math.min(100, (fv / reqUpgradeFV) * 100) : 100;
+
+  // Check if curEgg or any intermediate egg up to highestIdx is needed by tankFillPlan
+  let stopForFuel = null;
+  if (ships.hasFuelTank && ships.tank.freeSpace >= 1e7 && ships.tankFillPlan?.targets?.length) {
+    const neededEggs = ships.tankFillPlan.targets.filter(t => t.toAdd > 0).map(t => t.egg);
+    for (let i = curIdx; i <= highestIdx; i++) {
+      if (neededEggs.includes(EGG_ORDER[i])) {
+        stopForFuel = {
+          egg: EGG_ORDER[i],
+          eggName: EGG_NAMES[EGG_ORDER[i]] || EGG_ORDER[i],
+          isCurrentEgg: i === curIdx,
+          highestName: EGG_NAMES[EGG_ORDER[highestIdx]] || EGG_ORDER[highestIdx]
+        };
+        break;
+      }
+    }
+  }
+
+  return {
+    curEgg,
+    curName: EGG_NAMES[curEgg] || curEgg,
+    nextEgg,
+    nextName: nextEgg ? (EGG_NAMES[nextEgg] || nextEgg) : null,
+    highestEgg: highestIdx > curIdx ? EGG_ORDER[highestIdx] : null,
+    highestName: highestIdx > curIdx ? (EGG_NAMES[EGG_ORDER[highestIdx]] || EGG_ORDER[highestIdx]) : null,
+    canUpgradeEgg: highestIdx > curIdx,
+    reqDiscoverFV,
+    reqUpgradeFV,
+    pct,
+    stopForFuel
+  };
+}
+
+function analyzePrestige(backup, homeFarm, homePhys, homeResPlan, eggProg, ships, events, elv) {
+  const g = backup.game || {};
+  const curSE = Number(g.soulEggsD || g.soulEggs || 0);
+  const rawUnclaimed = Number(homeFarm.unclaimedSoulEggsD || homeFarm.unclaimedSoulEggs || g.unclaimedSoulEggsD || g.unclaimedSoulEggs || 0);
+  const prestigeCash = Math.max(Number(g.prestigeCashEarned || 0), Number(homeFarm.cashEarned || 0));
+  const prestigeMult = 1 + 0.10 * (elv.prestige_bonus || 0);
+
+  let estSE = 0;
+  if (!homePhys.isEnl && !homePhys.isVirt && prestigeCash > 1e6) {
+    const x = prestigeCash;
+    let term = 0;
+    term += Math.max(0, Math.pow(1e-6 * Math.min(x, 1e12), 0.15) - Math.pow(1e-6, 0.15));
+    term += Math.max(0, Math.pow(1e-6 * Math.min(x, 1e21), 0.16) - Math.pow(1e6, 0.16));
+    term += Math.max(0, Math.pow(1e-6 * Math.min(x, 1e30), 0.17) - Math.pow(1e15, 0.17));
+    term += Math.max(0, Math.pow(1e-6 * Math.min(x, 1e39), 0.18) - Math.pow(1e24, 0.18));
+    term += Math.max(0, Math.pow(1e-6 * Math.min(x, 1e48), 0.19) - Math.pow(1e33, 0.19));
+    term += Math.max(0, Math.pow(1e-6 * Math.min(x, 1e60), 0.20) - Math.pow(1e42, 0.20));
+    term += Math.max(0, Math.pow(1e-6 * x, 0.21) - Math.pow(1e54, 0.21));
+    estSE = Math.floor(prestigeMult * (events.prestigeMultiplier || 1) * term);
+  }
+
+  const unclaimedSE = (homePhys.isEnl || homePhys.isVirt) ? 0 : Math.max(rawUnclaimed, estSE);
+  const totalAfter = curSE + unclaimedSE;
+  const gainPct = curSE > 0 ? (unclaimedSE / curSE) * 100 : 0;
+
+  // Milestones that unlock major EoT speedups immediately upon Prestige
+  const unlocksPad = !homePhys.isVirt && curSE < 10000 && totalAfter >= 10000;
+  const unlocksTank = !homePhys.isVirt && curSE < 100000 && totalAfter >= 100000;
+  const unlocksNextShip = !homePhys.isVirt && ships.nextUnlock && ships.nextUnlock.missingLaunches === 0 && ships.nextUnlock.missingSE > 0 && unclaimedSE >= ships.nextUnlock.missingSE;
+
+  // Fix from v114: check wait time to the CHEAPEST meaningful upgrade in nextList (not only the most expensive top-ROI one!)
+  const hasAffordable = homeResPlan.affordableList.length > 0;
+  const nextList = homeResPlan.nextList || [];
+  let cheapestNext = null;
+  for (const item of nextList) {
+    if (!cheapestNext || item.cost < cheapestNext.cost) cheapestNext = item;
+  }
+  const activeMinsToCheapest = cheapestNext ? (cheapestNext.activeWaitMins ?? Infinity) : 0;
+  const idleMinsToCheapest = cheapestNext ? (cheapestNext.idleWaitMins ?? Infinity) : 0;
+
+  const withinReach = !hasAffordable && cheapestNext && isFinite(activeMinsToCheapest) && (activeMinsToCheapest < 4 || homePhys.cash >= cheapestNext.cost * 0.7);
+  const hitTimeWall = homePhys.estPopNow >= 1000 && !hasAffordable && !withinReach && cheapestNext && eggProg.pct < 75 && activeMinsToCheapest >= 15 && idleMinsToCheapest >= 90;
+
+  const isLate = homePhys.ebPercent >= 1e19;
+  const minGainPct = isLate ? 10 : (curSE < 1000 ? 50 : (curSE < 1e6 ? 20 : 12));
+
+  let status = 'push', title = 'המשך בריצה הנוכחית', reason = '';
+  if (homePhys.isEnl || homePhys.isVirt) {
+    status = 'hold';
+    title = homePhys.isEnl ? 'דחיפת Enlightenment 10B (ללא Prestige)' : 'עבודה בתוך Path of Virtue (ללא Prestige)';
+    reason = 'אל תבצע Prestige עד להשלמת היעד הנוכחי.';
+  } else if (unlocksNextShip) {
+    status = 'ready';
+    title = `בצע Prestige עכשיו לפתיחת ${ships.nextUnlock.name}! (+${fmt(unclaimedSE)} SE)`;
+    reason = `ביצוע Prestige יביא אותך ל-${fmt(totalAfter)} SE ויפתח מיד את הספינה הבאה (${ships.nextUnlock.name}).`;
+  } else if (unlocksTank) {
+    status = 'ready';
+    title = `בצע Prestige עכשיו לפתיחת מיכל הדלק! (+${fmt(unclaimedSE)} SE)`;
+    reason = `ביצוע Prestige יחצה את רף 100K SE ויפתח את מיכל הדלק.`;
+  } else if (unlocksPad) {
+    status = 'ready';
+    title = `בצע Prestige עכשיו לפתיחת כן השיגור! (+${fmt(unclaimedSE)} SE)`;
+    reason = `ביצוע Prestige יחצה את רף 10K SE ויפתח שיגור ספינות.`;
+  } else if (hitTimeWall && gainPct >= minGainPct) {
+    status = 'ready';
+    title = `הגעת לקיר — בצע Prestige עכשיו (+${fmt(unclaimedSE)} SE • +${gainPct.toFixed(0)}%)`;
+    reason = `אפילו השדרוג הזול הקרוב (${cheapestNext.r.name}) רחוק (~${fmtWait(activeMinsToCheapest)} אקטיבי), וכבר צברת תוספת יפה של SE.`;
+  } else if (withinReach) {
+    title = `המשך בריצה — שדרוג בהישג יד (${cheapestNext.r.name})`;
+    reason = `השדרוג הקרוב במרחק ~${fmtWait(activeMinsToCheapest)} אקטיבי • צבור בריצה: +${fmt(unclaimedSE)} SE (+${gainPct.toFixed(1)}%).`;
+  } else {
+    reason = `צבור בריצה: +${fmt(unclaimedSE)} SE (+${gainPct.toFixed(1)}%)${cheapestNext && isFinite(activeMinsToCheapest) ? ` • שדרוג קרוב בעוד ~${fmtWait(activeMinsToCheapest)}` : ''}.`;
+  }
+
+  return { curSE, unclaimedSE, totalAfter, gainPct, status, title, reason, unlocksNextShip, hitTimeWall, withinReach };
+}
+
+function analyzeEndgameAndVirtue(backup, homePhys, art, collegg) {
+  const g = backup.game || {};
+  const curSE = Number(g.soulEggsD || g.soulEggs || 0);
+  const peCount = Number(g.eggsOfProphecy || 0);
+
+  // Diamond Trophies (10B)
+  const levels = Array.isArray(g.trophyLevels) ? g.trophyLevels : [];
+  let completedTrophies = 0;
+  let nextTrophy = null;
+  for (let i = 17; i >= 0; i--) {
+    if ((levels[i] || 0) >= 5) completedTrophies++;
+    else if (!nextTrophy) nextTrophy = { idx: i, eggId: EGG_ORDER[i], name: EGG_NAMES[EGG_ORDER[i]] };
+  }
+
+  // Enlightenment 10B readiness
+  const habCol = collegg?.mults?.habCap || 1;
+  const bestGusset = art.equippedHome.find(x => x.rawName === 'ORNATE_GUSSET') || null;
+  const enlPossible = homePhys.ebPercent >= 1e20; // rough rule-of-thumb readiness for 10B Enlightenment
+
+  // Path of Virtue (Eggs of Truth - EoT)
+  const virtue = backup.virtue || {};
+  const eovArr = Array.isArray(virtue.eovEarned) ? virtue.eovEarned.map(Number) : [];
+  const totalEoT = eovArr.reduce((s, x) => s + (x || 0), 0);
+  const shifts = Number(virtue.shifts || 0);
+  const nextShiftSECost = calcVirtueShiftSECost(shifts, curSE);
+  const minEoTPerShift = shifts < 15 ? 3 : shifts < 35 ? 2 : 1;
+
+  const virtPerEgg = VIRTUE_KEYS.map((k, idx) => ({
+    egg: k,
+    name: k.charAt(0) + k.slice(1).toLowerCase(),
+    eot: eovArr[idx] || 0,
+    facility: VIRT_FACILITY[k]
+  }));
+
+  // Readiness for Path of Virtue (fastest route to all 490 EoT)
+  const virtueUnlocked = curSE >= 100000;
+  let eotRoadmapNote = '';
+  if (homePhys.isVirt) {
+    eotRoadmapNote = `אתה בתוך Path of Virtue (${totalEoT}/490 EoT, ${shifts} Shifts). צבור לפחות +${minEoTPerShift} EoT לפני Shift (עלות Shift הבא: ${fmt(nextShiftSECost)} SE).`;
+  } else if (homePhys.ebPercent < 1e15) {
+    eotRoadmapNote = `בניית בסיס ל-EoT: כרגע אתה ב-${fmt(homePhys.ebPercent)}% EB (${peCount} PE). הגדל SE דרך Prestige, פתח את Quintillion → Henerprise/Henliner לארטיפקטים, ואסוף PE מחוזים לפני כניסה רצינית ל-Virtue.`;
+  } else if (completedTrophies < 18) {
+    eotRoadmapNote = `שלב הגביעים (Diamond Trophies): השלמת ${completedTrophies}/18 — השלם גביעי יהלום (Universe → Edible) ל-PE קלים לפני/במקביל ל-Virtue.`;
+  } else {
+    eotRoadmapNote = `מוכן ל-Path of Virtue! יש לך ${totalEoT}/490 EoT. עלות Shift ראשון: ${fmt(nextShiftSECost)} SE.`;
+  }
+
+  return {
+    trophies: { eligible: homePhys.ebPercent >= 1e13, completed: completedTrophies, nextTrophy },
+    enlPossible,
+    virtue: {
+      unlocked: virtueUnlocked,
+      inVirtue: homePhys.isVirt,
+      totalEoT,
+      shifts,
+      nextShiftSECost,
+      minEoTPerShift,
+      perEgg: virtPerEgg,
+      roadmapNote: eotRoadmapNote
+    }
+  };
+}
+
+export function buildOptimalNextSteps(state, manualOpts = {}) {
+  const b = state.backup || {};
+  const g = b.game || {};
+  const farms = b.farms || [];
+  const homeIdx = Math.max(0, farms.findIndex(f => f.farmType === 'HOME'));
+  const homeFarm = farms[homeIdx] || b.sim || {};
+  const isVirt = VIRTUE_KEYS.includes(homeFarm.eggType);
+
+  const collegg = manualOpts.collegg;
+  const events = { ...(state.periodicals?.events || {}), ...(manualOpts.eventsOverride || {}) };
+  const customEggs = state.periodicals?.customEggs || [];
+  const serverContracts = state.periodicals?.serverContracts || [];
+  const elv = lvMap(g.epicResearch);
+
+  const homePhys = calcFarmPhysics(b, homeFarm, homeIdx, state.researches, collegg, events, { customEggs });
+  const art = analyzeArtifacts(b, state.researches, homeFarm, homePhys, isVirt);
+  const homeResPlan = planCommonResearch(state.researches, homeFarm, elv, homePhys, events, { keepOneWD: !homePhys.isEnl });
+  const homeInfra = planInfrastructure(homePhys);
+  const ships = analyzeShipsAndFuel(b, homeFarm, homePhys, events, { shipTarget: manualOpts.shipTarget || 'auto' });
+  const epicGE = planEpicAndGE(b, state.researches, homePhys, events, {
+    curSE: Number(g.soulEggsD || g.soulEggs || 0),
+    shipIdx: 0,
+    permitTier: g.permitLevel === 1 ? 3 : 1
+  });
+  const contracts = analyzeContracts(state, art, collegg, homePhys);
+  const eggProg = analyzeEggProgression(b, homePhys, ships);
+  const prestige = analyzePrestige(b, homeFarm, homePhys, homeResPlan, eggProg, ships, events, elv);
+  const endgame = analyzeEndgameAndVirtue(b, homePhys, art, collegg);
+
+  // Unified priority queue (lower prio = do first!)
+  const actions = [];
+
+  if ((g.unclaimedEggsOfProphecy || 0) > 0 || (g.uncliamedGoldenEggs || 0) > 0) {
+    actions.push({ prio: 5, sec: 'home', title: 'אסוף Prophecy / Golden Eggs שממתינות בחווה', detail: 'מוכנות לאיסוף מיידי.' });
+  }
+
+  // Egg upgrade or Fuel Stop on the way up
+  if (eggProg.stopForFuel) {
+    const sf = eggProg.stopForFuel;
+    actions.push({
+      prio: 9,
+      sec: 'ships',
+      title: sf.isCurrentEgg
+        ? `מלא קודם ${sf.eggName} במיכל לפני קפיצה ל-${sf.highestName}`
+        : `עצור ב-${sf.eggName} בדרך למעלה למילוי המיכל (לפני ${sf.highestName})`,
+      detail: 'הביצה הגבוהה יותר פתוחה, אבל כדאי למלא את דלק הספינה הבאה במיכל לפני שממשיכים.'
+    });
+  } else if (eggProg.canUpgradeEgg) {
+    actions.push({
+      prio: 10,
+      sec: 'home',
+      title: `שדרג ביצה ל-${eggProg.highestName}`,
+      detail: `שווי החווה (${fmt(homePhys.farmValue)}) עבר את הסף — מעבר ביצה יקפיץ משמעותית את ההכנסות וה-SE.`
+    });
+  }
+
+  // Prestige milestone / wall
+  if (prestige.status === 'ready') {
+    actions.push({ prio: 12, sec: 'prestige', title: prestige.title, detail: prestige.reason });
+  }
+
+  // Returned ships or ready launches
+  if (ships.readyCount > 0) {
+    actions.push({ prio: 14, sec: 'ships', title: `אסוף ${ships.readyCount} ספינות שחזרו`, detail: 'פנה מקום לשיגור הבא.' });
+  }
+  if (ships.freeSlots > 0 && (ships.recommendedAction.type === 'LAUNCH_BEST' || ships.recommendedAction.type === 'LAUNCH_SAFE_FALLBACK')) {
+    actions.push({ prio: 16, sec: 'ships', title: ships.recommendedAction.title, detail: ships.recommendedAction.detail });
+  }
+
+  // Infrastructure alerts on Home Farm
+  for (const inf of homeInfra) {
+    actions.push({ prio: inf.level === 'alert' ? 15 : 22, sec: 'research', title: inf.title, detail: inf.detail });
+  }
+
+  // Common Research on Home Farm
+  if (homeResPlan.affordableList.length > 0) {
+    const top3 = homeResPlan.affordableList.slice(0, 3).map(x => `${x.r.name} → ${x.to}`).join(' • ');
+    actions.push({
+      prio: 18,
+      sec: 'research',
+      title: `שדרג מחקרים בחווה (${homeResPlan.totalLevelsBought} רמות)`,
+      detail: top3
+    });
+  }
+
+  // Active running contracts
+  for (const c of contracts.activeList) {
+    if (c.waitingCoop) continue;
+    actions.push({
+      prio: c.physics?.shipBottleneck ? 15 : (c.hasPE ? 20 : 26),
+      sec: 'contracts',
+      title: `חוזה ${c.name}: ${c.nextStep}`,
+      detail: `יעדים: ${c.achieved}/${c.totGoals}${c.liveCoop ? ` • קבוצה ${c.liveCoop.pctDone.toFixed(0)}%` : ''}`
+    });
+  }
+
+  // Available priority contracts (Colleggtibles / PE / New)
+  const topAvail = contracts.availList.find(av => av.prio <= 2);
+  if (topAvail && contracts.slots.slotsFree > 0) {
+    actions.push({
+      prio: 17,
+      sec: 'contracts',
+      title: `הצטרף לחוזה: ${topAvail.name}`,
+      detail: `פרסים: ${topAvail.rewardsText || 'פרסים חדשים'} (מומלץ דרך קבוצה ב-Discord/Reddit).`
+    });
+  } else {
+    const bestRep = contracts.availList.find(av => av.isBestReplay && !av.guardWarning);
+    if (bestRep && contracts.slots.slotsFree > contracts.slots.reserveNeeded) {
+      actions.push({
+        prio: 28,
+        sec: 'contracts',
+        title: `Points Replay מומלץ: ${bestRep.name}`,
+        detail: `ציון קודם: ${bestRep.prevCS ? bestRep.prevCS.toLocaleString() : '0'} CS • מעולה לקידום דרגה.`
+      });
+    }
+  }
+
+  // Epic / GE recommendation
+  if (epicGE.geRecommendation.action === 'BUY_EPIC_NOW' || epicGE.geRecommendation.action === 'BUY_HYPERLOOP') {
+    actions.push({ prio: 19, sec: 'epic', title: epicGE.geRecommendation.title, detail: epicGE.geRecommendation.detail });
+  }
+
+  // Diamond Trophies
+  if (endgame.trophies.eligible && endgame.trophies.nextTrophy && !homePhys.isVirt && !homePhys.isEnl) {
+    actions.push({
+      prio: 35,
+      sec: 'eot',
+      title: `גביע יהלום (10B): ${endgame.trophies.nextTrophy.name} (${endgame.trophies.completed}/18)`,
+      detail: 'השלם גביעי יהלום מהסוף להתחלה לצבירת PE מהירה בדרך ל-Virtue.'
+    });
+  }
+
+  actions.sort((a, b2) => a.prio - b2.prio);
+  if (!actions.length) {
+    actions.push({ prio: 99, sec: 'home', title: 'המשך לצבור מזומן ו-SE', detail: prestige.reason });
+  }
+
+  return {
+    homePhys,
+    art,
+    homeResPlan,
+    ships,
+    epicGE,
+    contracts,
+    eggProg,
+    prestige,
+    endgame,
+    actions
+  };
+}
