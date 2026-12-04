@@ -417,12 +417,23 @@ async function runLoad(silent = false) {
 }
 
 if (typeof document !== 'undefined') {
-  $('go').onclick = () => runLoad(false);
-  $('eid').onkeydown = e => { if (e.key === 'Enter') runLoad(false); };
+  const hideEidBar = () => { if ($('eid-bar')) $('eid-bar').style.display = 'none'; };
+  const toggleEidBar = () => {
+    const bar = $('eid-bar');
+    if (!bar) return;
+    const open = bar.style.display === 'none';
+    bar.style.display = open ? 'flex' : 'none';
+    if (open) $('eid')?.focus();
+  };
+  $('btn-eid')?.addEventListener('click', toggleEidBar);
+  $('btn-ref')?.addEventListener('click', () => runLoad(false));
+  $('go').onclick = () => { hideEidBar(); runLoad(false); };
+  $('eid').onkeydown = e => { if (e.key === 'Enter') { hideEidBar(); runLoad(false); } };
   const urlEid = new URLSearchParams(location.search).get('eid');
   const saved = (urlEid || localStorage.getItem('egg_v2_eid') || localStorage.getItem('eid') || '').trim();
   if (saved) {
     $('eid').value = saved;
+    hideEidBar();
     runLoad(false);
   }
 }
