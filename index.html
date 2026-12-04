@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Egg Inc V2 — שלב 5: ספינות ומיכל הדלק</title>
+  <title>Egg Inc V2 — שלב 6: חוזים ועונות</title>
   <style>
     :root { --bg:#12151d; --s:#1b2030; --ink:#eceef5; --mut:#9aa3b8; --line:#2c3348; --acc:#7b9bff; --ok:#1b7a3d; --bad:#b3261e; }
     * { box-sizing:border-box; }
@@ -21,11 +21,13 @@
     .card h3 { margin:0 0 8px; font-size:.95rem; display:flex; justify-content:space-between; align-items:center; }
     .row-kv { display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-top:1px solid var(--line); font-size:.85rem; }
     .row-kv:first-of-type { border-top:0; }
-    .sub { font-size:.79rem; color:var(--mut); margin:4px 0; }
+    .sub { font-size:.79rem; color:var(--mut); margin:3px 0; }
+    .sub-box { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-bottom:8px; }
     .tag { font-size:.73rem; padding:2px 7px; border-radius:5px; font-weight:700; white-space:nowrap; }
     .tag.ok { background:var(--ok); color:#fff; }
-    .tag.wait { background:var(--line); color:var(--ink); }
-    .prog-bar { background:var(--line); border-radius:6px; height:7px; overflow:hidden; margin:5px 0 8px; }
+    .tag.hold, .tag.wait { background:var(--line); color:var(--ink); }
+    .tag.bad { background:var(--bad); color:#fff; }
+    .prog-bar { background:var(--line); border-radius:6px; height:7px; overflow:hidden; margin:5px 0; }
     .prog-fill { background:var(--acc); height:100%; }
     .banner { border-radius:8px; padding:8px 10px; margin:6px 0; border:1px solid var(--line); background:var(--bg); }
     .banner b { display:block; font-size:.86rem; }
@@ -38,32 +40,16 @@
 <body>
   <main>
     <header>
-      <h1>Egg Inc V2 — שלב 5 (ספינות ודלק)</h1>
-      <span class="ver">Stage 5</span>
+      <h1>Egg Inc V2 — שלב 6 (חוזים ועונות)</h1>
+      <span class="ver">Stage 6</span>
     </header>
     <div class="bar">
       <input id="eid" placeholder="הזן EID (מתחיל ב-EI)" autocomplete="off" aria-label="EID">
-      <button id="go">בדוק ספינות</button>
-    </div>
-    <div class="bar">
-      <select id="shipTarget" style="width:100%">
-        <option value="auto">ספינת יעד: אוטומטי (המתקדמת ביותר שזמינה)</option>
-        <option value="CHICKEN_ONE">Chicken One</option>
-        <option value="CHICKEN_NINE">Chicken Nine</option>
-        <option value="CHICKEN_HEAVY">Chicken Heavy</option>
-        <option value="BCR">BCR</option>
-        <option value="QUINTILLION_CHICKEN">Quintillion Chicken</option>
-        <option value="CORVETTE">Cornish-Hen Corvette</option>
-        <option value="GALENGG">Galeggtica</option>
-        <option value="DEFIHENT">Defihent</option>
-        <option value="VOYEGGER">Voyegger</option>
-        <option value="HENERPRISE">Henerprise</option>
-        <option value="ATREGGIES">Atreggies Henliner</option>
-      </select>
+      <button id="go">בדוק חוזים</button>
     </div>
     <div id="out"></div>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/protobufjs@7.2.6/dist/protobuf.min.js"></script>
-  <script type="module" src="./js/stage5.js"></script>
+  <script type="module" src="./js/stage6.js"></script>
 </body>
 </html>
