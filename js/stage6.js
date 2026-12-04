@@ -94,7 +94,16 @@ function renderAll(state) {
     slots: { used: sl.slotsUsed, free: sl.slotsFree, nextDrop: sl.nextDrop?.shortLabel, inGoldenWindow: sl.inGoldenWindow },
     seasonal: seas,
     activeContracts: cData.activeList.map(c => ({ id: c.id, waitingCoop: c.waitingCoop, nextStep: c.nextStep, boostPlan: c.boostPlan?.summary })),
-    availContracts: cData.availList
+    availContracts: cData.availList,
+    archiveInspect: (state.archive?.list || []).slice(-5).map(ac => ({
+      id: ac.contractIdentifier || ac.contract?.identifier,
+      contractKeys: Object.keys(ac.contract || {}),
+      evalSeason: ac.evaluation?.seasonId || null,
+      evalStart: ac.evaluation?.evaluationStartTime || null,
+      timeAccepted: ac.timeAccepted || null,
+      cxp: Math.round(ac.evaluation?.cxp || ac.cxp || 0)
+    })),
+    seasonKeys: Object.keys(state.periodicals?.currentSeason || {})
   };
 
   $('out').innerHTML = `
