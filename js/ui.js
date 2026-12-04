@@ -26,6 +26,18 @@ function barHtml(pct, cls = '', sm = false) {
   return `<div class="prog-bar${sm ? ' sm' : ''}"><div class="prog-fill ${cls}" style="width:${w}%"></div></div>`;
 }
 
+function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמינים בתקציב.') {
+  if (!items || !items.length) return `<div class="sub">${esc(emptyMsg)}</div>`;
+  return items.map(item => {
+    const r = item.r || {};
+    const maxLv = Number(r.levels || 0);
+    const isMax = maxLv > 0 && item.to >= maxLv;
+    const tierTag = r.tier ? `<span class="tier-pill">T${r.tier}</span>` : '';
+    const toPart = isMax ? '<span class="badge ok">MAX</span>' : esc(item.to);
+    return `<div class="row-kv"><span>${tierTag}<b>${esc(r.name || '')}</b> (${item.from}→${toPart})</span><b>${fmt(item.cost)}</b></div>`;
+  }).join('');
+}
+
 function getManualCollegg() {
   try { return JSON.parse(localStorage.getItem('egg_v2_collegg') || '{}') || {}; } catch (_) { return {}; }
 }
@@ -51,12 +63,10 @@ export function renderTabHome(plan, state) {
     : '';
 
   const readyToAdvanceEgg = !!(ep.canUpgradeEgg && !ep.stopForFuel);
-  const resTop = readyToAdvanceEgg ? [] : (plan.homeResPlan?.affordableList || []).slice(0, 4);
+  const resTop = readyToAdvanceEgg ? [] : (plan.homeResPlan?.affordableList || []).slice(0, 5);
   const resHtml = readyToAdvanceEgg
     ? `<div class="sub">אין טעם לשדרג מחקרים בחווה הנוכחית — מומלץ לעבור ישר לביצה הבאה (${esc(ep.nextName)}).</div>`
-    : (resTop.length
-        ? resTop.map(item => `<div class="row-kv"><span>${esc(item.r?.name || '')} (${item.from}→${item.to}, +${item.count})</span><b>${fmt(item.cost)}</b></div>`).join('')
-        : '<div class="sub">אין כרגע מחקר משתלם שזמין בתקציב המזומן הנוכחי.</div>');
+    : renderResearchRows(resTop, 'אין כרגע מחקר משתלם שזמין בתקציב המזומן הנוכחי.');
 
   const infraAlerts = readyToAdvanceEgg ? [] : (planInfrastructure(p) || []);
   const infraHtml = infraAlerts.length
@@ -151,10 +161,10 @@ export function renderTabContracts(plan) {
           : '';
 
         const cInfraHtml = (c.infraAlerts || []).map(a => `<div class="sub" style="color:var(--warn)">⚠ <b>${esc(a.title)}</b> — ${esc(a.detail)}</div>`).join('');
-        const cRes = (c.researchPlan?.affordableList || []).slice(0, 4);
-        const cResHtml = cRes.length
-          ? `<div class="sub" style="margin-top:4px"><b>מחקרים מומלצים בחוזה:</b> ${cRes.map(x => `${esc(x.r?.name || '')} (${x.from}→${x.to}, ${fmt(x.cost)})`).join(' • ')}</div>`
-          : (cp ? '<div class="sub">אין כרגע מחקר משתלם בתקציב החוזה.</div>' : '');
+        const cRes = (c.researchPlan?.affordableList || []).slice(0, 5);
+        const cResHtml = cp
+          ? `<div style="margin-top:6px"><div class="sub" style="margin-bottom:2px"><b>מחקרים מומלצים בחוזה:</b></div>${renderResearchRows(cRes, 'אין כרגע מחקר משתלם בתקציב החוזה.')}</div>`
+          : '';
 
         return `
           <div class="item-box">
