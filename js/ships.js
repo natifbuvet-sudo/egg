@@ -1,0 +1,291 @@
+import { EGG_ORDER, EGG_NAMES, TANK_CAPACITIES, SHIP_NAMES, VIRTUE_KEYS } from './constants.js';
+
+export const SHIP_ORDER = [
+  'CHICKEN_ONE', 'CHICKEN_NINE', 'CHICKEN_HEAVY', 'BCR',
+  'QUINTILLION_CHICKEN', 'CORVETTE', 'GALENGG', 'DEFIHENT',
+  'VOYEGGER', 'HENERPRISE', 'ATREGGIES'
+];
+
+export const SHIP_META = {
+  CHICKEN_ONE: { name: 'Chicken One', reqPrevLaunches: 0, reqSE: 1, fundCost: 7.2e9, shortSecs: 1200, stars: [10, 25], fuels: { SHORT: { ROCKET_FUEL: 1e5 }, STANDARD: { ROCKET_FUEL: 1e6 }, EXTENDED: { ROCKET_FUEL: 5e6 } } },
+  CHICKEN_NINE: { name: 'Chicken Nine', reqPrevLaunches: 4, reqSE: 25000, fundCost: 1.3e14, shortSecs: 1800, stars: [10, 25, 50], fuels: { SHORT: { ROCKET_FUEL: 2e6 }, STANDARD: { ROCKET_FUEL: 1e7 }, EXTENDED: { ROCKET_FUEL: 2.5e7 } } },
+  CHICKEN_HEAVY: { name: 'Chicken Heavy', reqPrevLaunches: 6, reqSE: 25000, fundCost: 2.1e18, shortSecs: 2700, stars: [10, 25, 50, 85], fuels: { SHORT: { ROCKET_FUEL: 2e7 }, STANDARD: { ROCKET_FUEL: 5e7 }, EXTENDED: { ROCKET_FUEL: 1e8 } } },
+  BCR: { name: 'BCR', reqPrevLaunches: 12, reqSE: 250000, fundCost: 3.2e22, shortSecs: 5400, stars: [10, 30, 60, 105], fuels: { SHORT: { ROCKET_FUEL: 2.5e8, FUSION: 5e7 }, STANDARD: { ROCKET_FUEL: 4e8, FUSION: 7.5e7 }, EXTENDED: { SUPERFOOD: 5e6, ROCKET_FUEL: 3e8, FUSION: 1e8 } } },
+  QUINTILLION_CHICKEN: { name: 'Quintillion Chicken', reqPrevLaunches: 15, reqSE: 2.5e6, fundCost: 3.9e24, shortSecs: 10800, stars: [10, 30, 60, 105, 165], fuels: { SHORT: { FUSION: 5e9, GRAVITON: 1e9 }, STANDARD: { FUSION: 1e10, GRAVITON: 2e9 }, EXTENDED: { FUSION: 2e10, GRAVITON: 5e9 } } },
+  CORVETTE: { name: 'Cornish-Hen Corvette', reqPrevLaunches: 18, reqSE: 5e7, fundCost: 3.6e26, shortSecs: 14400, stars: [10, 30, 65, 115, 180], fuels: { SHORT: { FUSION: 1.5e10, GRAVITON: 2e9 }, STANDARD: { FUSION: 3e10, GRAVITON: 5e9 }, EXTENDED: { FUSION: 5e10, GRAVITON: 1e10 } } },
+  GALENGG: { name: 'Galeggtica', reqPrevLaunches: 21, reqSE: 1e9, fundCost: 3.2e28, shortSecs: 21600, stars: [10, 30, 65, 115, 185, 275], fuels: { SHORT: { FUSION: 5e10, GRAVITON: 1e10 }, STANDARD: { FUSION: 1e11, GRAVITON: 2.5e10 }, EXTENDED: { FUSION: 2.5e11, GRAVITON: 5e10 } } },
+  DEFIHENT: { name: 'Defihent', reqPrevLaunches: 24, reqSE: 2.5e10, fundCost: 2.4e30, shortSecs: 28800, stars: [10, 30, 65, 120, 195, 290], fuels: { SHORT: { DILITHIUM: 1e10, FUSION: 5e10, GRAVITON: 5e10 }, STANDARD: { DILITHIUM: 2.5e10, FUSION: 1e11, GRAVITON: 1e11 }, EXTENDED: { DILITHIUM: 5e10, FUSION: 2.5e11, GRAVITON: 2.5e11 } } },
+  VOYEGGER: { name: 'Voyegger', reqPrevLaunches: 27, reqSE: 5e11, fundCost: 1.5e32, shortSecs: 43200, stars: [10, 30, 65, 120, 195, 295, 420], fuels: { SHORT: { DILITHIUM: 5e10, FUSION: 1e11, GRAVITON: 1e11 }, STANDARD: { DILITHIUM: 1e11, FUSION: 2.5e11, GRAVITON: 2.5e11 }, EXTENDED: { DILITHIUM: 2.5e11, FUSION: 5e11, GRAVITON: 5e11 } } },
+  HENERPRISE: { name: 'Henerprise', reqPrevLaunches: 30, reqSE: 1e13, fundCost: 8.6e33, shortSecs: 86400, stars: [10, 25, 50, 90, 145, 220, 320, 450], fuels: { SHORT: { DILITHIUM: 2e11, ANTIMATTER: 2e11, DARK_MATTER: 2e11 }, STANDARD: { DILITHIUM: 5e11, ANTIMATTER: 5e11, DARK_MATTER: 5e11 }, EXTENDED: { DILITHIUM: 1e12, ANTIMATTER: 1e12, DARK_MATTER: 1e12 } } },
+  ATREGGIES: { name: 'Atreggies Henliner', reqPrevLaunches: 40, reqSE: 1e14, fundCost: 4.2e35, shortSecs: 172800, stars: [20, 50, 100, 175, 285, 460, 760, 1420], fuels: { SHORT: { TACHYON: 4e11, DILITHIUM: 1.2e12, ANTIMATTER: 1.2e12, DARK_MATTER: 1.2e12 }, STANDARD: { TACHYON: 1e12, DILITHIUM: 3e12, ANTIMATTER: 3e12, DARK_MATTER: 3e12 }, EXTENDED: { TACHYON: 2e12, DILITHIUM: 6e12, ANTIMATTER: 6e12, DARK_MATTER: 6e12 } } }
+};
+
+export function getTankStorage(backup, isVirt = false) {
+  const art = backup?.artifacts || {};
+  const adb = backup?.artifactsDb || {};
+  const virt = backup?.virtue || {};
+  const vafx = virt.afx || {};
+  const srcs = isVirt
+    ? [{ k: 'virtue.afx', o: vafx }, { k: 'virtue', o: virt }, { k: 'artifacts', o: art }, { k: 'artifactsDb', o: adb }]
+    : [{ k: 'artifacts', o: art }, { k: 'artifactsDb', o: adb }];
+
+  let fuels = [], src = 'none', lvl = 0, lims = [], fuelOn = false, hasFuelOn = false, lastShip = null;
+  for (const s of srcs) {
+    if (Array.isArray(s.o.tankFuels) && s.o.tankFuels.some(v => Number(v) > 0)) {
+      fuels = s.o.tankFuels;
+      src = s.k;
+      break;
+    }
+  }
+  for (const s of srcs) {
+    if (!fuels.length && Array.isArray(s.o.tankFuels) && s.o.tankFuels.length) {
+      fuels = s.o.tankFuels;
+      if (src === 'none') src = s.k;
+    }
+    if (!lvl && Number(s.o.tankLevel) > 0) lvl = Number(s.o.tankLevel) || 0;
+    if (!lims.length && Array.isArray(s.o.tankLimits) && s.o.tankLimits.length) lims = s.o.tankLimits;
+    if (!hasFuelOn && typeof s.o.fuelingEnabled === 'boolean') { fuelOn = s.o.fuelingEnabled; hasFuelOn = true; }
+    if (!lastShip && s.o.lastFueledShip) lastShip = s.o.lastFueledShip;
+  }
+  return { tankFuels: fuels, tankLevel: lvl, tankLimits: lims, fuelingEnabled: fuelOn, lastFueledShip: lastShip, source: src };
+}
+
+export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts = {}) {
+  const g = backup.game || {};
+  const curSE = Number(g.soulEggsD || g.soulEggs || 0);
+  const permitTier = g.permitLevel === 1 ? 3 : 1;
+  const curEgg = homeFarm?.eggType || 'EDIBLE';
+  const isVirt = VIRTUE_KEYS.includes(curEgg);
+  const db = isVirt ? (backup?.virtue?.afx || {}) : (backup?.artifactsDb || {});
+  const ts = getTankStorage(backup, isVirt);
+
+  const launchpadUnlocked = curSE >= 10000 || (db.missionInfos?.length > 0) || (db.missionArchive?.length > 0) || isVirt;
+  const tank = (ts.tankFuels || []).map(Number);
+  const tankTotal = tank.reduce((s, x) => s + (x || 0), 0);
+  const hasFuelTank = curSE >= 100000 || tankTotal > 0 || ts.tankLevel > 0 || isVirt;
+  const tankCapacity = hasFuelTank ? (TANK_CAPACITIES[Math.min(ts.tankLevel, TANK_CAPACITIES.length - 1)] || 2e9) : 0;
+  const tankFreeSpace = hasFuelTank ? Math.max(0, tankCapacity - tankTotal) : 0;
+
+  // Mission history & XP
+  const launchCounts = {}, shipXP = {}, maxSeenLevel = {};
+  let seenMaxIdx = 0;
+
+  const isLaunched = m => !!(m && m.status && m.status !== 0 && m.status !== 1 && m.status !== 'FUELING' && m.status !== 'PREPARE_TO_LAUNCH');
+  const recordShip = (s, countToHist, dur, lvl) => {
+    const sk = s || 'CHICKEN_ONE';
+    const idx = SHIP_ORDER.indexOf(sk);
+    if (idx > seenMaxIdx) seenMaxIdx = idx;
+    if (Number(lvl) > 0) maxSeenLevel[sk] = Math.max(maxSeenLevel[sk] || 0, Number(lvl));
+    if (countToHist) {
+      launchCounts[sk] = (launchCounts[sk] || 0) + 1;
+      const xpAdd = (dur === 'EPIC' || dur === 'EXTENDED' || dur === 2) ? 1.8 : ((dur === 'LONG' || dur === 'STANDARD' || dur === 1) ? 1.4 : ((dur === 'TUTORIAL' || dur === 3) ? 0 : 1.0));
+      shipXP[sk] = (shipXP[sk] || 0) + xpAdd;
+    }
+  };
+
+  for (const m of db.missionInfos || []) recordShip(m.ship, isLaunched(m), m.durationType, m.level);
+  for (const m of db.missionArchive || []) recordShip(m.ship, true, m.durationType, m.level);
+  if (ts.lastFueledShip) recordShip(ts.lastFueledShip, false);
+
+  let unlockedIdx = seenMaxIdx;
+  while (unlockedIdx < SHIP_ORDER.length - 1) {
+    const nextKey = SHIP_ORDER[unlockedIdx + 1];
+    const nextM = SHIP_META[nextKey];
+    const prevCount = launchCounts[SHIP_ORDER[unlockedIdx]] || 0;
+    if (prevCount >= nextM.reqPrevLaunches && curSE >= nextM.reqSE) unlockedIdx++;
+    else break;
+  }
+  if (isVirt && unlockedIdx > 9) unlockedIdx = 9;
+
+  // Effective target ship (respecting tank/permit limits when auto)
+  let effectiveIdx = unlockedIdx;
+  let cappedReason = '';
+  while (effectiveIdx > 0) {
+    const sKey = SHIP_ORDER[effectiveIdx];
+    const sFuels = Object.keys(SHIP_META[sKey].fuels.SHORT || {});
+    if (!hasFuelTank && sFuels.length > 1) {
+      cappedReason = `${SHIP_META[sKey].name} דורשת ${sFuels.length} סוגי דלק (מיכל הדלק נפתח ב-100K SE)`;
+      effectiveIdx--;
+      continue;
+    }
+    if (permitTier === 1 && effectiveIdx >= 6) {
+      cappedReason = `${SHIP_META[sKey].name} דורשת יותר מ-2B דלק במיכל (מגבלת מיכל ללא Pro Permit)`;
+      effectiveIdx--;
+      continue;
+    }
+    break;
+  }
+
+  const sel = opts.shipTarget || 'auto';
+  const isAuto = sel === 'auto';
+  const target = !isAuto ? sel : SHIP_ORDER[effectiveIdx];
+  const tIdx = SHIP_ORDER.indexOf(target);
+  const tMeta = SHIP_META[target] || SHIP_META.CHICKEN_ONE;
+  const isTargetUnlocked = tIdx <= unlockedIdx;
+
+  // Duration selection: Short to unlock next ships fast; Extended for Henerprise/Atreggies
+  const preferExtended = target === 'ATREGGIES' || (!isAuto && target === 'HENERPRISE') || (target === 'HENERPRISE' && curSE < 5e13);
+  const durKey = preferExtended ? 'EXTENDED' : 'SHORT';
+  const missionDur = (events.missionCapacityMultiplier || 1) > 1 && !preferExtended ? 'Short (2x קיבולת!)' : (preferExtended ? 'Extended' : 'Short');
+
+  // Stars & XP
+  const stArr = tMeta.stars || [10, 25];
+  const curXP = Number((shipXP[target] || 0).toFixed(1));
+  let curStars = stArr.filter(th => curXP >= th).length;
+  curStars = Math.min(stArr.length, Math.max(curStars, maxSeenLevel[target] || 0));
+  const nextStarXP = curStars < stArr.length ? stArr[curStars] : stArr[stArr.length - 1];
+  const xpPerLaunch = preferExtended ? 1.8 : 1.0;
+  const remStarLaunches = nextStarXP > curXP ? Math.ceil((nextStarXP - curXP) / xpPerLaunch) : 0;
+
+  // Next unlock
+  const nextShip = unlockedIdx + 1 < SHIP_ORDER.length ? SHIP_ORDER[unlockedIdx + 1] : null;
+  const nextMeta = nextShip ? SHIP_META[nextShip] : null;
+  const curShipKey = SHIP_ORDER[unlockedIdx];
+  const curShipLaunches = launchCounts[curShipKey] || 0;
+  const missingLaunches = nextMeta ? Math.max(0, nextMeta.reqPrevLaunches - curShipLaunches) : 0;
+  const missingSE = nextMeta ? Math.max(0, nextMeta.reqSE - curSE) : 0;
+  const estUnlockSec = missingLaunches * (SHIP_META[curShipKey]?.shortSecs || 0);
+
+  // Fuel breakdown for target ship
+  const costMap = tMeta.fuels[durKey] || {};
+  const reqFuels = Object.keys(costMap);
+  const fuelBreakdown = reqFuels.map(f => {
+    const idx = EGG_ORDER.indexOf(f);
+    const stored = hasFuelTank && idx >= 0 ? (tank[idx] || 0) : 0;
+    const reqAmt = costMap[f] || 1e6;
+    return {
+      egg: f,
+      name: EGG_NAMES[f] || f,
+      stored,
+      reqAmt,
+      missingAmt: Math.max(0, reqAmt - stored),
+      launches: reqAmt > 0 ? Math.floor(stored / reqAmt) : 0,
+      onEgg: curEgg === f
+    };
+  });
+
+  const minLaunchesInTank = hasFuelTank && fuelBreakdown.length
+    ? Math.min(...fuelBreakdown.map(fb => fb.launches))
+    : 0;
+  const totalMissingFuel = fuelBreakdown.reduce((s, fb) => s + fb.missingAmt, 0);
+  const tankBlockedFull = hasFuelTank && totalMissingFuel > 0 && tankFreeSpace < totalMissingFuel;
+
+  // Optimal Tank Split (Equal Load vs Sit on highest fuel egg)
+  const oneLaunchFuel = reqFuels.reduce((s, f) => s + (costMap[f] || 0), 0);
+  const reqStoredSum = fuelBreakdown.reduce((s, fb) => s + fb.stored, 0);
+  const unrelatedFuel = hasFuelTank ? Math.max(0, tankTotal - reqStoredSum) : 0;
+  const effCap = Math.max(0, tankCapacity - unrelatedFuel);
+  const maxEqualLaunches = hasFuelTank && oneLaunchFuel > 0 ? Math.floor(effCap / oneLaunchFuel) : 0;
+
+  const tankSplits = fuelBreakdown.map(fb => {
+    const ideal = fb.reqAmt * maxEqualLaunches;
+    return { egg: fb.egg, name: fb.name, ideal, toAdd: Math.max(0, ideal - fb.stored), excess: Math.max(0, fb.stored - ideal) };
+  });
+
+  // Next ship fuel overlap analysis
+  let nextFuelAdvice = null;
+  if (nextShip && nextMeta) {
+    const nDur = (nextShip === 'ATREGGIES' || nextShip === 'HENERPRISE') ? 'EXTENDED' : 'SHORT';
+    const nMap = nextMeta.fuels[nDur] || {};
+    const nEggs = Object.keys(nMap).map(eg => ({
+      egg: eg,
+      name: EGG_NAMES[eg] || eg,
+      amt: nMap[eg],
+      shared: !!costMap[eg]
+    }));
+    const shared = nEggs.filter(x => x.shared).map(x => `${x.name} (${x.amt})`);
+    const hasOverlap = shared.length > 0;
+    const onlyNeedsSE = missingLaunches === 0 && missingSE > 0;
+    let verdict;
+    if (onlyNeedsSE && hasOverlap) {
+      verdict = `שיגורי ${SHIP_META[curShipKey].name} הושלמו (${curShipLaunches}/${nextMeta.reqPrevLaunches}) וחסרים רק ${missingSE.toLocaleString()} SE לפתיחת ${nextMeta.name}. יש חפיפה בדלק (${shared.map(s => s.split(' ')[0]).join(', ')}), אז כדאי לשמור את המיכל ולשגר רק אם לא מבזבזים דלק משותף.`;
+    } else if (onlyNeedsSE && !hasOverlap) {
+      verdict = `שיגורי ${SHIP_META[curShipKey].name} הושלמו וחסרים SE לפתיחת ${nextMeta.name}. אין חפיפת דלק — אפשר להמשיך לשגר ${tMeta.name} לכוכבים/ארטיפקטים.`;
+    } else {
+      verdict = `שגר ${tMeta.name} (${missionDur}) לקידום פתיחת ${nextMeta.name} (${missingLaunches} שיגורים נותרו).`;
+    }
+    nextFuelAdvice = { nextShipName: nextMeta.name, nDur, nEggs, hasOverlap, verdict };
+  }
+
+  // Active missions
+  const now = Date.now() / 1000;
+  const activeMissions = [];
+  let readyCount = 0;
+  let busyCount = 0;
+  for (const m of db.missionInfos || []) {
+    const s = m.status;
+    const end = (m.startTimeDerived || 0) + (m.durationSeconds || 0);
+    const leftSec = Math.max(0, end - now);
+    let statusText = '';
+    if (s === 'RETURNED' || s === 'ANALYZING') {
+      readyCount++; busyCount++; statusText = 'חזרה — מוכנה לאיסוף!';
+    } else if (s === 'EXPLORING') {
+      busyCount++;
+      if (leftSec <= 0) { readyCount++; statusText = 'חזרה — מוכנה לאיסוף!'; }
+      else {
+        const h = Math.floor(leftSec / 3600), min = Math.floor((leftSec % 3600) / 60);
+        statusText = `באוויר (עוד ${h} ש׳ ו-${min} דק׳)`;
+      }
+    } else if (!s || s === 0 || s === 'FUELING' || s === 'PREPARE_TO_LAUNCH') {
+      busyCount++; statusText = s === 'PREPARE_TO_LAUNCH' ? 'מוכנה לשיגור' : 'בתדלוק';
+    } else continue;
+
+    const dLbl = (m.durationType === 'EPIC' || m.durationType === 'EXTENDED' || m.durationType === 2) ? 'Extended'
+      : ((m.durationType === 'LONG' || m.durationType === 'STANDARD' || m.durationType === 1) ? 'Standard' : 'Short');
+    activeMissions.push({ ship: SHIP_NAMES[m.ship] || m.ship, duration: dLbl, statusText, leftSec });
+  }
+
+  const shipSlots = 3;
+  const freeSlots = Math.max(0, shipSlots - busyCount);
+  const canAffordFund = physics.cash >= tMeta.fundCost;
+  const curEggIdx = EGG_ORDER.indexOf(curEgg);
+  const missingBelow = fuelBreakdown.filter(fb => fb.missingAmt > 0 && curEggIdx >= 0 && EGG_ORDER.indexOf(fb.egg) < curEggIdx);
+  const canFuelNow = hasFuelTank
+    ? fuelBreakdown.every(fb => fb.missingAmt === 0 || fb.onEgg)
+    : (reqFuels.length === 1 && reqFuels[0] === curEgg);
+
+  return {
+    launchpadUnlocked,
+    hasFuelTank,
+    target,
+    targetName: tMeta.name,
+    isTargetUnlocked,
+    cappedReason,
+    missionDur,
+    fundCost: tMeta.fundCost,
+    canAffordFund,
+    canFuelNow,
+    canLaunchNow: launchpadUnlocked && isTargetUnlocked && canFuelNow && canAffordFund && freeSlots > 0,
+    stars: { curStars, maxStars: stArr.length, curXP, nextStarXP, remStarLaunches },
+    nextUnlock: nextShip ? {
+      ship: nextShip,
+      name: nextMeta.name,
+      curLaunches: curShipLaunches,
+      reqLaunches: nextMeta.reqPrevLaunches,
+      missingLaunches,
+      missingSE,
+      estUnlockSec
+    } : null,
+    tank: {
+      level: ts.tankLevel,
+      total: tankTotal,
+      capacity: tankCapacity,
+      freeSpace: tankFreeSpace,
+      unrelatedFuel,
+      minLaunchesInTank,
+      maxEqualLaunches,
+      tankBlockedFull,
+      fuelBreakdown,
+      tankSplits,
+      allStoredEggs: EGG_ORDER.map((eg, i) => ({ egg: eg, name: EGG_NAMES[eg], amount: tank[i] || 0 })).filter(x => x.amount > 0)
+    },
+    missingBelow,
+    needsPrestigeForFuel: missingBelow.length > 0 && !canFuelNow && !isVirt,
+    nextFuelAdvice,
+    activeMissions,
+    readyCount,
+    busyCount,
+    freeSlots,
+    shipSlots
+  };
+}
