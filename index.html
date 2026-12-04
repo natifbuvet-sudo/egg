@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Egg Inc V2 — שלב 6: חוזים ועונות</title>
+  <title>Egg Inc V2 — שלב 7: מנוע העל (EoT)</title>
   <style>
-    :root { --bg:#12151d; --s:#1b2030; --ink:#eceef5; --mut:#9aa3b8; --line:#2c3348; --acc:#7b9bff; --ok:#1b7a3d; --bad:#b3261e; }
+    :root { --bg:#12151d; --s:#1b2030; --ink:#eceef5; --mut:#9aa3b8; --line:#2c3348; --acc:#7b9bff; --y:#f5b82e; }
     * { box-sizing:border-box; }
     body { margin:0; background:var(--bg); color:var(--ink); font-family:system-ui,"Segoe UI",Arial,sans-serif; font-size:15px; line-height:1.45; }
     main { max-width:580px; margin:0 auto; padding:14px 12px 40px; }
@@ -13,43 +13,42 @@
     h1 { font-size:1.05rem; margin:0; }
     .ver { font-size:.75rem; background:var(--s); border:1px solid var(--line); padding:2px 8px; border-radius:6px; color:var(--mut); }
     .bar { display:flex; gap:8px; margin-bottom:10px; }
-    input, select { background:var(--s); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:6px 9px; font:inherit; }
-    input { flex:1; }
+    input { flex:1; background:var(--s); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:7px 10px; font:inherit; }
     button { background:var(--acc); color:#0f1320; border:0; border-radius:8px; padding:8px 14px; font:inherit; font-weight:700; cursor:pointer; }
     .btn-full { width:100%; margin:8px 0; }
+    .hero { background:#232b42; border-radius:14px; padding:14px 15px; margin:10px 0; border-inline-start:6px solid var(--y); }
+    .hero small { display:block; color:var(--y); font-weight:700; font-size:.76rem; margin-bottom:4px; }
+    .hero h2 { margin:0 0 6px; font-size:1.15rem; }
+    .hero p { margin:0; opacity:.92; font-size:.87rem; }
+    .step-list { list-style:none; padding:0; margin:0 0 10px; }
+    .step-list li { background:var(--s); border:1px solid var(--line); border-radius:10px; padding:9px 11px; margin-bottom:7px; }
+    .step-list li b { display:block; font-size:.9rem; }
+    .step-list li small { color:var(--mut); font-size:.81rem; display:block; margin-top:2px; }
+    .num { display:inline-block; background:var(--line); padding:0 6px; border-radius:5px; font-size:.73rem; margin-inline-end:6px; }
     .card { background:var(--s); border:1px solid var(--line); border-radius:12px; padding:11px 13px; margin-bottom:10px; }
-    .card h3 { margin:0 0 8px; font-size:.95rem; display:flex; justify-content:space-between; align-items:center; }
+    .card h3 { margin:0 0 8px; font-size:.95rem; }
     .row-kv { display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-top:1px solid var(--line); font-size:.85rem; }
     .row-kv:first-of-type { border-top:0; }
-    .sub { font-size:.79rem; color:var(--mut); margin:3px 0; }
-    .sub-box { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-bottom:8px; }
-    .tag { font-size:.73rem; padding:2px 7px; border-radius:5px; font-weight:700; white-space:nowrap; }
-    .tag.ok { background:var(--ok); color:#fff; }
-    .tag.hold, .tag.wait { background:var(--line); color:var(--ink); }
-    .tag.bad { background:var(--bad); color:#fff; }
-    .prog-bar { background:var(--line); border-radius:6px; height:7px; overflow:hidden; margin:5px 0; }
-    .prog-fill { background:var(--acc); height:100%; }
+    .sub { font-size:.79rem; color:var(--mut); margin:4px 0; }
     .banner { border-radius:8px; padding:8px 10px; margin:6px 0; border:1px solid var(--line); background:var(--bg); }
     .banner b { display:block; font-size:.86rem; }
     .banner small { color:var(--mut); font-size:.78rem; }
-    .banner.do { border-color:var(--ok); background:rgba(27,122,61,.14); }
-    .banner.alert { border-color:var(--bad); background:rgba(179,38,30,.14); }
     .err { color:#ff8a80; font-weight:600; }
   </style>
 </head>
 <body>
   <main>
     <header>
-      <h1>Egg Inc V2 — שלב 6 (חוזים ועונות)</h1>
-      <span class="ver">Stage 6</span>
+      <h1>Egg Inc V2 — שלב 7 (מנוע העל ל-EoT)</h1>
+      <span class="ver">Stage 7</span>
     </header>
     <div class="bar">
       <input id="eid" placeholder="הזן EID (מתחיל ב-EI)" autocomplete="off" aria-label="EID">
-      <button id="go">בדוק חוזים</button>
+      <button id="go">חשב צעד הבא</button>
     </div>
     <div id="out"></div>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/protobufjs@7.2.6/dist/protobuf.min.js"></script>
-  <script type="module" src="./js/stage6.js"></script>
+  <script type="module" src="./js/stage7.js"></script>
 </body>
 </html>
