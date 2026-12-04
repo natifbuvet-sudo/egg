@@ -257,6 +257,10 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       else nextStep = boostPlan.summary;
     } else if (waitingCoop) {
       nextStep = 'כל היעדים הושלמו — ממתין לסגירת הקבוצה במשחק.';
+    } else {
+      nextStep = !c.coopIdentifier
+        ? 'הצטרף לקו-אופ במשחק והיכנס לחוות החוזה כדי לטעון מחקר ובוסטים.'
+        : 'היכנס לחוות החוזה במשחק כדי לסנכרן נתוני מחקר, משלוחים ובוסטים.';
     }
 
     let liveCoop = null;

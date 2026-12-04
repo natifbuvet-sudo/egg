@@ -139,6 +139,23 @@ export function renderTabContracts(plan) {
         const coopLine = c.liveCoop
           ? `<div class="sub">קו-אופ <b>${esc(c.coop)}</b>: ${c.liveCoop.pctDone.toFixed(0)}%${c.liveCoop.etaSec > 0 ? ` • סיום משוער בעוד ${hrs(c.liveCoop.etaSec)}` : ''}</div>${barHtml(c.liveCoop.pctDone, '', true)}`
           : (c.coop ? `<div class="sub">קו-אופ: <b>${esc(c.coop)}</b></div>` : '<div class="sub">עדיין ללא קו-אופ</div>');
+
+        const cp = c.physics;
+        const physLine = cp
+          ? `<div class="sub">כסף: <b>${fmt(cp.cash)}</b> • הטלה/משלוח: <b>${fmt(cp.layRatePerHour)}/${fmt(cp.shipCapPerHour)}</b> (${cp.rawShipUtilPct.toFixed(0)}%) • לולים: <b>${cp.habPct.toFixed(0)}%</b></div>`
+          : '';
+
+        const bp = c.boostPlan;
+        const boostBlock = bp
+          ? `<div class="banner" style="margin:6px 0; padding:6px 8px;"><b>בוסטים: ${esc(bp.summary)}</b><small>${esc(bp.detail)}${bp.tokenStatus ? ` • ${esc(bp.tokenStatus)}` : ''}</small></div>`
+          : '';
+
+        const cInfraHtml = (c.infraAlerts || []).map(a => `<div class="sub" style="color:var(--warn)">⚠ <b>${esc(a.title)}</b> — ${esc(a.detail)}</div>`).join('');
+        const cRes = (c.researchPlan?.affordableList || []).slice(0, 4);
+        const cResHtml = cRes.length
+          ? `<div class="sub" style="margin-top:4px"><b>מחקרים מומלצים בחוזה:</b> ${cRes.map(x => `${esc(x.r?.name || '')} (${x.from}→${x.to}, ${fmt(x.cost)})`).join(' • ')}</div>`
+          : (cp ? '<div class="sub">אין כרגע מחקר משתלם בתקציב החוזה.</div>' : '');
+
         return `
           <div class="item-box">
             <div class="item-top">
@@ -146,8 +163,12 @@ export function renderTabContracts(plan) {
               <span class="badge ${c.waitingCoop ? 'ok' : c.hasPE ? 'y' : ''}">${c.waitingCoop ? 'ממתין לסגירה' : `${c.achieved}/${c.totGoals} יעדים`}</span>
             </div>
             ${coopLine}
-            <div class="sub">${esc(c.nextStep)}</div>
+            <div class="sub" style="color:var(--ink); margin-top:4px;"><b>הבא:</b> ${esc(c.nextStep)}</div>
             ${!c.waitingCoop ? `
+              ${physLine}
+              ${boostBlock}
+              ${cInfraHtml}
+              ${cResHtml}
               <div class="sub" style="margin-top:6px; display:flex; align-items:center; gap:6px;">
                 <span>מודיפייר משלוח ידני:</span>
                 <select class="cmod-ship" data-cid="${esc(c.id)}" style="padding:2px 6px; font-size:.76rem;">
