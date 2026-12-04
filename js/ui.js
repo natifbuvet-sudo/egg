@@ -45,12 +45,15 @@ export function renderTabHome(plan, state) {
     ? `<div class="banner warn"><b>עצירת דלק מתוכננת: ${esc(ep.stopForFuel.eggName)}</b><small>${esc(ep.stopForFuel.reason)}</small></div>`
     : '';
 
-  const resTop = (plan.homeResPlan?.affordableList || []).slice(0, 4);
-  const resHtml = resTop.length
-    ? resTop.map(r => `<div class="row-kv"><span>${esc(r.r?.name || r.id)} (+${r.buyCount} רמות)</span><b>${fmt(r.totalCost)}</b></div>`).join('')
-    : '<div class="sub">אין כרגע מחקר משתלם שזמין בתקציב המזומן הנוכחי.</div>';
+  const readyToAdvanceEgg = !!(ep.canUpgradeEgg && !ep.stopForFuel);
+  const resTop = readyToAdvanceEgg ? [] : (plan.homeResPlan?.affordableList || []).slice(0, 4);
+  const resHtml = readyToAdvanceEgg
+    ? `<div class="sub">אין טעם לשדרג מחקרים בחווה הנוכחית — מומלץ לעבור ישר לביצה הבאה (${esc(ep.nextName)}).</div>`
+    : (resTop.length
+        ? resTop.map(item => `<div class="row-kv"><span>${esc(item.r?.name || '')} (${item.from}→${item.to}, +${item.count})</span><b>${fmt(item.cost)}</b></div>`).join('')
+        : '<div class="sub">אין כרגע מחקר משתלם שזמין בתקציב המזומן הנוכחי.</div>');
 
-  const infraAlerts = planInfrastructure(p) || [];
+  const infraAlerts = readyToAdvanceEgg ? [] : (planInfrastructure(p) || []);
   const infraHtml = infraAlerts.length
     ? infraAlerts.map(a => `<div class="banner warn"><b>${esc(a.title)}</b><small>${esc(a.detail)}</small></div>`).join('')
     : '';
@@ -234,19 +237,25 @@ export function renderTabEconomy(plan, state) {
   const col = computeColleggtibles(state.backup, state.periodicals, getManualCollegg());
   const manualCol = getManualCollegg();
 
-  const epicTop = (plan.epicGE.buyList || []).slice(0, 5).map(e =>
-    `<div class="row-kv"><span>${esc(e.name)} (${e.curLv}→${e.nextLv}/${e.max})</span><b>${fmt(e.cost)} GE</b></div>`
-  ).join('') || (plan.epicGE.topPriority
-    ? `<div class="row-kv"><span>היעד הבא: ${esc(plan.epicGE.topPriority.name)}</span><b>${fmt(plan.epicGE.topPriority.cost)} GE</b></div>`
-    : '<div class="sub">כל מחקרי ה-Epic החשובים הושלמו!</div>');
+  const dimLabels = {
+    SHIPPING_CAPACITY: 'משלוח', AWAY_EARNINGS: 'רווח אופליין', INTERNAL_HATCHERY_RATE: 'IHR',
+    EARNINGS: 'רווחים', VEHICLE_COST: 'עלות רכבים', EGG_LAYING_RATE: 'הטלה',
+    RESEARCH_COST: 'עלות מחקר', HAB_COST: 'עלות לולים', HAB_CAPACITY: 'קיבולת לולים'
+  };
+  const epicTop = (plan.epicGE.buyList || []).slice(0, 5).map(item =>
+    `<div class="row-kv"><span>${esc(item.r?.name || '')} (${item.from}→${item.to}/${item.r?.levels || '?'})</span><b>${fmt(item.sum)} GE</b></div>`
+  ).join('') || ((plan.epicGE.topPriority || []).slice(0, 5).map(row =>
+    `<div class="row-kv"><span>היעד הבא: ${esc(row.r?.name || '')} (${row.L}→${row.L + 1}/${row.r?.levels || '?'})</span><b>${fmt(row.p)} GE</b></div>`
+  ).join('') || '<div class="sub">כל מחקרי ה-Epic החשובים הושלמו!</div>');
 
   const colRows = Object.entries(COLLEGG_FALLBACK).map(([id, meta]) => {
     const curTier = col.tierById[id] || 0;
     const saved = manualCol[id];
     const val = saved !== undefined ? saved : '';
+    const statLabel = dimLabels[meta.dim] || meta.dim || '';
     return `
       <div class="row-kv">
-        <span>${esc(meta.name)} (${esc(meta.stat)} • נוכחי: Tier ${curTier})</span>
+        <span>${esc(meta.name)} (${esc(statLabel)} • נוכחי: Tier ${curTier})</span>
         <select class="col-sel" data-colid="${esc(id)}" style="padding:2px 6px; font-size:.76rem;">
           <option value="" ${val === '' ? 'selected' : ''}>אוטומטי</option>
           <option value="0" ${val === 0 ? 'selected' : ''}>ללא (0)</option>
@@ -350,22 +359,66 @@ function renderAll(state) {
   }
 }
 
-async function runLoad() {
+let nextPollAt = 0;
+let pollTimer = null;
+let isBusy = false;
+
+function fmtAge(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  if (s < 60) return `לפני ${s} שנ׳`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `לפני ${m} דק׳`;
+  return `לפני ${(s / 3600).toFixed(1)} ש׳`;
+}
+
+function updateBackupBar() {
+  const bar = $('backup-bar');
+  if (!bar || !lastState?.backup) return;
+  const approx = Number(lastState.backup.approxTime || 0);
+  const ageSec = approx > 1e9 ? Math.max(0, Math.floor(Date.now() / 1000 - approx)) : 0;
+  const dotCls = ageSec > 180 ? 'stale' : ageSec >= 60 ? 'mid' : '';
+  bar.className = `backup-bar${ageSec > 180 ? ' stale' : ''}`;
+  bar.style.display = 'flex';
+  const tsStr = approx > 1e9
+    ? new Date(approx * 1000).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
+    : '';
+  const remSec = Math.max(0, Math.ceil((nextPollAt - Date.now()) / 1000));
+  const pollLabel = isBusy ? 'בודק עדכון...' : `בדיקה בעוד ${remSec} שנ׳`;
+  bar.innerHTML = `<span><span class="live-dot ${dotCls}"></span><b>גיבוי אחרון: ${fmtAge(ageSec)}</b>${tsStr ? ` <small style="color:var(--mut)">(${tsStr})</small>` : ''}</span><small style="color:var(--mut)">${pollLabel}</small>`;
+}
+
+async function runLoad(silent = false) {
   const eid = $('eid').value.trim();
-  if (!eid) return;
+  if (!eid || isBusy) return;
+  isBusy = true;
+  updateBackupBar();
   localStorage.setItem('egg_v2_eid', eid);
-  $('app').innerHTML = '<div class="card">טוען נתונים מהשרת ומחשב המלצות...</div>';
+  if (!silent) $('app').innerHTML = '<div class="card">טוען נתונים מהשרת ומחשב המלצות...</div>';
   try {
     const state = await loadAccountState(eid);
+    nextPollAt = Date.now() + 20000;
     renderAll(state);
+    if (!pollTimer) {
+      pollTimer = setInterval(() => {
+        if (document.hidden) return;
+        updateBackupBar();
+        const ae = document.activeElement;
+        const editing = ae && $('app')?.contains(ae) && /INPUT|SELECT/.test(ae.tagName);
+        if (!editing && nextPollAt && Date.now() >= nextPollAt) runLoad(true);
+      }, 1000);
+    }
   } catch (err) {
-    $('app').innerHTML = `<div class="card err">${esc(err.message)}</div>`;
+    nextPollAt = Date.now() + 20000;
+    if (!silent) $('app').innerHTML = `<div class="card err">${esc(err.message)}</div>`;
+  } finally {
+    isBusy = false;
+    updateBackupBar();
   }
 }
 
 if (typeof document !== 'undefined') {
-  $('go').onclick = runLoad;
-  $('eid').onkeydown = e => { if (e.key === 'Enter') runLoad(); };
+  $('go').onclick = () => runLoad(false);
+  $('eid').onkeydown = e => { if (e.key === 'Enter') runLoad(false); };
   const saved = localStorage.getItem('egg_v2_eid');
   if (saved) {
     $('eid').value = saved;
