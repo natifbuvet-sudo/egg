@@ -144,9 +144,6 @@ export function renderTabHome(plan, state) {
     ? infraAlerts.map(a => `<div class="banner warn"><b>${esc(a.title)}</b><small>${esc(a.detail)}</small></div>`).join('')
     : '';
 
-  const shipCls = p.rawShipUtilPct >= 98 ? 'err' : p.rawShipUtilPct >= 85 ? 'warn' : '';
-  const habCls = p.habPct >= 95 ? 'err' : p.habPct >= 80 ? 'warn' : '';
-
   const vEggsHtml = v.perEgg.map(e => `• <b>${esc(e.name)}:</b> ${e.eot} EoT <small>(${esc(e.facility)})</small>`).join('<br>');
   const showVirtueProminent = v.totalEoT > 0 || p.isVirt || p.isEnl || se >= 5e16;
   const virtueInner = `
@@ -164,44 +161,17 @@ export function renderTabHome(plan, state) {
 
   return `
     <div class="hero">
-      <small>הצעד האופטימלי הבא</small>
+      <small>הצעד האופטימלי הבא • ${esc(ep.curName)}</small>
       <h2>${esc(hero.title)}</h2>
       <p>${esc(hero.detail)}</p>
     </div>
+    ${fuelWarn}
     ${pbBanner}
     ${haBanner?.includes('מומלץ להחליף') ? haBanner : ''}
     ${restHtml}
 
     <div class="card">
-      <h3>מצב חווה ו-Prestige <small>${esc(ep.curName)}</small></h3>
-      ${fuelWarn}
-      <div class="kpi-grid">
-        <div class="kpi"><small>כסף זמין בחווה</small><b>${fmt(p.cash)}</b></div>
-        <div class="kpi"><small>Prestige צבור</small><b>+${fmt(pr.unclaimedSE)} SE (${pr.gainPct >= 0 ? '+' : ''}${pr.gainPct.toFixed(1)}%)</b></div>
-        <div class="kpi">
-          <small>הטלה מול משלוח (${p.rawShipUtilPct.toFixed(0)}%)</small>
-          <b>${fmt(p.layRatePerHour)} / ${fmt(p.shipCapPerHour)}</b>
-          ${barHtml(p.rawShipUtilPct, shipCls, true)}
-        </div>
-        <div class="kpi">
-          <small>לולים (${p.habPct.toFixed(0)}%) • ${(p.maxSiloMins / 60).toFixed(1)} ש׳ סיילו</small>
-          <b>${fmt(p.estPopNow)} / ${fmt(p.maxCap)}</b>
-          ${barHtml(p.habPct, habCls, true)}
-        </div>
-      </div>
-      <div class="prog-wrap">
-        <div class="prog-head">
-          <span>התקדמות ל-${esc(ep.nextName || 'מקס')}: <b>${fmt(p.farmValue)}</b>${ep.reqUpgradeFV ? ` / ${fmt(ep.reqUpgradeFV)}` : ''}</span>
-          <b>${ep.pct.toFixed(1)}%</b>
-        </div>
-        ${barHtml(ep.pct)}
-      </div>
-      <div class="sub">${esc(pr.reason)}</div>
-      ${!haBanner?.includes('מומלץ להחליף') ? haBanner : ''}
-    </div>
-
-    <div class="card">
-      <h3>מחקרים מומלצים בחווה עכשיו</h3>
+      <h3>מחקרים מומלצים בחווה עכשיו <small>${fmt(p.cash)} זמין</small></h3>
       ${infraHtml}
       ${resHtml}
     </div>
@@ -513,9 +483,25 @@ function renderAll(state) {
 
   const evLabels = getActiveEventLabels(state.periodicals?.events);
   const evPills = evLabels.map(lbl => `<span class="pill" style="border-color:rgba(245,184,46,.6); background:#241e12; color:var(--y);">⚡ <b>${esc(lbl)}</b></span>`).join('');
+  const ep = plan.eggProg;
+  const pr = plan.prestige;
+  const miniBar = (pct, cls = '') => `<span class="pill-bar"><i class="${cls}" style="width:${Math.max(0, Math.min(100, Number(pct) || 0)).toFixed(0)}%"></i></span>`;
+  const shipCls = p.rawShipUtilPct >= 98 ? 'err' : p.rawShipUtilPct >= 85 ? 'warn' : '';
+  const habCls = p.habPct >= 95 ? 'err' : p.habPct >= 80 ? 'warn' : '';
+  const artPill = plan.homeArtCheck
+    ? (plan.homeArtCheck.needsChange
+        ? '<span class="pill" style="border-color:rgba(251,191,36,.5); color:var(--warn)">⚠ החלף ארטיפקט</span>'
+        : '<span class="pill" style="border-color:rgba(74,222,128,.4); color:var(--ok)">✓ ארטיפקטים</span>')
+    : '';
   const pillsHtml = `
     <div class="pills">
       ${evPills}
+      <span class="pill">💰 <b>${fmt(p.cash)}</b></span>
+      <span class="pill">🥚 ${esc(ep.nextName || ep.curName)} <b>${ep.pct.toFixed(0)}%</b>${miniBar(ep.pct)}</span>
+      <span class="pill">🚚 <b>${p.rawShipUtilPct.toFixed(0)}%</b>${miniBar(p.rawShipUtilPct, shipCls)}</span>
+      <span class="pill">🏠 <b>${p.habPct.toFixed(0)}%</b>${miniBar(p.habPct, habCls)}</span>
+      <span class="pill">✨ Prestige: <b>+${fmt(pr.unclaimedSE)}</b> (${pr.gainPct.toFixed(0)}%)</span>
+      ${artPill}
       <span class="pill"><b>${esc(p.farmerRole)}</b> (${fmt(p.ebPercent)}%)</span>
       <span class="pill">SE: <b>${fmt(se)}</b></span>
       <span class="pill">PE: <b>${pe}</b></span>
