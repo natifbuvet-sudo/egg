@@ -1,7 +1,7 @@
 import { loadAccountState } from './api.js';
 import { fmt } from './constants.js';
 import { computeColleggtibles, calcFarmPhysics } from './farmMath.js';
-import { analyzeShipsAndFuel } from './ships.js';
+import { SHIP_META, analyzeShipsAndFuel } from './ships.js';
 
 const $ = id => document.getElementById(id);
 
@@ -37,6 +37,8 @@ function renderAll(state) {
   const sh = analyzeShipsAndFuel(b, homeFarm, homePhys, events, { shipTarget });
 
   const tankPct = sh.tank.capacity > 0 ? Math.min(100, (sh.tank.total / sh.tank.capacity) * 100) : 0;
+  const rec = sh.recommendedAction;
+  const recCls = (rec.type === 'LAUNCH_BEST' || rec.type === 'LAUNCH_SAFE_FALLBACK') ? 'do' : 'hold';
 
   const missionsHtml = sh.activeMissions.length
     ? sh.activeMissions.map(m => `<div class="row-kv"><span><b>${esc(m.ship)}</b> (${esc(m.duration)})</span><span>${esc(m.statusText)}</span></div>`).join('')
@@ -50,69 +52,51 @@ function renderAll(state) {
       </div>`
     : '<div class="banner do"><b>צי מלא (11/11):</b><small>פתחת את Atreggies Henliner!</small></div>';
 
-  const adviceHtml = sh.nextFuelAdvice
-    ? `<div class="banner hold"><b>אסטרטגיית שיגור אופטימלית:</b><small>${esc(sh.nextFuelAdvice.verdict)}</small></div>`
-    : '';
+  // Show fuel breakdown for the ACTUALLY recommended ship (or nextUnlock if holding)
+  const displayShipKey = rec.ship || sh.target;
+  const displayMeta = SHIP_META[displayShipKey] || SHIP_META[sh.target];
+  const displayFuels = displayMeta.fuels[rec.type === 'LAUNCH_SAFE_FALLBACK' ? 'SHORT' : (sh.missionDur.startsWith('Extended') ? 'EXTENDED' : 'SHORT')] || {};
 
-  const fallbackHtml = sh.safeFallbackShip
-    ? `<div class="banner do"><b>אפשר לשגר בינתיים בלי לבזבז דלק לספינה הבאה:</b><small>${esc(sh.safeFallbackShip.name)} (Short) — יש דלק במיכל ל-<b>${sh.safeFallbackShip.launches}</b> שיגורים (${esc(sh.safeFallbackShip.fuels)}) בלי לגעת ב-Fusion ובלי Prestige!</small></div>`
-    : '';
-
-  const fuelRows = sh.tank.fuelBreakdown.map(fb => `
-    <div class="row-kv">
-      <span>${esc(fb.name)} <small>(נדרש ${fmt(fb.reqAmt)})</small></span>
-      <span class="tag ${fb.missingAmt === 0 ? 'ok' : 'wait'}">${fmt(fb.stored)} (${fb.launches} שיגורים)</span>
-    </div>
-  `).join('');
-
-  const splitRows = sh.tank.maxEqualLaunches > 0
-    ? sh.tank.tankSplits.map(sp => {
-        const st = sp.toAdd > 0 ? `חוסר -${fmt(sp.toAdd)}` : (sp.excess > 0 ? `עודף +${fmt(sp.excess)}` : 'מלא ✓');
-        return `<div class="sub">• ${esc(sp.name)}: יעד <b>${fmt(sp.ideal)}</b> (${st})</div>`;
-      }).join('')
-    : '<div class="sub">נדרשת ישיבה על הביצה הגבוהה של הספינה + אגירת הביצה הקודמת במיכל (מגבלת מיכל 2B).</div>';
-
-  const prestigeFuelWarn = sh.needsPrestigeForFuel
-    ? `<div class="banner alert"><b>נדרש Prestige לתדלוק:</b><small>אתה בביצת ${esc(homePhys.eggName)}, והספינה דורשת ${sh.missingBelow.map(x => esc(x.name)).join(', ')} שנמצאות אחורה יותר.</small></div>`
-    : (sh.holdShipForSE
-      ? `<div class="banner hold"><b>אין צורך ב-Prestige מיוחד לתדלוק ${esc(sh.targetName)}:</b><small>התמקד בהשגת ${fmt(sh.nextUnlock.missingSE)} SE לפתיחת ${esc(sh.nextUnlock.name)} — ובתדלוק הבא לאחר Prestige תעבור ישר אליה.</small></div>`
-      : '');
+  const fuelRows = Object.entries(displayFuels).map(([eg, reqAmt]) => {
+    const stored = sh.tank.allStoredEggs.find(x => x.egg === eg)?.amount || 0;
+    const launches = Math.floor(stored / reqAmt);
+    const eName = sh.tank.fuelBreakdown.find(x => x.egg === eg)?.name || eg;
+    return `
+      <div class="row-kv">
+        <span>${esc(eName)} <small>(נדרש ${fmt(reqAmt)} ל-${esc(displayMeta.name)})</small></span>
+        <span class="tag ${launches > 0 ? 'ok' : 'wait'}">${fmt(stored)} (${launches} שיגורים)</span>
+      </div>
+    `;
+  }).join('');
 
   const outJson = {
+    recommendedAction: rec,
     currentBestShip: sh.targetName,
-    missionDur: sh.missionDur,
     freeSlots: `${sh.freeSlots}/${sh.shipSlots}`,
-    holdShipForSE: sh.holdShipForSE,
-    safeFallbackShip: sh.safeFallbackShip,
-    needsPrestigeForFuel: sh.needsPrestigeForFuel,
     nextUnlock: sh.nextUnlock,
     tank: {
       level: sh.tank.level,
       used: fmt(sh.tank.total),
       capacity: fmt(sh.tank.capacity),
-      minLaunchesInTank: sh.tank.minLaunchesInTank,
-      maxEqualLaunches: sh.tank.maxEqualLaunches
+      storedEggs: sh.tank.allStoredEggs.map(e => ({ egg: e.egg, amount: fmt(e.amount) }))
     }
   };
 
   $('out').innerHTML = `
     <div class="card">
-      <h3>ספינות ושיגורים <small>${sh.busyCount}/${sh.shipSlots} באוויר</small></h3>
-      <div class="row-kv"><span>הספינה הפתוחה המתקדמת ביותר</span><b>${esc(sh.targetName)} (${esc(sh.missionDur)} • ${fmt(sh.fundCost)})</b></div>
-      <div class="row-kv"><span>כוכבים</span><b>${sh.stars.curStars}/${sh.stars.maxStars} ★ (${sh.stars.curXP} XP${sh.stars.remStarLaunches > 0 ? ` • עוד ${sh.stars.remStarLaunches} לכוכב הבא` : ''})</b></div>
-      ${sh.cappedReason ? `<div class="sub">הערה: ${esc(sh.cappedReason)}</div>` : ''}
+      <h3>המלצת שיגור עכשיו <small>${sh.busyCount}/${sh.shipSlots} באוויר</small></h3>
+      <div class="banner ${recCls}">
+        <b>${esc(rec.title)}</b>
+        <small>${esc(rec.detail)}</small>
+      </div>
       ${unlockHtml}
-      ${adviceHtml}
-      ${fallbackHtml}
       ${missionsHtml}
     </div>
 
     <div class="card">
       <h3>מיכל דלק (רמה ${sh.tank.level}) <small>${fmt(sh.tank.total)} / ${fmt(sh.tank.capacity)} (${tankPct.toFixed(0)}%)</small></h3>
       <div class="prog-bar"><div class="prog-fill" style="width:${tankPct.toFixed(1)}%"></div></div>
-      ${prestigeFuelWarn}
       ${fuelRows}
-      <div class="sub" style="margin-top:8px"><b>חלוקת Equal Load מקסימלית (${sh.tank.maxEqualLaunches} שיגורים):</b>${splitRows}</div>
       ${sh.tank.allStoredEggs.length ? `<div class="sub" style="margin-top:6px"><b>כל הביצים במיכל:</b> ${sh.tank.allStoredEggs.map(e => `${esc(e.name)}: ${fmt(e.amount)}`).join(' • ')}</div>` : ''}
     </div>
 

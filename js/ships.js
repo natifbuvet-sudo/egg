@@ -7,9 +7,9 @@ export const SHIP_ORDER = [
 ];
 
 export const SHIP_META = {
-  CHICKEN_ONE: { name: 'Chicken One', reqPrevLaunches: 0, reqSE: 1, fundCost: 7.2e9, shortSecs: 1200, stars: [10, 25], fuels: { SHORT: { ROCKET_FUEL: 1e5 }, STANDARD: { ROCKET_FUEL: 1e6 }, EXTENDED: { ROCKET_FUEL: 5e6 } } },
-  CHICKEN_NINE: { name: 'Chicken Nine', reqPrevLaunches: 4, reqSE: 25000, fundCost: 1.3e14, shortSecs: 1800, stars: [10, 25, 50], fuels: { SHORT: { ROCKET_FUEL: 2e6 }, STANDARD: { ROCKET_FUEL: 1e7 }, EXTENDED: { ROCKET_FUEL: 2.5e7 } } },
-  CHICKEN_HEAVY: { name: 'Chicken Heavy', reqPrevLaunches: 6, reqSE: 25000, fundCost: 2.1e18, shortSecs: 2700, stars: [10, 25, 50, 85], fuels: { SHORT: { ROCKET_FUEL: 2e7 }, STANDARD: { ROCKET_FUEL: 5e7 }, EXTENDED: { ROCKET_FUEL: 1e8 } } },
+  CHICKEN_ONE: { name: 'Chicken One', reqPrevLaunches: 0, reqSE: 1, fundCost: 7.2e9, shortSecs: 1200, stars: [10, 25], fuels: { SHORT: { ROCKET_FUEL: 2e6 }, STANDARD: { ROCKET_FUEL: 3e6 }, EXTENDED: { ROCKET_FUEL: 1e7 } } },
+  CHICKEN_NINE: { name: 'Chicken Nine', reqPrevLaunches: 4, reqSE: 25000, fundCost: 1.3e14, shortSecs: 1800, stars: [10, 25, 50], fuels: { SHORT: { ROCKET_FUEL: 1e7 }, STANDARD: { ROCKET_FUEL: 1.5e7 }, EXTENDED: { ROCKET_FUEL: 2.5e7 } } },
+  CHICKEN_HEAVY: { name: 'Chicken Heavy', reqPrevLaunches: 6, reqSE: 25000, fundCost: 2.1e18, shortSecs: 2700, stars: [10, 25, 50, 85], fuels: { SHORT: { ROCKET_FUEL: 1e8 }, STANDARD: { ROCKET_FUEL: 2.5e8 }, EXTENDED: { ROCKET_FUEL: 5e8 } } },
   BCR: { name: 'BCR', reqPrevLaunches: 12, reqSE: 250000, fundCost: 3.2e22, shortSecs: 5400, stars: [10, 30, 60, 105], fuels: { SHORT: { ROCKET_FUEL: 2.5e8, FUSION: 5e7 }, STANDARD: { ROCKET_FUEL: 4e8, FUSION: 7.5e7 }, EXTENDED: { SUPERFOOD: 5e6, ROCKET_FUEL: 3e8, FUSION: 1e8 } } },
   QUINTILLION_CHICKEN: { name: 'Quintillion Chicken', reqPrevLaunches: 15, reqSE: 2.5e6, fundCost: 3.9e24, shortSecs: 10800, stars: [10, 30, 60, 105, 165], fuels: { SHORT: { FUSION: 5e9, GRAVITON: 1e9 }, STANDARD: { FUSION: 1e10, GRAVITON: 2e9 }, EXTENDED: { FUSION: 2e10, GRAVITON: 5e9 } } },
   CORVETTE: { name: 'Cornish-Hen Corvette', reqPrevLaunches: 18, reqSE: 5e7, fundCost: 3.6e26, shortSecs: 14400, stars: [10, 30, 65, 115, 180], fuels: { SHORT: { FUSION: 1.5e10, GRAVITON: 2e9 }, STANDARD: { FUSION: 3e10, GRAVITON: 5e9 }, EXTENDED: { FUSION: 5e10, GRAVITON: 1e10 } } },
@@ -264,6 +264,48 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
     }
   }
 
+  let recommendedAction;
+  if (!launchpadUnlocked) {
+    recommendedAction = { type: 'LOCKED', ship: null, title: 'כן השיגור נעול (נדרש 10,000 SE)', detail: 'המשך לצבור Soul Eggs.' };
+  } else if (holdShipForSE && safeFallbackShip) {
+    recommendedAction = {
+      type: 'LAUNCH_SAFE_FALLBACK',
+      ship: safeFallbackShip.ship,
+      shipName: safeFallbackShip.name,
+      duration: 'Short',
+      launches: safeFallbackShip.launches,
+      title: `שגר עכשיו: ${safeFallbackShip.name} (Short) — ${safeFallbackShip.launches} שיגורים זמינים במיכל`,
+      detail: `לא צריך Prestige לתדלוק ${tMeta.name} — המשך לצבור ${nextMeta ? (nextMeta.reqSE - curSE).toLocaleString() : ''} SE לפתיחת ${nextMeta?.name || ''}, ובינתיים נצל את הדלק הפנוי (${safeFallbackShip.fuels}) בלי לגעת ב-Fusion.`
+    };
+  } else if (holdShipForSE) {
+    recommendedAction = {
+      type: 'HOLD_FOR_SE',
+      ship: null,
+      title: `המתן עם שיגורים — התמקד ב-${missingSE.toLocaleString()} SE לפתיחת ${nextMeta?.name || ''}`,
+      detail: 'השיגורים לפתיחת הספינה הבאה כבר הושלמו, ולא כדאי לבזבז דלק או Prestige על הספינה הישנה.'
+    };
+  } else if (canLaunchNow) {
+    recommendedAction = {
+      type: 'LAUNCH_BEST',
+      ship: target,
+      shipName: tMeta.name,
+      duration: missionDur,
+      launches: minLaunchesInTank,
+      title: `שגר עכשיו: ${tMeta.name} (${missionDur})`,
+      detail: `דלק זמין במיכל ל-${minLaunchesInTank || 1} שיגורים.`
+    };
+  } else {
+    recommendedAction = {
+      type: 'REFUEL',
+      ship: target,
+      shipName: tMeta.name,
+      duration: missionDur,
+      launches: 0,
+      title: `תדלק את ${tMeta.name} (${missionDur})`,
+      detail: 'חסר דלק במיכל או מזומן לשיגור.'
+    };
+  }
+
   return {
     launchpadUnlocked,
     hasFuelTank,
@@ -304,6 +346,7 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
     safeFallbackShip,
     needsPrestigeForFuel: missingBelow.length > 0 && !canFuelNow && !isVirt && !holdShipForSE,
     nextFuelAdvice,
+    recommendedAction,
     activeMissions,
     readyCount,
     busyCount,
