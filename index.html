@@ -11,7 +11,7 @@
     }
     * { box-sizing:border-box; }
     body { margin:0; background:var(--bg); color:var(--ink); font-family:system-ui,"Segoe UI",Arial,sans-serif; font-size:14.5px; line-height:1.45; font-variant-numeric:tabular-nums; }
-    main { max-width:640px; margin:0 auto; padding:10px 11px 42px; }
+    main { max-width:740px; margin:0 auto; padding:10px 11px 42px; }
     header { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; }
     h1 { font-size:1.06rem; margin:0; display:flex; align-items:center; gap:7px; }
     .ver { font-size:.72rem; background:var(--s2); border:1px solid var(--line); padding:2px 7px; border-radius:6px; color:var(--mut); font-weight:600; }
@@ -27,11 +27,11 @@
     .live-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--ok); margin-inline-end:6px; vertical-align:middle; box-shadow:0 0 6px var(--ok); }
     .live-dot.mid { background:var(--warn); box-shadow:0 0 6px var(--warn); }
     .live-dot.stale { background:var(--err); box-shadow:0 0 6px var(--err); }
-    .pills { display:flex; flex-wrap:wrap; gap:5px; margin-bottom:9px; }
+    .pills { display:flex; flex-wrap:nowrap; overflow-x:auto; gap:5px; margin-bottom:9px; padding-bottom:2px; scrollbar-width:none; } .pills::-webkit-scrollbar { display:none; } .pill { white-space:nowrap; flex-shrink:0; }
     .pill { background:var(--s); border:1px solid var(--line); border-radius:999px; padding:3px 9px; font-size:.76rem; color:var(--mut); }
     .pill b { color:var(--ink); }
     .tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; margin-bottom:10px; position:sticky; top:0; background:rgba(13,17,26,.94); backdrop-filter:blur(6px); padding:5px 0; z-index:10; }
-    .tab { background:var(--s); color:var(--mut); border:1px solid var(--line); border-radius:9px; padding:7px 3px; font-size:.79rem; font-weight:700; text-align:center; cursor:pointer; }
+    .tab { position:relative; background:var(--s); color:var(--mut); border:1px solid var(--line); border-radius:9px; padding:7px 3px; font-size:.79rem; font-weight:700; text-align:center; cursor:pointer; } .tab-dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--y); margin-inline-start:4px; vertical-align:middle; } .tab-dot.ok { background:var(--ok); }
     .tab.active { background:var(--acc); color:#0c111e; border-color:var(--acc); }
     .pane { display:none; }
     .pane.active { display:block; }
