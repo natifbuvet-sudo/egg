@@ -43,7 +43,8 @@ function renderAll(state) {
 
   const sl = cData.slots;
   const seas = cData.seasonal;
-  const seasPct = Math.min(100, (seas.earnedCS / Math.max(1, seas.peTargetCS)) * 100);
+  const seasTarget = seas.earnedCS >= seas.peTargetCS ? seas.maxTargetCS : seas.peTargetCS;
+  const seasPct = Math.min(100, (seas.earnedCS / Math.max(1, seasTarget)) * 100);
 
   const activeHtml = cData.activeList.length
     ? cData.activeList.map(c => {
@@ -106,7 +107,7 @@ function renderAll(state) {
       <h3>סלוטים ועונה (${esc(seas.seasonName)}) <small>${sl.slotsUsed}/${sl.maxSlots} תפוסים</small></h3>
       ${sl.inGoldenWindow ? '<div class="banner do"><b>חלון זהב פתוח!</b><small>חוזה חדש יצא לפני פחות מ-6 שעות.</small></div>' : ''}
       ${sl.nextDrop ? `<div class="row-kv"><span>שחרור החוזה הבא</span><b>${esc(sl.nextDrop.shortLabel)} (בעוד ${hrs(sl.nextDrop.secsLeft)})</b></div>` : ''}
-      <div class="row-kv"><span>יעד PE עונתי (תחילת עונה: ${esc(seas.startGrade)} • נוכחית: ${esc(seas.grade)})</span><b>${fmt(seas.earnedCS)} / ${fmt(seas.peTargetCS)} CS (${seasPct.toFixed(0)}%)</b></div>
+      <div class="row-kv"><span>עונה (${esc(seas.startGrade)} → ${esc(seas.grade)}) • PE: ${fmt(seas.peTargetCS)}${seas.earnedCS >= seas.peTargetCS ? ' ✓' : ''} • סוף עונה: ${fmt(seas.maxTargetCS)}${seas.earnedCS >= seas.maxTargetCS ? ' ✓' : ''}</span><b>${fmt(seas.earnedCS)} CS (${seasPct.toFixed(0)}%)</b></div>
       <div class="prog-bar"><div class="prog-fill" style="width:${seasPct.toFixed(1)}%"></div></div>
     </div>
 

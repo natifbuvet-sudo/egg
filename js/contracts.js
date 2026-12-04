@@ -293,6 +293,53 @@ export function analyzeContracts(state, art, collegg, homePhys) {
     };
   });
 
+
+  // Seasonal CS summary (uses seasonStartGrade!)
+  const season = state.periodicals?.currentSeason;
+  const seasonId = season?.id || 'fall_2026';
+  const normSid = s => String(s || '').toLowerCase().trim().replace(/[\s-]+/g, '_');
+  const targetSid = normSid(seasonId);
+  const gradeRank = { GRADE_C: 1, GRADE_B: 2, GRADE_A: 3, GRADE_AA: 4, GRADE_AAA: 5 };
+
+  let seasonCS = 0;
+  const seasonEntries = [];
+  for (const ac of [...Object.values(archivedMap), ...rawContracts]) {
+    const sid = normSid(ac.evaluation?.seasonId || ac.contract?.seasonId || '');
+    if (!sid || sid !== targetSid) continue;
+    const gr = ac.grade || ac.evaluation?.grade;
+    if (gr && gradeRank[gr]) {
+      let ts = Number(ac.timeAccepted || ac.coopSharedEndTime || ac.evaluation?.evaluationStartTime || 0);
+      if (ts > 1e12) ts /= 1000;
+      seasonEntries.push({ grade: gr, ts: ts > 0 ? ts : 9e12 });
+    }
+  }
+  for (const ac of Object.values(archivedMap)) {
+    const sid = normSid(ac.evaluation?.seasonId || ac.contract?.seasonId || '');
+    if (sid && sid === targetSid && ac.evaluation?.countedInSeason !== false) {
+      seasonCS += Number(ac.evaluation?.cxp || ac.cxp || 0);
+    }
+  }
+  seasonEntries.sort((a, b2) => a.ts !== b2.ts ? a.ts - b2.ts : (gradeRank[a.grade] || 9) - (gradeRank[b2.grade] || 9));
+  const curGrade = b.contracts?.lastGraded || (activeList[0]?.grade ? `GRADE_${activeList[0].grade}` : 'GRADE_B');
+  const curSI = (b.contracts?.seasonInfos || []).find(si => normSid(si.id || si.seasonId) === targetSid);
+  const seasonStartGrade = (curSI?.startingGrade && gradeRank[curSI.startingGrade])
+    ? curSI.startingGrade
+    : (seasonEntries[0]?.grade || curGrade);
+
+  const peFb = { GRADE_C: 15000, GRADE_B: 40000, GRADE_A: 90000, GRADE_AA: 165000, GRADE_AAA: 260000 };
+  const maxFb = { GRADE_C: 30000, GRADE_B: 80000, GRADE_A: 160000, GRADE_AA: 280000, GRADE_AAA: 420000 };
+  let peTargetCS = peFb[seasonStartGrade] || 15000;
+  let maxTargetCS = maxFb[seasonStartGrade] || 30000;
+  if (season?.gradeGoals) {
+    const gg = season.gradeGoals.find(x => x.grade === seasonStartGrade) || season.gradeGoals[0];
+    const gls = gg?.goals || [];
+    const peG = gls.find(g => g.rewardType === 'EGGS_OF_PROPHECY');
+    const lastG = gls[gls.length - 1];
+    if (peG?.cxp) peTargetCS = Math.round(Number(peG.cxp));
+    if (lastG?.cxp) maxTargetCS = Math.round(Number(lastG.cxp));
+  }
+
+
   // Available contracts (from backup + periodicals)
   const completedIds = new Set(Object.keys(archivedMap));
   for (const c of rawContracts) {
@@ -375,6 +422,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
     }
   }
 
+
   // Score Points Replay candidates by CS improvement potential (Current Season + Grade Upgrade + low prevCS)
   const gradeMult = { GRADE_C: 1, GRADE_B: 2, GRADE_A: 3.5, GRADE_AA: 5, GRADE_AAA: 7 };
   const curGradeKey = b.contracts?.lastGraded || (activeList[0]?.grade ? `GRADE_${activeList[0].grade}` : 'GRADE_B');
@@ -387,19 +435,14 @@ export function analyzeContracts(state, art, collegg, homePhys) {
     av.gradeUpgraded = !!(prevGKey && curGM > prevGM);
     av.prevGrade = prevGKey ? prevGKey.replace('GRADE_', '') : '';
     av.curGrade = curGradeKey.replace('GRADE_', '');
-    let sc = av.isCurrentSeason ? 1000 : 150;
+    const needSeasonCS = seasonCS < maxTargetCS;
+    let sc = (av.isCurrentSeason && needSeasonCS) ? 1000 : 200;
     if (av.gradeUpgraded) sc += 350 * (curGM / prevGM);
     if (av.prevCS === 0) sc += 900;
     else sc += Math.max(-800, 900 - av.prevCS / 22);
     av.csPotentialScore = Math.round(sc);
   }
 
-  const availList = Array.from(availMap.values()).sort((a, b2) => {
-    if (a.prio !== b2.prio) return a.prio - b2.prio;
-    return (b2.csPotentialScore || 0) - (a.csPotentialScore || 0);
-  });
-  const bestReplay = availList.find(x => x.isReplay && !x.guardWarning) || availList.find(x => x.isReplay);
-  if (bestReplay) bestReplay.isBestReplay = true;
 
   // Slot guard
   const maxSlots = 4;
@@ -409,7 +452,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
   const dropImminent = !!(sched.nextDrop && sched.nextDrop.secsLeft / 3600 <= sched.nextDrop.guardHours);
   const reserveNeeded = dropImminent ? 2 : 1;
 
-  for (const av of availList) {
+  for (const av of availMap.values()) {
     if (av.prio === 3 && slotsFree <= reserveNeeded) {
       av.guardWarning = slotsFree <= 1
         ? `שמור סלוט אחרון פנוי (${slotsUsed}/4) לחוזה PE/Colleggtible`
@@ -417,45 +460,14 @@ export function analyzeContracts(state, art, collegg, homePhys) {
     }
   }
 
-  // Seasonal CS summary (uses seasonStartGrade!)
-  const season = state.periodicals?.currentSeason;
-  const seasonId = season?.id || 'fall_2026';
-  const normSid = s => String(s || '').toLowerCase().trim().replace(/[\s-]+/g, '_');
-  const targetSid = normSid(seasonId);
-  const gradeRank = { GRADE_C: 1, GRADE_B: 2, GRADE_A: 3, GRADE_AA: 4, GRADE_AAA: 5 };
 
-  let seasonCS = 0;
-  const seasonEntries = [];
-  for (const ac of [...Object.values(archivedMap), ...rawContracts]) {
-    const sid = normSid(ac.evaluation?.seasonId || ac.contract?.seasonId || '');
-    if (!sid || sid !== targetSid) continue;
-    const gr = ac.grade || ac.evaluation?.grade;
-    if (gr && gradeRank[gr]) {
-      let ts = Number(ac.timeAccepted || ac.coopSharedEndTime || ac.evaluation?.evaluationStartTime || 0);
-      if (ts > 1e12) ts /= 1000;
-      seasonEntries.push({ grade: gr, ts: ts > 0 ? ts : 9e12 });
-    }
-  }
-  for (const ac of Object.values(archivedMap)) {
-    const sid = normSid(ac.evaluation?.seasonId || ac.contract?.seasonId || '');
-    if (sid && sid === targetSid && ac.evaluation?.countedInSeason !== false) {
-      seasonCS += Number(ac.evaluation?.cxp || ac.cxp || 0);
-    }
-  }
-  seasonEntries.sort((a, b2) => a.ts !== b2.ts ? a.ts - b2.ts : (gradeRank[a.grade] || 9) - (gradeRank[b2.grade] || 9));
-  const curGrade = b.contracts?.lastGraded || (activeList[0]?.grade ? `GRADE_${activeList[0].grade}` : 'GRADE_B');
-  const curSI = (b.contracts?.seasonInfos || []).find(si => normSid(si.id || si.seasonId) === targetSid);
-  const seasonStartGrade = (curSI?.startingGrade && gradeRank[curSI.startingGrade])
-    ? curSI.startingGrade
-    : (seasonEntries[0]?.grade || curGrade);
+  const availList = Array.from(availMap.values()).sort((a, b2) => {
+    if (a.prio !== b2.prio) return a.prio - b2.prio;
+    return (b2.csPotentialScore || 0) - (a.csPotentialScore || 0);
+  });
+  const bestReplay = availList.find(x => x.isReplay && !x.guardWarning) || availList.find(x => x.isReplay);
+  if (bestReplay) bestReplay.isBestReplay = true;
 
-  const peFb = { GRADE_C: 15000, GRADE_B: 40000, GRADE_A: 90000, GRADE_AA: 165000, GRADE_AAA: 260000 };
-  let peTargetCS = peFb[seasonStartGrade] || 30000;
-  if (season?.gradeGoals) {
-    const gg = season.gradeGoals.find(x => x.grade === seasonStartGrade) || season.gradeGoals[0];
-    const peG = (gg?.goals || []).find(g => g.rewardType === 'EGGS_OF_PROPHECY');
-    if (peG?.cxp) peTargetCS = Math.round(Number(peG.cxp));
-  }
 
   return {
     slots: { maxSlots, slotsUsed, slotsFree, reserveNeeded, dropImminent, ...sched },
@@ -464,7 +476,8 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       grade: curGrade.replace('GRADE_', ''),
       startGrade: seasonStartGrade.replace('GRADE_', ''),
       earnedCS: Math.round(seasonCS),
-      peTargetCS
+      peTargetCS,
+      maxTargetCS
     },
     activeList,
     availList
