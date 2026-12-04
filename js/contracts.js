@@ -137,7 +137,7 @@ function summarizeRewards(goals) {
   return { hasPE, peCount, text: items.join(' • ') };
 }
 
-function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, csRaw, boostPool) {
+function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, csRaw, boostPool, homePhys) {
   const walletTokens = csRaw?.myBoostTokens ?? null;
   const g = backup.game || {};
   const maxBoostSlots = g.permitLevel === 1 ? 5 : 2;
@@ -154,16 +154,42 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
   const bestBeacon10x = pick('beacon', 10, 49);
   const bestBeacon2x = pick('beacon', 2, 4);
   const pickSmallest = (cat, minP = 0, maxP = 1e9) => owned.filter(x => x.cat === cat && x.power >= minP && x.power <= maxP).sort((a, b) => a.power - b.power)[0] || null;
-  const canUseMirror = !!(c.coopIdentifier && csRaw && csRaw.memberCount > 1 && csRaw.hasStrongerTeammate);
+  const myEB = Math.max(1, Number(homePhys?.ebPercent || cPhys?.ebPercent || 100) / 100);
+  const mySP = csRaw?.mySoulPower ?? Math.log10(myEB);
+  const maxOtherSP = csRaw?.maxOtherSoulPower ?? null;
+  const mirrorMult = (maxOtherSP !== null && isFinite(mySP)) ? Math.pow(10, Math.max(0, maxOtherSP - mySP)) : 1;
+  const canUseMirror = !!(c.coopIdentifier && csRaw && csRaw.memberCount > 1 && mirrorMult >= 5);
   const mirrorPick = canUseMirror ? pickSmallest('mirror', 1, 10000) : null;
   const feedPick = pickSmallest('feed', 1, 50) || pickSmallest('feed', 1, 1000);
+
+  const activeBoosts = (cFarm?.activeBoosts || [])
+    .filter(ab => (ab.boostId || ab.id) && Number(ab.timeRemaining || 0) > 0)
+    .map(ab => ({ ...getBoostInfo(ab.boostId || ab.id), timeRemaining: Number(ab.timeRemaining || 0) }));
+  const hasActiveHatchery = activeBoosts.some(x => x.cat === 'tachyon' || x.cat === 'beacon');
+  const hasActiveEarn = activeBoosts.some(x => x.cat === 'mirror' || x.cat === 'feed');
+  const activeDesc = activeBoosts.map(x => {
+    const m = Math.max(1, Math.round(x.timeRemaining / 60));
+    return `${x.name} (${m >= 60 ? `${(m / 60).toFixed(1)} ש׳` : `${m} דק׳`})`;
+  }).join(' + ');
 
   const unclaimedTokens = Number(cFarm?.unclaimedBoostTokens || 0);
   const calmLv = elv.int_hatch_calm || 0;
   const calmNote = calmLv > 0 ? `צא מחוות החוזה אחרי ההפעלה (Calm ×${(1 + 0.1 * calmLv).toFixed(1)})` : 'צא מחוות החוזה אחרי ההפעלה';
 
   let stage = 'PRODUCTION', combo = [], summary = '', detail = '';
-  if (cPhys && cPhys.estPopNow < 5e7 && ((cResPlan?.affordableList?.length > 0) || cPhys.habPct < 15)) {
+  if (hasActiveEarn) {
+    stage = 'ACTIVE_EARNINGS_BOOST';
+    summary = `בוסט הכנסות פעיל (${activeDesc}) — הישאר בחווה!`;
+    detail = hasActiveHatchery
+      ? 'הרץ תרנגולות ידנית וקנה מחקרים עם Puzzle Cube עד שיסתיים בוסט הכנסות — ואז צא מהחווה כדי ש-Tachyon + Calm ירוצו באופליין.'
+      : 'הרץ תרנגולות ידנית עכשיו וקנה מחקרים עם Puzzle Cube (אל תצא לפני סיום הבוסט).';
+  } else if (hasActiveHatchery) {
+    stage = 'ACTIVE_HATCHERY_BOOST';
+    summary = `בוסט בקיעה פעיל (${activeDesc}) — צא מחוות החוזה!`;
+    detail = calmLv > 0
+      ? `צא מחוות החוזה עכשיו כדי ש-Calm יכפיל בקיעה פי ×${(1 + 0.1 * calmLv).toFixed(1)} (חזור רק כשהבוסט נגמר).`
+      : 'צא מחוות החוזה עד לסיום הבוסט וחזור כשהוא נגמר.';
+  } else if (cPhys && cPhys.estPopNow < 5e7 && ((cResPlan?.affordableList?.length > 0) || cPhys.habPct < 15)) {
     stage = 'RESEARCH';
     if (best10xFree) combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
     if (mirrorPick && combo.length < maxBoostSlots) {
@@ -173,7 +199,12 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
     }
     if (combo.length) {
       summary = `שלב מחקר (ממה שיש במלאי, ${combo.length}/${maxBoostSlots}): ${combo.map(x => x.name).join(' + ')}`;
-      detail = 'הרכב Puzzle Cube וקנה קודם את המחקרים הזמינים (אין צורך לקנות בוסטים ב-GE).';
+      const mirrorNote = mirrorPick ? ` (Soul Mirror נותן ~×${fmt(mirrorMult)})` : '';
+      detail = (best10xFree && (mirrorPick || (!cResPlan?.affordableList?.length && feedPick)))
+        ? `הישאר 10 דק׳ להרצת תרנגולות וקניית מחקרים עם Puzzle Cube${mirrorNote}, ואז צא מהחווה לשאר זמן ה-Tachyon (Calm).`
+        : (best10xFree && !mirrorPick && !feedPick)
+          ? `${calmNote} (אל תבזבז Soul Mirror כשההפרש בקו-אופ קטן מ-5x).`
+          : `הרכב Puzzle Cube וקנה קודם את המחקרים הזמינים${mirrorNote} — אל תקנה בוסטים ב-GE.`;
     } else {
       summary = 'שלב מחקר: קנה מחקרים זמינים והרץ תרנגולות ידנית עם Puzzle Cube';
       detail = !c.coopIdentifier || (csRaw && csRaw.memberCount <= 1)
@@ -209,7 +240,7 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
     else tokenStatus = `חסרים ${tokensNeeded - wTok - unclaimedTokens} טוקנים (יש ${wTok} בארנק${unclaimedTokens ? ` + ${unclaimedTokens} לאיסוף` : ''})`;
   }
 
-  return { stage, combo, tokensNeeded, walletTokens: wTok, unclaimedTokens, tokenStatus, summary, detail };
+  return { stage, activeBoosts, combo, tokensNeeded, walletTokens: wTok, unclaimedTokens, tokenStatus, summary, detail };
 }
 
 export function analyzeContracts(state, art, collegg, homePhys) {
@@ -258,7 +289,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       cPhys = calcFarmPhysics(b, cFarm, fIdx, state.researches, collegg, events, { localContract: c, customEggs, serverContracts });
       cResPlan = planCommonResearch(state.researches, cFarm, elv, cPhys, events, { keepOneWD: cPhys.habPct < 95 });
       cInfra = planInfrastructure(cPhys);
-      boostPlan = planContractBoosts(b, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, csRaw, boostPool);
+      boostPlan = planContractBoosts(b, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, csRaw, boostPool, homePhys);
       const artStage = boostPlan?.stage === 'RESEARCH' ? 'research' : (boostPlan?.stage === 'FILL_HABS' ? 'ihr' : 'prod');
       const equipped = art?.getEquippedForFarmIndex ? art.getEquippedForFarmIndex(fIdx) : [];
       const recommended = art?.getContractSetFor ? art.getContractSetFor(cid, artStage) : [];
@@ -267,6 +298,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       artSet = { stage: artStage, equipped, recommended, needsChange: !!(recommended.length && eqSig !== recSig) };
 
       if (!c.coopIdentifier) nextStep = 'הצטרף לקו-אופ דרך קוד קבוצה פעילה (Discord / Reddit)';
+      else if (boostPlan.stage === 'ACTIVE_HATCHERY_BOOST' || boostPlan.stage === 'ACTIVE_EARNINGS_BOOST') nextStep = boostPlan.summary;
       else if (boostPlan.unclaimedTokens > 0) nextStep = `אסוף ${boostPlan.unclaimedTokens} טוקנים בחווה ואז: ${boostPlan.summary}`;
       else if (cPhys.shipBottleneck) nextStep = `שחרר משלוחים (${cPhys.rawShipUtilPct.toFixed(0)}%) — שדרג רכבים או מחקר Shipping`;
       else if (cResPlan.affordableList.length > 0) nextStep = `שדרג ${cResPlan.totalLevelsBought} רמות מחקר בחוזה (${cResPlan.affordableList[0].r.name}...)`;
