@@ -38,6 +38,22 @@ function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמ
   }).join('');
 }
 
+function getActiveEventLabels(ev) {
+  if (!ev) return [];
+  const out = [];
+  if (ev.commonResearchDiscount > 0) out.push(`-${Math.round(ev.commonResearchDiscount * 100)}% מחקר`);
+  if (ev.prestigeMultiplier > 1) out.push(`${ev.prestigeMultiplier}x Prestige`);
+  if (ev.epicResearchDiscount > 0) out.push(`-${Math.round(ev.epicResearchDiscount * 100)}% Epic`);
+  if (ev.craftingDiscount > 0) out.push(`-${Math.round(ev.craftingDiscount * 100)}% Crafting`);
+  if (ev.droneMultiplier > 1) out.push(`${ev.droneMultiplier}x רחפנים`);
+  if (ev.missionCapacityMultiplier > 1) out.push(`${ev.missionCapacityMultiplier}x קיבולת ספינות`);
+  if (ev.earningsMultiplier > 1) out.push(`${ev.earningsMultiplier}x רווחים`);
+  if (ev.boostDurationMultiplier > 1) out.push(`${ev.boostDurationMultiplier}x משך בוסטים`);
+  if (ev.giftMultiplier > 1) out.push(`${ev.giftMultiplier}x מתנות`);
+  for (const x of ev.extraLabels || []) if (x) out.push(x);
+  return out;
+}
+
 function getManualCollegg() {
   try { return JSON.parse(localStorage.getItem('egg_v2_collegg') || '{}') || {}; } catch (_) { return {}; }
 }
@@ -390,6 +406,8 @@ function renderAll(state) {
   const se = Number(state.backup?.game?.soulEggsD || state.backup?.game?.soulEggs || 0);
   const pe = Number(state.backup?.game?.eggsOfProphecy || 0);
 
+  const evLabels = getActiveEventLabels(state.periodicals?.events);
+  const evPills = evLabels.map(lbl => `<span class="pill" style="border-color:rgba(245,184,46,.55); background:#241e12; color:var(--y);">⚡ <b>${esc(lbl)}</b></span>`).join('');
   const pillsHtml = `
     <div class="pills">
       <span class="pill"><b>${esc(p.farmerRole)}</b> (${fmt(p.ebPercent)}%)</span>
@@ -397,6 +415,7 @@ function renderAll(state) {
       <span class="pill">PE: <b>${pe}</b></span>
       <span class="pill">EoT: <b>${v.totalEoT}/490</b></span>
       <span class="pill">GE: <b>${fmt(plan.epicGE.availGE)}</b></span>
+      ${evPills}
     </div>
   `;
 
