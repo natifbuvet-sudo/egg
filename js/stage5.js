@@ -1,7 +1,7 @@
 import { loadAccountState } from './api.js';
 import { fmt } from './constants.js';
 import { computeColleggtibles, calcFarmPhysics } from './farmMath.js';
-import { SHIP_META, analyzeShipsAndFuel } from './ships.js';
+import { analyzeShipsAndFuel } from './ships.js';
 
 const $ = id => document.getElementById(id);
 
@@ -52,25 +52,26 @@ function renderAll(state) {
       </div>`
     : '<div class="banner do"><b>צי מלא (11/11):</b><small>פתחת את Atreggies Henliner!</small></div>';
 
-  // Show fuel breakdown for the ACTUALLY recommended ship (or nextUnlock if holding)
-  const displayShipKey = rec.ship || sh.target;
-  const displayMeta = SHIP_META[displayShipKey] || SHIP_META[sh.target];
-  const displayFuels = displayMeta.fuels[rec.type === 'LAUNCH_SAFE_FALLBACK' ? 'SHORT' : (sh.missionDur.startsWith('Extended') ? 'EXTENDED' : 'SHORT')] || {};
-
-  const fuelRows = Object.entries(displayFuels).map(([eg, reqAmt]) => {
-    const stored = sh.tank.allStoredEggs.find(x => x.egg === eg)?.amount || 0;
-    const launches = Math.floor(stored / reqAmt);
-    const eName = sh.tank.fuelBreakdown.find(x => x.egg === eg)?.name || eg;
-    return `
-      <div class="row-kv">
-        <span>${esc(eName)} <small>(נדרש ${fmt(reqAmt)} ל-${esc(displayMeta.name)})</small></span>
-        <span class="tag ${launches > 0 ? 'ok' : 'wait'}">${fmt(stored)} (${launches} שיגורים)</span>
+  const tankPlanHtml = sh.tankFillPlan
+    ? `<div class="banner do">
+        <b>תוכנית מילוי מיכל (${sh.tankFillPlan.isNextShipPrep ? `הכנה ל-${esc(sh.tankFillPlan.forShip)}` : `עבור ${esc(sh.tankFillPlan.forShip)}`}):</b>
+        <small>${esc(sh.tankFillPlan.summary)}</small>
       </div>
-    `;
-  }).join('');
+      ${sh.tankFillPlan.targets.map(t => `
+        <div class="row-kv">
+          <span>${esc(t.name)} <small>(יעד במיכל: ${fmt(t.ideal)})</small></span>
+          <span class="tag ${t.toAdd === 0 ? 'ok' : 'wait'}">${fmt(t.stored)}${t.toAdd > 0 ? ` (חסר +${fmt(t.toAdd)})` : ' ✓'}</span>
+        </div>
+      `).join('')}`
+    : '';
+
+  const storedEggsHtml = sh.tank.allStoredEggs.length
+    ? `<div class="sub" style="margin-top:8px"><b>כרגע במיכל:</b> ${sh.tank.allStoredEggs.map(e => `${esc(e.name)}: ${fmt(e.amount)}`).join(' • ')}</div>`
+    : '<div class="sub">המיכל ריק.</div>';
 
   const outJson = {
     recommendedAction: rec,
+    tankFillPlan: sh.tankFillPlan,
     currentBestShip: sh.targetName,
     freeSlots: `${sh.freeSlots}/${sh.shipSlots}`,
     nextUnlock: sh.nextUnlock,
@@ -96,9 +97,8 @@ function renderAll(state) {
     <div class="card">
       <h3>מיכל דלק (רמה ${sh.tank.level}) <small>${fmt(sh.tank.total)} / ${fmt(sh.tank.capacity)} (${tankPct.toFixed(0)}%)</small></h3>
       <div class="prog-bar"><div class="prog-fill" style="width:${tankPct.toFixed(1)}%"></div></div>
-      ${sh.tankFillPlan ? `<div class="banner do"><b>תוכנית מילוי מיכל (${sh.tankFillPlan.isNextShipPrep ? 'הכנה לספינה הבאה' : 'לספינה הנוכחית'}):</b><small>${esc(sh.tankFillPlan.summary)}<br>${sh.tankFillPlan.targets.map(t => `• ${esc(t.name)}: יש ${fmt(t.stored)} / יעד ${fmt(t.ideal)}${t.toAdd > 0 ? ` (להוסיף +${fmt(t.toAdd)})` : ' ✓'}`).join('<br>')}</small></div>` : ''}
-      ${fuelRows}
-      ${sh.tank.allStoredEggs.length ? `<div class="sub" style="margin-top:6px"><b>כל הביצים במיכל:</b> ${sh.tank.allStoredEggs.map(e => `${esc(e.name)}: ${fmt(e.amount)}`).join(' • ')}</div>` : ''}
+      ${tankPlanHtml}
+      ${storedEggsHtml}
     </div>
 
     <button id="copy-s5" class="btn-full">העתק נתוני שלב 5 (JSON)</button>
