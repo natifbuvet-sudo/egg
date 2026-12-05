@@ -223,13 +223,29 @@ function planHomePrestigeBoosts(backup, homeFarm, homePhys, prestige, art, event
     .map(ab => ({ id: ab.boostId || ab.id, rem: Number(ab.timeRemaining || 0) - elapsedSnap }))
     .filter(ab => ab.id && ab.rem > 0)
     .map(ab => ({ ...getBoostInfo(ab.id), timeRemaining: ab.rem }));
+  const seNow = Math.round(Number(g.soulEggsD || g.soulEggs || 0));
   if (active.length) {
+    try { if (typeof localStorage !== 'undefined') localStorage.setItem('egg_v2_boosted_se', String(seNow)); } catch (_) {}
     const desc = active.map(x => `${x.name} (${Math.max(1, Math.round(x.timeRemaining / 60))} דק׳)`).join(' + ');
     return {
       active: true,
+      readyToBoost: false,
       combo: [],
       summary: `בוסט פעיל בחווה (${desc}) — הרץ תרנגולות ידנית!`,
       detail: `הרכב סט פרסטיז׳ פעיל (${(art.setActivePrestige || []).map(x => x.name).join(' + ') || 'הכי טוב שיש'}) ושמור את הבוסטים הנדירים להמשך.`
+    };
+  }
+
+  let boostedRunSE = 0;
+  try { boostedRunSE = Number((typeof localStorage !== 'undefined' && localStorage.getItem('egg_v2_boosted_se')) || 0); } catch (_) {}
+  if (boostedRunSE > 0 && Math.abs(seNow - boostedRunSE) < 10) {
+    return {
+      active: false,
+      readyToBoost: false,
+      alreadyBoostedRun: true,
+      combo: [],
+      summary: 'סבב הבוסטים לריצה זו כבר הושלם — בצע Prestige!',
+      detail: 'הבוסטים כבר הופעלו בריצה הנוכחית; אל תפעיל סבב נוסף לפני Prestige.'
     };
   }
 
