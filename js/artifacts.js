@@ -415,13 +415,15 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     }
 
     const order = stage === 'research'
-      ? ['TACHYON_DEFLECTOR', 'PUZZLE_CUBE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'SHIP_IN_A_BOTTLE']
+      ? ['TACHYON_DEFLECTOR', 'PUZZLE_CUBE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'VIAL_MARTIAN_DUST', 'SHIP_IN_A_BOTTLE']
       : stage === 'ihr'
-        ? ['TACHYON_DEFLECTOR', 'THE_CHALICE', 'ORNATE_GUSSET', 'DILITHIUM_MONOCLE', 'QUANTUM_METRONOME']
-        : ['TACHYON_DEFLECTOR', 'QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'ORNATE_GUSSET', 'THE_CHALICE'];
+        ? ['TACHYON_DEFLECTOR', 'THE_CHALICE', 'DILITHIUM_MONOCLE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'PUZZLE_CUBE', 'SHIP_IN_A_BOTTLE']
+        : ['TACHYON_DEFLECTOR', 'QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'ORNATE_GUSSET', 'THE_CHALICE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'PUZZLE_CUBE'];
 
     const picked = pickSet(order, avail);
-    if (!avail.TACHYON_DEFLECTOR && avail.SHIP_IN_A_BOTTLE && picked.length < maxArtSlots) picked.unshift(avail.SHIP_IN_A_BOTTLE);
+    if (!avail.TACHYON_DEFLECTOR && avail.SHIP_IN_A_BOTTLE && !picked.some(x => x.rawName === 'SHIP_IN_A_BOTTLE') && picked.length < maxArtSlots) {
+      picked.unshift(avail.SHIP_IN_A_BOTTLE);
+    }
     return picked.slice(0, maxArtSlots);
   }
 

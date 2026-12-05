@@ -302,7 +302,12 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       cResPlan = planCommonResearch(state.researches, cFarm, elv, cPhys, events, { keepOneWD: cPhys.habPct < 95 });
       cInfra = planInfrastructure(cPhys);
       boostPlan = planContractBoosts(b, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, csRaw, boostPool, homePhys);
-      const artStage = boostPlan?.stage === 'RESEARCH' ? 'research' : (boostPlan?.stage === 'FILL_HABS' ? 'ihr' : 'prod');
+      const hasIhrArt = (art?.setIHR || []).some(x => x.rawName === 'THE_CHALICE' || x.rawName === 'TACHYON_DEFLECTOR' || x.rawName === 'DILITHIUM_MONOCLE');
+      const artStage = cPhys.habPct >= 80
+        ? 'prod'
+        : (boostPlan?.stage === 'RESEARCH' || (!hasIhrArt && cPhys.habPct < 80))
+          ? 'research'
+          : (boostPlan?.stage === 'FILL_HABS' || boostPlan?.stage === 'ACTIVE_HATCHERY_BOOST' ? 'ihr' : 'prod');
       const equipped = art?.getEquippedForFarmIndex ? art.getEquippedForFarmIndex(fIdx) : [];
       const recommended = art?.getContractSetFor ? art.getContractSetFor(cid, artStage) : [];
       const eqSig = equipped.map(x => `${x.rawName}:${x.score}`).sort().join('|');
