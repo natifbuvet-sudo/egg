@@ -373,6 +373,8 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   }
   if (ships.freeSlots > 0 && (ships.recommendedAction.type === 'LAUNCH_BEST' || ships.recommendedAction.type === 'LAUNCH_SAFE_FALLBACK')) {
     actions.push({ prio: 16, sec: 'ships', title: ships.recommendedAction.title, detail: ships.recommendedAction.detail });
+  } else if (ships.freeSlots > 0 && ships.recommendedAction.type === 'REFUEL' && ships.tankFillPlan) {
+    actions.push({ prio: 21, sec: 'ships', title: ships.recommendedAction.title, detail: ships.recommendedAction.detail });
   }
 
 

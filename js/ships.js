@@ -1,4 +1,4 @@
-import { EGG_ORDER, EGG_NAMES, TANK_CAPACITIES, SHIP_NAMES, VIRTUE_KEYS } from './constants.js';
+import { EGG_ORDER, EGG_NAMES, TANK_CAPACITIES, SHIP_NAMES, VIRTUE_KEYS, fmt } from './constants.js';
 
 export const SHIP_ORDER = [
   'CHICKEN_ONE', 'CHICKEN_NINE', 'CHICKEN_HEAVY', 'BCR',
@@ -296,14 +296,18 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
       detail: `דלק זמין במיכל ל-${minLaunchesInTank || 1} שיגורים.`
     };
   } else {
+    const needEggs = fuelBreakdown.filter(fb => fb.missingAmt > 0).map(fb => `${fb.name} (${fmt(fb.missingAmt)})`).join(' + ');
+    const isTankFullWrong = hasFuelTank && tankFreeSpace < 1e6 && fuelBreakdown.some(fb => fb.missingAmt > 0 && !fb.onEgg);
     recommendedAction = {
       type: 'REFUEL',
       ship: target,
       shipName: tMeta.name,
       duration: missionDur,
       launches: 0,
-      title: `תדלק את ${tMeta.name} (${missionDur})`,
-      detail: 'חסר דלק במיכל או מזומן לשיגור.'
+      title: isTankFullWrong
+        ? `רוקן דלק מיותר מהמיכל לתדלוק ${tMeta.name}`
+        : `תדלק את ${tMeta.name} (${missionDur})`,
+      detail: needEggs ? `חסר לשיגור: ${needEggs}.` : 'חסר דלק במיכל או מזומן לשיגור.'
     };
   }
 
@@ -352,6 +356,10 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
         targets
       };
     }
+  }
+
+  if (recommendedAction.type === 'REFUEL' && tankFillPlan?.summary) {
+    recommendedAction.detail = tankFillPlan.summary;
   }
 
   return {
