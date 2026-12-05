@@ -40,17 +40,22 @@ function analyzeEggProgression(backup, homePhys, ships) {
   const reqDiscoverFV = nextIdx >= 0 ? (EGG_DISCOVER_FV[nextIdx] || 0) : 0;
   const pct = reqUpgradeFV > 0 ? Math.min(100, (fv / reqUpgradeFV) * 100) : 100;
 
-  // Check if curEgg or any intermediate egg up to highestIdx is needed by tankFillPlan
+  // Check if curEgg or any intermediate egg up to highestIdx is needed by tankFillPlan ONLY when we can actually upgrade past curEgg!
   let stopForFuel = null;
-  if (ships.hasFuelTank && ships.tank.freeSpace >= 1e7 && ships.tankFillPlan?.targets?.length) {
+  if (highestIdx > curIdx && ships.hasFuelTank && ships.tank.freeSpace >= 1e7 && ships.tankFillPlan?.targets?.length) {
     const neededEggs = ships.tankFillPlan.targets.filter(t => t.toAdd > 0).map(t => t.egg);
     for (let i = curIdx; i <= highestIdx; i++) {
       if (neededEggs.includes(EGG_ORDER[i])) {
+        const targetName = EGG_NAMES[EGG_ORDER[highestIdx]] || EGG_ORDER[highestIdx];
+        const eName = EGG_NAMES[EGG_ORDER[i]] || EGG_ORDER[i];
         stopForFuel = {
           egg: EGG_ORDER[i],
-          eggName: EGG_NAMES[EGG_ORDER[i]] || EGG_ORDER[i],
+          eggName: eName,
           isCurrentEgg: i === curIdx,
-          highestName: EGG_NAMES[EGG_ORDER[highestIdx]] || EGG_ORDER[highestIdx]
+          highestName: targetName,
+          reason: i === curIdx
+            ? `מלא קודם ${eName} במיכל לפני קפיצה ל-${targetName}.`
+            : `עצור ב-${eName} בדרך ל-${targetName} ומלא את המיכל.`
         };
         break;
       }
