@@ -28,8 +28,9 @@ export function getBoostInfo(id) {
   const s = String(id || '');
   const isOr = s.includes('orange'), isPu = s.includes('purple'), isBig = s.includes('big');
   if (s.startsWith('jimbos')) {
-    const p = isOr ? 50 : (isPu && isBig ? 50 : isPu ? 10 : isBig ? 10 : 3);
-    return { id: s, name: `Bird Feed (${p}x)`, cat: 'feed', power: p };
+    const p = isOr ? 50 : (isPu || isBig ? 10 : 3);
+    const durTag = isPu && isBig ? ' ארוך' : '';
+    return { id: s, name: `Bird Feed (${p}x${durTag})`, cat: 'feed', power: p };
   }
   if (s.startsWith('tachyon')) {
     const p = isOr ? (isBig ? 1200 : 1000) : isPu ? (isBig ? 120 : 100) : (isBig ? 12 : 10);
