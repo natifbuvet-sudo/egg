@@ -341,6 +341,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
 
   const readyToAdvanceEgg = !!(eggProg.canUpgradeEgg && !eggProg.stopForFuel);
   const prestigeBoosts = planHomePrestigeBoosts(b, homeFarm, homePhys, prestige, art, events);
+
   if (prestigeBoosts.active || (prestigeBoosts.readyToBoost && !readyToAdvanceEgg)) {
     actions.push({ prio: prestigeBoosts.active ? 10 : 13, sec: 'prestige', title: prestigeBoosts.summary, detail: prestigeBoosts.detail });
   }
@@ -358,14 +359,21 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     actions.push({ prio: 16, sec: 'ships', title: ships.recommendedAction.title, detail: ships.recommendedAction.detail });
   }
 
-  // Home Farm Artifact Set check (Drones during drone event, otherwise Passive Home)
+
+  // Home Farm Artifact Set check: Active Prestige when boosting/ready, Drones during 4x event, otherwise Passive Home
   const droneEv = (events?.droneMultiplier || 1) > 1;
-  const targetArtSet = (droneEv && art.setDrones?.length) ? art.setDrones : (art.setPassiveHome || []);
+  const usePrestigeArt = !!(prestigeBoosts.active || (prestigeBoosts.readyToBoost && !readyToAdvanceEgg)) && (art.setActivePrestige?.length > 0);
+  const targetArtSet = usePrestigeArt
+    ? art.setActivePrestige
+    : ((droneEv && art.setDrones?.length) ? art.setDrones : (art.setPassiveHome || []));
+  const artModeLabel = usePrestigeArt
+    ? (prestigeBoosts.active ? 'בוסט פרסטיז׳ פעיל' : 'הכנה ל-Prestige')
+    : (droneEv ? 'איוונט רחפנים פעיל' : 'סט פסיבי אופטימלי');
   const eqSig = (art.equippedHome || []).map(x => `${x.rawName}:${x.score}`).sort().join('|');
   const recSig = targetArtSet.map(x => `${x.rawName}:${x.score}`).sort().join('|');
   const homeArtNeedsChange = !!(targetArtSet.length && eqSig !== recSig);
   const homeArtCheck = {
-    modeLabel: droneEv ? 'איוונט רחפנים פעיל' : 'סט פסיבי אופטימלי',
+    modeLabel: artModeLabel,
     equipped: art.equippedHome || [],
     recommended: targetArtSet,
     needsChange: homeArtNeedsChange
