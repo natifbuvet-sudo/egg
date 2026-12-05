@@ -358,8 +358,15 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
     }
   }
 
-  if (recommendedAction.type === 'REFUEL' && tankFillPlan?.summary) {
-    recommendedAction.detail = tankFillPlan.summary;
+  if (recommendedAction.type === 'REFUEL' && tankFillPlan) {
+    const tankPlanDone = tankFillPlan.targets?.length > 0 && tankFillPlan.targets.every(t => t.toAdd <= 1e6);
+    if (tankPlanDone && tankFillPlan.sitEggName) {
+      recommendedAction.tankReady = true;
+      recommendedAction.title = `המיכל מוכן! שב על ביצת ${tankFillPlan.sitEggName} לשיגור ${tMeta.name}`;
+      recommendedAction.detail = `המיכל כבר מלא ב-${tankFillPlan.targets.map(t => t.name).join(' + ')} — ב-Prestige הבא עצור על ${tankFillPlan.sitEggName} ושגר.`;
+    } else if (tankFillPlan.summary) {
+      recommendedAction.detail = tankFillPlan.summary;
+    }
   }
 
   return {
