@@ -333,10 +333,11 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
         targets
       };
     } else if (pKeys.length >= 2) {
-      // Tank smaller than 1 full launch -> sit on highest egg, fill tank with lower egg(s)
+      // Tank smaller than 1 full launch -> sit on any egg exceeding tankCapacity (e.g. 5B Fusion > 2B tank), else highest egg
       const sorted = [...pKeys].sort((a, b) => EGG_ORDER.indexOf(b) - EGG_ORDER.indexOf(a));
-      const sitEgg = sorted[0];
-      const tankEggs = sorted.slice(1);
+      const overCap = pKeys.find(k => (planFuels[k] || 0) > tankCapacity);
+      const sitEgg = overCap || sorted[0];
+      const tankEggs = sorted.filter(k => k !== sitEgg);
       const perEggCap = Math.floor(tankCapacity / tankEggs.length);
       const targets = tankEggs.map(k => {
         const stored = tank[EGG_ORDER.indexOf(k)] || 0;
