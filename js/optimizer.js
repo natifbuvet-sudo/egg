@@ -221,7 +221,7 @@ function analyzeEndgameAndVirtue(backup, homePhys, art, collegg) {
   };
 }
 
-function planHomePrestigeBoosts(backup, homeFarm, homePhys, prestige, art, events) {
+function planHomePrestigeBoosts(backup, homeFarm, homePhys, prestige, art, events, hasAffordable = false) {
   const g = backup.game || {};
   const maxSlots = g.permitLevel === 1 ? 5 : 2;
   const nowSec = Date.now() / 1000;
@@ -287,7 +287,7 @@ function planHomePrestigeBoosts(backup, homeFarm, homePhys, prestige, art, event
   if (feed && combo.length < maxSlots) combo.push(feed);
   if (beacon && combo.length < maxSlots) combo.push(beacon);
 
-  const readyToBoost = !homePhys.isVirt && !homePhys.isEnl && (prestige.status === 'ready' || (prestige.gainPct >= 15 && homePhys.habPct >= 40));
+  const readyToBoost = !homePhys.isVirt && !homePhys.isEnl && prestige.status === 'ready' && !hasAffordable && !prestige.withinReach;
   if (!readyToBoost || !combo.length) {
     return {
       active: false,
@@ -365,7 +365,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   }
 
   const readyToAdvanceEgg = !!(eggProg.canUpgradeEgg && !eggProg.stopForFuel);
-  const prestigeBoosts = planHomePrestigeBoosts(b, homeFarm, homePhys, prestige, art, events);
+  const prestigeBoosts = planHomePrestigeBoosts(b, homeFarm, homePhys, prestige, art, events, homeResPlan.affordableList.length > 0);
 
   if (prestigeBoosts.active || (prestigeBoosts.readyToBoost && !readyToAdvanceEgg)) {
     actions.push({ prio: prestigeBoosts.active ? 10 : 13, sec: 'prestige', title: prestigeBoosts.summary, detail: prestigeBoosts.detail });
