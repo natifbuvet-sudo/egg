@@ -117,10 +117,12 @@ function analyzePrestige(backup, homeFarm, homePhys, homeResPlan, eggProg, ships
   const activeMinsToCheapest = cheapestNext ? (cheapestNext.activeWaitMins ?? Infinity) : 0;
   const idleMinsToCheapest = cheapestNext ? (cheapestNext.idleWaitMins ?? Infinity) : 0;
 
-  const withinReach = !hasAffordable && cheapestNext && isFinite(activeMinsToCheapest) && (activeMinsToCheapest < 3 || homePhys.cash >= cheapestNext.cost * 0.75);
-  const hitTimeWall = homePhys.estPopNow >= 1000 && !hasAffordable && !withinReach && cheapestNext && eggProg.pct < 88 && (activeMinsToCheapest >= 6 || idleMinsToCheapest >= 45);
+  const withinReach = !hasAffordable && cheapestNext && isFinite(activeMinsToCheapest) && (activeMinsToCheapest < 4 || homePhys.cash >= cheapestNext.cost * 0.75);
+  const wallActMin = homePhys.habPct < 35 ? 20 : 10;
+  const wallIdleMin = homePhys.habPct < 35 ? 120 : 60;
+  const hitTimeWall = homePhys.estPopNow >= 1000 && !hasAffordable && !withinReach && cheapestNext && eggProg.pct < 88 && (activeMinsToCheapest >= wallActMin || idleMinsToCheapest >= wallIdleMin);
   const bigGainThreshold = (events.prestigeMultiplier || 1) > 1 ? 25 : 35;
-  const bigGainReady = homePhys.estPopNow >= 1000 && !hasAffordable && !withinReach && eggProg.pct < 88 && gainPct >= bigGainThreshold;
+  const bigGainReady = homePhys.estPopNow >= 1000 && !hasAffordable && !withinReach && eggProg.pct < 88 && activeMinsToCheapest >= 8 && gainPct >= bigGainThreshold;
 
   const isLate = homePhys.ebPercent >= 1e19;
   const minGainPct = isLate ? 10 : (curSE < 1000 ? 50 : (curSE < 1e6 ? 20 : 12));
