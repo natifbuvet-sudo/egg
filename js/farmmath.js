@@ -1,0 +1,570 @@
+import {
+  EGG_ORDER, EGG_NAMES, EGG_BASE_VAL, EGG_FV_COEFF,
+  EGG_DISCOVER_FV, EGG_UPGRADE_FV, VIRTUE_KEYS,
+  HAB_BASE, VEH_BASE, COLLEGG_FALLBACK
+} from './constants.js';
+
+export function lvMap(arr) {
+  const m = {};
+  for (const r of arr || []) m[r.id] = r.level || 0;
+  return m;
+}
+
+export function farmCash(f) {
+  if (!f) return 0;
+  if (typeof f.cash === 'number' && f.cash > 0) return f.cash;
+  return Math.max(0, (Number(f.cashEarned) || 0) - (Number(f.cashSpent) || 0));
+}
+
+export function getFarmerRole(ebPct) {
+  if (ebPct < 1e3) return 'Farmer';
+  if (ebPct < 1e6) return 'Kilofarmer';
+  if (ebPct < 1e9) return 'Megafarmer';
+  if (ebPct < 1e12) return 'Gigafarmer';
+  if (ebPct < 1e15) return 'Terafarmer';
+  if (ebPct < 1e18) return 'Petafarmer';
+  if (ebPct < 1e21) return 'Exafarmer';
+  if (ebPct < 1e24) return 'Zettafarmer';
+  if (ebPct < 1e27) return 'Yottafarmer';
+  if (ebPct < 1e30) return 'Xennafarmer';
+  if (ebPct < 1e33) return 'Weccafarmer';
+  return 'Vendafarmer+';
+}
+
+export function computeColleggtibles(backup, periodicals, manualOverrides = {}) {
+  const mults = {
+    eggVal: 1, layRate: 1, shipCap: 1, habCap: 1,
+    ihr: 1, away: 1, researchCost: 1, vehCost: 1, habCost: 1
+  };
+  const unlocked = [];
+  const serverMap = {};
+  for (const ce of periodicals?.customEggs || []) {
+    if (ce?.identifier || ce?.id) serverMap[ce.identifier || ce.id] = ce;
+  }
+
+  const tierById = {};
+  for (const ce of backup?.contracts?.customEggInfo || []) {
+    const id = ce?.identifier || ce?.id;
+    const pop = Number(ce?.maxPopulation || ce?.population || 0);
+    const tierIdx = pop >= 1e10 ? 3 : pop >= 1e9 ? 2 : pop >= 1e8 ? 1 : pop >= 1e7 ? 0 : -1;
+    if (id && tierIdx >= 0) tierById[id] = tierIdx;
+  }
+  for (const [id, tierIdx] of Object.entries(manualOverrides || {})) {
+    const t = Number(tierIdx);
+    if (t >= 0 && t <= 3) tierById[id] = Math.max(tierById[id] ?? -1, t);
+  }
+
+  const tierLabels = ['10M', '100M', '1B', '10B'];
+  for (const [id, tierIdx] of Object.entries(tierById)) {
+    const srv = serverMap[id];
+    const fb = COLLEGG_FALLBACK[id];
+    const buff = srv?.buffs?.[tierIdx];
+    const dim = buff?.dimension || fb?.dim;
+    const val = Number(buff?.value || fb?.tiers?.[tierIdx] || 1);
+
+    if (dim === 'EGG_VALUE' || dim === 'EARNINGS') mults.eggVal *= val;
+    else if (dim === 'EGG_LAYING_RATE') mults.layRate *= val;
+    else if (dim === 'SHIPPING_CAPACITY') mults.shipCap *= val;
+    else if (dim === 'HAB_CAPACITY') mults.habCap *= val;
+    else if (dim === 'INTERNAL_HATCHERY_RATE') mults.ihr *= val;
+    else if (dim === 'AWAY_EARNINGS') mults.away *= val;
+    else if (dim === 'RESEARCH_COST') mults.researchCost *= val;
+    else if (dim === 'VEHICLE_COST') mults.vehCost *= val;
+    else if (dim === 'HAB_COST') mults.habCost *= val;
+
+    unlocked.push({
+      id,
+      name: fb?.name || srv?.name || id,
+      tierIdx,
+      tier: tierLabels[tierIdx],
+      dim,
+      val
+    });
+  }
+
+  return { mults, unlocked, tierById };
+}
+
+export function getManualContractMods() {
+  try { return JSON.parse(localStorage.getItem('egg_v2_cmods') || '{}') || {}; } catch (_) { return {}; }
+}
+
+export function getContractModifiers(localContract, backup, serverContracts = []) {
+  const mods = {
+    eggVal: 1, layRate: 1, shipCap: 1, habCap: 1,
+    ihr: 1, away: 1, researchCost: 1, vehCost: 1, habCost: 1,
+    list: []
+  };
+  if (!localContract) return mods;
+
+  const cid = localContract.contractIdentifier || localContract.contract?.identifier || '';
+  const srvContract = (serverContracts || []).find(sc => sc.identifier === cid);
+  const k = (localContract.contract && (localContract.contract.gradeSpecs?.length || localContract.contract.modifiers?.length))
+    ? localContract.contract
+    : (srvContract || localContract.contract || {});
+
+  const grade = localContract.grade || backup?.contracts?.lastGraded || '';
+  let rawMods = [];
+
+  if (Array.isArray(k.gradeSpecs) && k.gradeSpecs.length) {
+    const matched = k.gradeSpecs.find(gs => gs.grade === grade) || k.gradeSpecs[0];
+    if (Array.isArray(matched?.modifiers)) rawMods = rawMods.concat(matched.modifiers);
+  }
+  if (Array.isArray(k.modifiers)) rawMods = rawMods.concat(k.modifiers);
+
+  const manAll = getManualContractMods();
+  const manCid = manAll[cid];
+  if (manCid && typeof manCid === 'object') {
+    for (const [dim, val] of Object.entries(manCid)) {
+      const nv = Number(val);
+      if (nv > 0 && nv !== 1) rawMods.push({ dimension: dim, value: nv });
+    }
+  }
+
+  for (const m of rawMods) {
+    const dim = m?.dimension || '';
+    const v = Number(m?.value ?? 1);
+    if (!v || v === 1) continue;
+    mods.list.push({ dimension: dim, value: v });
+    if (dim === 'EGG_VALUE' || dim === 'EARNINGS') mods.eggVal *= v;
+    else if (dim === 'EGG_LAYING_RATE') mods.layRate *= v;
+    else if (dim === 'SHIPPING_CAPACITY') mods.shipCap *= v;
+    else if (dim === 'HAB_CAPACITY') mods.habCap *= v;
+    else if (dim === 'INTERNAL_HATCHERY_RATE') mods.ihr *= v;
+    else if (dim === 'AWAY_EARNINGS') mods.away *= v;
+    else if (dim === 'RESEARCH_COST') mods.researchCost *= v;
+    else if (dim === 'VEHICLE_COST') mods.vehCost *= v;
+    else if (dim === 'HAB_COST') mods.habCost *= v;
+  }
+  return mods;
+}
+
+export function getEquippedArtifactEffects(backup, farmIdx = 0, isVirt = false, isEnl = false) {
+  const db = isVirt ? (backup?.virtue?.afx || {}) : (backup?.artifactsDb || {});
+  const inv = db.inventoryItems || [];
+  const byId = {};
+  for (const it of inv) byId[it.itemId] = it;
+
+  const sets = db.activeArtifactSets || [];
+  const slots = sets[farmIdx]?.slots || [];
+
+  const eff = {
+    gussetMult: 1, metronomeMult: 1, compassMult: 1, chaliceMult: 1,
+    featherMult: 1, necklaceMult: 1, ankhMult: 1, lunarTotemMult: 1,
+    mercurysLensMult: 1, puzzleCubeMult: 1, enlightenmentMult: 1, broochMult: 1,
+    bookBonus: 0, vialAdd: 0,
+    tachyonStoneMult: 1, quantumStoneMult: 1, lifeStoneMult: 1,
+    lunarStoneMult: 1, shellStoneMult: 1, soulStonePts: 0, prophStonePts: 0,
+    terraAdd: 0, dilithiumMult: 1,
+    artifactEarningsMult: 1,
+    equippedNames: []
+  };
+
+  const CLARITY_VAL = { INFERIOR: 0.25, LESSER: 0.5, NORMAL: 1.0 };
+  const TACH_M = { INFERIOR: 1.02, LESSER: 1.04, NORMAL: 1.05 };
+  const QUANT_M = { INFERIOR: 1.02, LESSER: 1.04, NORMAL: 1.05 };
+  const LIFE_M = { INFERIOR: 1.02, LESSER: 1.03, NORMAL: 1.04 };
+  const LUNAR_M = { INFERIOR: 1.20, LESSER: 1.30, NORMAL: 1.40 };
+  const SHELL_M = { INFERIOR: 1.05, LESSER: 1.08, NORMAL: 1.10 };
+  const DILI_M = { INFERIOR: 1.03, LESSER: 1.06, NORMAL: 1.08 };
+  const SOUL_P = { INFERIOR: 2, LESSER: 4, NORMAL: 5 };
+  const PROPH_P = { INFERIOR: 0.05, LESSER: 0.10, NORMAL: 0.15 };
+  const TERRA_A = { INFERIOR: 10, LESSER: 50, NORMAL: 100 };
+
+  function gussetVal(l, r) {
+    if (l === 'GREATER') return (r === 'EPIC' || r === 'LEGENDARY') ? 1.25 : r === 'RARE' ? 1.22 : 1.20;
+    if (l === 'NORMAL') return r === 'RARE' ? 1.16 : 1.15;
+    if (l === 'LESSER') return r === 'EPIC' ? 1.12 : 1.10;
+    return 1.05;
+  }
+  function metronomeVal(l, r) {
+    if (l === 'GREATER') return r === 'LEGENDARY' ? 1.35 : r === 'EPIC' ? 1.30 : r === 'RARE' ? 1.27 : 1.25;
+    if (l === 'NORMAL') return r === 'EPIC' ? 1.20 : r === 'RARE' ? 1.17 : 1.15;
+    if (l === 'LESSER') return r === 'RARE' ? 1.12 : 1.10;
+    return 1.05;
+  }
+  function compassVal(l, r) {
+    if (l === 'GREATER') return r === 'LEGENDARY' ? 1.50 : r === 'EPIC' ? 1.40 : r === 'RARE' ? 1.35 : 1.30;
+    if (l === 'NORMAL') return r === 'RARE' ? 1.22 : 1.20;
+    return ({ INFERIOR: 1.05, LESSER: 1.10 })[l] || 1;
+  }
+  function neckVal(l, r) {
+    if (l === 'GREATER') return r === 'LEGENDARY' ? 3.0 : r === 'EPIC' ? 2.5 : r === 'RARE' ? 2.25 : 2.0;
+    if (l === 'NORMAL') return r === 'EPIC' ? 1.75 : r === 'RARE' ? 1.60 : 1.50;
+    if (l === 'LESSER') return r === 'RARE' ? 1.35 : 1.25;
+    return 1.10;
+  }
+  function ankhVal(l, r) {
+    if (l === 'GREATER') return r === 'LEGENDARY' ? 2.5 : r === 'RARE' ? 2.25 : 2.0;
+    if (l === 'NORMAL') return (r === 'LEGENDARY' || r === 'EPIC') ? 2.0 : r === 'RARE' ? 1.75 : 1.50;
+    if (l === 'LESSER') return r === 'RARE' ? 1.28 : 1.25;
+    return 1.10;
+  }
+  function chaliceVal(l, r) {
+    if (l === 'GREATER') return r === 'LEGENDARY' ? 1.40 : r === 'EPIC' ? 1.35 : 1.30;
+    if (l === 'NORMAL') return r === 'EPIC' ? 1.25 : r === 'RARE' ? 1.23 : 1.20;
+    if (l === 'LESSER') return r === 'EPIC' ? 1.15 : 1.10;
+    return 1.05;
+  }
+  function totemVal(l, r) {
+    if (l === 'GREATER') return r === 'LEGENDARY' ? 200 : r === 'EPIC' ? 150 : r === 'RARE' ? 100 : 50;
+    if (l === 'NORMAL') return r === 'RARE' ? 40 : 20;
+    if (l === 'LESSER') return r === 'RARE' ? 8 : 4;
+    return 2;
+  }
+  function bookVal(l, r) {
+    if (l === 'GREATER') return r === 'LEGENDARY' ? 1.2 : r === 'EPIC' ? 1.1 : 1.0;
+    if (l === 'NORMAL') return r === 'EPIC' ? 0.80 : 0.75;
+    return ({ INFERIOR: 0.25, LESSER: 0.50 })[l] || 0;
+  }
+  function vialVal(l, r) {
+    if (l === 'GREATER') return (r === 'LEGENDARY' || r === 'EPIC') ? 500 : r === 'RARE' ? 300 : 200;
+    if (l === 'NORMAL') return r === 'EPIC' ? 150 : 100;
+    if (l === 'LESSER') return r === 'RARE' ? 60 : 50;
+    return 10;
+  }
+  function lensVal(l, r) {
+    if (l === 'GREATER') return r === 'LEGENDARY' ? 3.0 : r === 'EPIC' ? 2.5 : r === 'RARE' ? 2.25 : 2.0;
+    if (l === 'NORMAL') return r === 'RARE' ? 1.55 : 1.50;
+    if (l === 'LESSER') return r === 'RARE' ? 1.22 : 1.20;
+    return 1.10;
+  }
+  function cubeVal(l, r) {
+    if (l === 'GREATER') return r === 'LEGENDARY' ? 0.40 : r === 'EPIC' ? 0.45 : r === 'RARE' ? 0.47 : 0.50;
+    if (l === 'NORMAL') return r === 'RARE' ? 0.78 : 0.80;
+    if (l === 'LESSER') return r === 'EPIC' ? 0.85 : 0.90;
+    return 0.95;
+  }
+  function broochVal(l, r) {
+    if (l === 'GREATER') return r === 'LEGENDARY' ? 3.0 : r === 'EPIC' ? 2.5 : r === 'RARE' ? 2.25 : 2.0;
+    if (l === 'NORMAL') return r === 'EPIC' ? 1.7 : r === 'RARE' ? 1.6 : 1.5;
+    if (l === 'LESSER') return r === 'RARE' ? 1.3 : 1.25;
+    return 1.1;
+  }
+  function enlVal(l, r) {
+    if (l === 'GREATER') return r === 'LEGENDARY' ? 250 : r === 'EPIC' ? 150 : 100;
+    if (l === 'NORMAL') return r === 'RARE' ? 15 : 10;
+    if (l === 'LESSER') return r === 'RARE' ? 2.2 : 2.0;
+    return 1.5;
+  }
+
+  for (const sl of slots) {
+    if (!sl?.occupied || !byId[sl.itemId]) continue;
+    const comp = byId[sl.itemId].artifact || {};
+    const sp = comp.spec || {};
+    const l = sp.level || 'INFERIOR';
+    const r = sp.rarity || 'COMMON';
+    const stones = comp.stones || [];
+    eff.equippedNames.push(sp.name);
+
+    let clarityPower = 0;
+    for (const st of stones) {
+      if (st?.name === 'CLARITY_STONE') clarityPower += CLARITY_VAL[st.level || 'INFERIOR'] || 0;
+    }
+    const mult = isEnl && sp.name !== 'LIGHT_OF_EGGENDIL' ? clarityPower : 1;
+    if (mult <= 0) continue;
+
+    for (const st of stones) {
+      if (!st?.name) continue;
+      const slv = st.level || 'INFERIOR';
+      if (st.name === 'TACHYON_STONE') eff.tachyonStoneMult *= 1 + ((TACH_M[slv] || 1) - 1) * mult;
+      if (st.name === 'QUANTUM_STONE') eff.quantumStoneMult *= 1 + ((QUANT_M[slv] || 1) - 1) * mult;
+      if (st.name === 'LIFE_STONE') eff.lifeStoneMult *= 1 + ((LIFE_M[slv] || 1) - 1) * mult;
+      if (st.name === 'LUNAR_STONE') eff.lunarStoneMult *= 1 + ((LUNAR_M[slv] || 1) - 1) * mult;
+      if (st.name === 'SHELL_STONE') eff.artifactEarningsMult *= 1 + ((SHELL_M[slv] || 1) - 1) * mult;
+      if (st.name === 'DILITHIUM_STONE') eff.dilithiumMult *= DILI_M[slv] || 1;
+      if (st.name === 'SOUL_STONE') eff.soulStonePts += (SOUL_P[slv] || 0) * mult;
+      if (st.name === 'PROPHECY_STONE') eff.prophStonePts += (PROPH_P[slv] || 0) * mult;
+      if (st.name === 'TERRA_STONE') eff.terraAdd += (TERRA_A[slv] || 0) * mult;
+    }
+
+    if (sp.name === 'ORNATE_GUSSET') eff.gussetMult = Math.max(eff.gussetMult, 1 + (gussetVal(l, r) - 1) * mult);
+    if (sp.name === 'QUANTUM_METRONOME') eff.metronomeMult = Math.max(eff.metronomeMult, 1 + (metronomeVal(l, r) - 1) * mult);
+    if (sp.name === 'INTERSTELLAR_COMPASS') eff.compassMult = Math.max(eff.compassMult, 1 + (compassVal(l, r) - 1) * mult);
+    if (sp.name === 'THE_CHALICE') eff.chaliceMult = Math.max(eff.chaliceMult, 1 + (chaliceVal(l, r) - 1) * mult);
+    if (sp.name === 'DEMETERS_NECKLACE') eff.artifactEarningsMult *= 1 + (neckVal(l, r) - 1) * mult;
+    if (sp.name === 'TUNGSTEN_ANKH') eff.artifactEarningsMult *= 1 + (ankhVal(l, r) - 1) * mult;
+    if (sp.name === 'LIGHT_OF_EGGENDIL' && isEnl) eff.artifactEarningsMult *= enlVal(l, r);
+    if (sp.name === 'LUNAR_TOTEM') eff.lunarTotemMult = Math.max(eff.lunarTotemMult, 1 + (totemVal(l, r) - 1) * mult);
+    if (sp.name === 'BOOK_OF_BASAN') eff.bookBonus = Math.max(eff.bookBonus, bookVal(l, r) * mult);
+    if (sp.name === 'VIAL_MARTIAN_DUST') eff.vialAdd = Math.max(eff.vialAdd, vialVal(l, r) * mult);
+    if (sp.name === 'MERCURYS_LENS') eff.mercurysLensMult = Math.max(eff.mercurysLensMult, 1 + (lensVal(l, r) - 1) * mult);
+    if (sp.name === 'PUZZLE_CUBE') eff.puzzleCubeMult = Math.min(eff.puzzleCubeMult, 1 - (1 - cubeVal(l, r)) * mult);
+    if (sp.name === 'AURELIAN_BROOCH') eff.broochMult = Math.max(eff.broochMult, 1 + (broochVal(l, r) - 1) * mult);
+  }
+
+  return eff;
+}
+
+export function calcBaseMaxRCB(clv, elv, researches) {
+  let rcbAdd = 0;
+  let rcbMult = 1;
+  let seenEpicMult = false;
+  for (const r of researches || []) {
+    const L = r.type === 'epic' ? (elv[r.id] || 0) : (clv[r.id] || 0);
+    if (L <= 0) continue;
+    if (r.id === 'epic_multiplier') seenEpicMult = true;
+    const cats = String(r.categories || '').split(',');
+    if (cats.includes('running_chicken_bonus')) {
+      if (r.id === 'excitable_chickens' || r.id === 'excitable' || r.id === 'epic_clucking' || r.per_level < 0.05) continue;
+      if (r.levels_compound === 'multiplicative') {
+        rcbMult *= Math.pow(r.per_level >= 1 ? r.per_level : 1 + r.per_level, L);
+      } else {
+        rcbAdd += r.per_level * L;
+      }
+    }
+  }
+  if (!seenEpicMult) rcbAdd += 2 * (elv.epic_multiplier || 0);
+  return Math.max(5, (5 + rcbAdd) * rcbMult);
+}
+
+function floorEps(x) {
+  return Math.floor(x + Math.max(1e-9, Math.abs(x) * 1e-14));
+}
+
+export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, events = {}, opts = {}) {
+  const g = backup.game || {};
+  const eggType = farm.eggType || 'EDIBLE';
+  const isVirt = VIRTUE_KEYS.includes(eggType);
+  const isEnl = eggType === 'ENLIGHTENMENT';
+  const isContract = farm.farmType === 'CONTRACT';
+
+  const elv = lvMap(g.epicResearch);
+  const clv = lvMap(farm.commonResearch);
+  const cm = collegg?.mults || { eggVal: 1, layRate: 1, shipCap: 1, habCap: 1, ihr: 1, away: 1, researchCost: 1, vehCost: 1, habCost: 1 };
+  const cMods = isContract ? getContractModifiers(opts.localContract, backup, opts.serverContracts) : {
+    eggVal: 1, layRate: 1, shipCap: 1, habCap: 1, ihr: 1, away: 1, researchCost: 1, vehCost: 1, habCost: 1, list: []
+  };
+  const art = getEquippedArtifactEffects(backup, farmIdx, isVirt, isEnl);
+
+  const eovArr = Array.isArray(backup?.virtue?.eovEarned) ? backup.virtue.eovEarned : [];
+  const eotCount = eovArr.reduce((s, x) => s + (Number(x) || 0), 0);
+  const eotMult = Math.pow(isVirt ? 1.10 : 1.01, eotCount);
+
+  let resHabBaseMult = 1, resWormholeMult = 1;
+  let resLayMult = 1, resValMult = 1, extraFleet = 0, ihrAddPerHab = 0;
+  let resVehBaseMult = 1, resHoverMult = 1, resHyperMult = 1;
+
+  for (const r of researches || []) {
+    const L = r.type === 'epic' ? (elv[r.id] || 0) : (clv[r.id] || 0);
+    if (L <= 0) continue;
+    const cats = String(r.categories || '').split(',');
+    const mult = r.levels_compound === 'multiplicative'
+      ? Math.pow(r.per_level >= 1 ? r.per_level : 1 + r.per_level, L)
+      : 1 + r.per_level * L;
+    const rNameLow = String(r.name || '').toLowerCase();
+
+    if (cats.includes('hab_capacity')) {
+      if (r.id === 'wormhole_dampening' || rNameLow.includes('wormhole dampening')) resWormholeMult *= mult;
+      else resHabBaseMult *= mult;
+    }
+    if (cats.includes('egg_laying_rate')) resLayMult *= mult;
+    if (cats.includes('shipping_capacity')) {
+      if (r.id === 'hover_upgrades' || rNameLow.includes('hover upgrades')) resHoverMult *= mult;
+      else if (r.id === 'hyper_portalling' || rNameLow.includes('hyper portall')) resHyperMult *= mult;
+      else resVehBaseMult *= mult;
+    }
+    if (cats.includes('egg_value')) resValMult *= mult;
+    if (r.type === 'common' && cats.includes('internal_hatchery_rate')) ihrAddPerHab += r.per_level * L;
+    if (cats.includes('fleet_size')) extraFleet += Math.round(r.per_level * L);
+  }
+
+  // Habs & Population
+  const pop = (farm.habPopulation || []).reduce((s, x) => s + (Number(x) || 0), 0);
+  const habs = farm.habs || [];
+  let emptyHabSlots = 0;
+  let resMaxCap = 0;
+  let maxCap = 0;
+
+  if (!habs.length) {
+    resMaxCap = 1000;
+    maxCap = 1000;
+  } else {
+    for (const h of habs) {
+      if (h < 0 || h === 19) {
+        emptyHabSlots++;
+      } else if (h < HAB_BASE.length) {
+        const portalMult = (h === 17 || h === 18) ? resWormholeMult : 1;
+        resMaxCap += floorEps(HAB_BASE[h] * resHabBaseMult * portalMult);
+        maxCap += floorEps(HAB_BASE[h] * resHabBaseMult * portalMult * cm.habCap * cMods.habCap * art.gussetMult);
+      }
+    }
+  }
+  const habPct = maxCap > 0 ? Math.min(100, (pop / maxCap) * 100) : 0;
+
+  // IHR & Silos & Offline Population Estimate
+  const activeHabs = Math.max(1, 4 - emptyHabSlots);
+  const sharingLv = elv.int_hatch_sharing || 0;
+  const sharingEffHabs = activeHabs + (4 - activeHabs) * Math.min(1, 0.10 * sharingLv);
+  const resIhrPerHab = ihrAddPerHab * (1 + 0.05 * (elv.epic_internal_incubators || 0));
+  const ihrOnlinePerMin = resIhrPerHab * sharingEffHabs * cm.ihr * cMods.ihr * art.chaliceMult * art.lifeStoneMult * eotMult;
+  const ihrOfflinePerMin = ihrOnlinePerMin * (1 + 0.10 * (elv.int_hatch_calm || 0));
+
+  const silosOwned = Math.max(1, Number(farm.silosOwned) || 1);
+  const maxPossibleSilos = g.permitLevel === 1 ? 10 : 2;
+  const siloCapLv = elv.silo_capacity || 0;
+  const maxSiloMins = silosOwned * (60 + 6 * siloCapLv);
+
+  const nowSec = Date.now() / 1000;
+  const refTime = Number(farm.lastStepTime || backup.approxTime || 0);
+  const backupAgeSec = refTime > 1e9 ? Math.max(0, nowSec - refTime) : 0;
+  const awayMins = Math.min(maxSiloMins, backupAgeSec / 60);
+  const estPopNow = Math.min(maxCap, Math.floor(pop + awayMins * ihrOfflinePerMin));
+  const minsToFullHabs = estPopNow < maxCap && ihrOfflinePerMin > 0 ? (maxCap - estPopNow) / ihrOfflinePerMin : 0;
+
+  // Laying Rate
+  const layMult = resLayMult * cm.layRate * cMods.layRate * art.metronomeMult * art.tachyonStoneMult;
+  const layRatePerChickenPerMin = 2 * layMult;
+  const layRatePerMin = estPopNow * layRatePerChickenPerMin;
+  const layRatePerSec = layRatePerMin / 60;
+  const layRatePerHour = layRatePerMin * 60;
+
+  // Shipping Capacity
+  const vehs = farm.vehicles || [];
+  const trainLens = farm.trainLength || [];
+  let resTotalShipCap = 0;
+  let totalShipCap = 0;
+  let hlIdx = 0;
+
+  if (!vehs.length) {
+    resTotalShipCap = 5000;
+    totalShipCap = 5000;
+  } else {
+    for (const v of vehs) {
+      if (v === 11) {
+        const cars = trainLens[hlIdx++] || 5;
+        resTotalShipCap += cars * floorEps(VEH_BASE[11] * resVehBaseMult * resHoverMult * resHyperMult);
+        totalShipCap += cars * floorEps(VEH_BASE[11] * resVehBaseMult * resHoverMult * resHyperMult * cm.shipCap * cMods.shipCap * art.compassMult * art.quantumStoneMult);
+      } else if (v >= 0 && v < VEH_BASE.length) {
+        const vHover = (v === 9 || v === 10) ? resHoverMult : 1;
+        resTotalShipCap += floorEps(VEH_BASE[v] * resVehBaseMult * vHover);
+        totalShipCap += floorEps(VEH_BASE[v] * resVehBaseMult * vHover * cm.shipCap * cMods.shipCap * art.compassMult * art.quantumStoneMult);
+      }
+    }
+  }
+
+  const hasHoverVeh = vehs.some(v => v >= 9);
+  const hasHyperVeh = vehs.some(v => v === 11);
+  const maxVehSlots = Math.min(17, 4 + extraFleet);
+  const unusedVehSlots = Math.max(0, maxVehSlots - vehs.filter(x => x >= 0).length);
+  const shipCapPerSec = totalShipCap / 60;
+  const shipCapPerHour = totalShipCap * 60;
+  const rawShipUtilPct = totalShipCap > 0 ? (layRatePerMin / totalShipCap) * 100 : 0;
+  const shipUtilPct = Math.min(100, rawShipUtilPct);
+  const shipBottleneck = estPopNow > 1000 && totalShipCap > 0 && rawShipUtilPct >= 90;
+
+  // Earning Bonus (EB%)
+  const curSE = Number(g.soulEggsD || g.soulEggs || 0);
+  const peCount = Number(g.eggsOfProphecy || 0);
+  const bonusPerSE = 10 + (elv.soul_eggs || 0) + art.soulStonePts;
+  const bonusPerPE = 1 + (5 + (elv.prophecy_bonus || 0) + art.bookBonus + art.prophStonePts) / 100;
+  const ebPercent = isVirt
+    ? (eotMult - 1) * 100
+    : curSE * bonusPerSE * Math.pow(bonusPerPE, peCount) * eotMult;
+  const fvEbMult = isVirt ? eotMult : (1 + ebPercent / 100);
+
+  let baseEggVal = isVirt ? 1 : (EGG_BASE_VAL[eggType] || 0.25);
+  if (isContract && eggType === 'CUSTOM_EGG') {
+    const cid = opts.localContract?.contract?.customEggId || opts.localContract?.contract?.identifier || '';
+    const customList = opts.customEggs || [];
+    const matchedCE = customList.find(ce => ce.identifier === cid) ||
+      customList.find(ce => cid.includes(ce.identifier));
+    baseEggVal = Number(matchedCE?.value || 5);
+  }
+
+  const valMult = resValMult * cm.eggVal * cMods.eggVal;
+  const effectiveShippedPerMin = Math.min(layRatePerMin, totalShipCap);
+  const evCashMult = (events.earningsMultiplier || 1) > 1 ? events.earningsMultiplier : 1;
+
+  const videoDoublerMult = Number(g.videoDoublerTimeRemaining || farm.videoDoublerTimeRemaining || 0) > 0 ? 2 : 1;
+  const baseIncomePerMin = effectiveShippedPerMin * baseEggVal * valMult * fvEbMult * art.artifactEarningsMult * evCashMult * videoDoublerMult;
+  const baseMaxRCB = calcBaseMaxRCB(clv, elv, researches);
+  const maxRCB = Math.max(5, baseMaxRCB + art.vialAdd + art.terraAdd);
+  const lunarMult = 2 * cm.away * cMods.away * art.lunarTotemMult * art.lunarStoneMult;
+
+  // Farm Value
+  const resLayPerChicken = 2 * resLayMult;
+  const shipPopCap = (resLayPerChicken > 0 && resTotalShipCap > 0) ? Math.floor((resTotalShipCap * cMods.shipCap) / resLayPerChicken) : 0;
+  const fvCoeff = isVirt ? 6 : (isContract && !isEnl ? 10 : (EGG_FV_COEFF[eggType] || 2));
+  const accTricksMult = 1 + 0.05 * (elv.accounting_tricks || 0);
+  const rcbFVTerm = Math.pow(Math.max(1, baseMaxRCB - 4), 0.25);
+  const hAwayFV = resIhrPerHab * silosOwned * (60 + 6 * siloCapLv);
+
+  function calcFVForPop(p) {
+    const pEff = Math.floor(0.8 * Math.min(p, shipPopCap) + 0.2 * p);
+    const emptySpace = Math.max(0, resMaxCap - p);
+    const popTerm = pEff + Math.pow(emptySpace, 0.6) + hAwayFV;
+    return 500 * fvCoeff * baseEggVal * (resValMult * cMods.eggVal) * resLayPerChicken * fvEbMult * accTricksMult * art.mercurysLensMult * popTerm * rcbFVTerm;
+  }
+
+  const farmValue = calcFVForPop(estPopNow);
+
+  const baseIncomePerSec = baseIncomePerMin / 60;
+  const eggActivePerSec = (baseIncomePerMin * maxRCB) / 60;
+  // Average active-play cash from drones (~0.33%-0.63% FV/min) + cash boxes & video ads (~1.0% FV/min)
+  const droneRewardsLv = Math.min(20, elv.drone_rewards || 0);
+  const droneCashFactor = (0.000055 + 0.0000025 * droneRewardsLv) * (events.droneMultiplier || 1) * art.broochMult;
+  const giftVideoCashFactor = 0.000055 * (events.giftMultiplier || 1) + 0.00011;
+  const activeBonusIncomePerSec = farmValue * (droneCashFactor + giftVideoCashFactor);
+  const activeIncomePerSec = eggActivePerSec + activeBonusIncomePerSec;
+  const idleIncomePerSec = (baseIncomePerMin * lunarMult) / 60;
+  const eggIdx = isContract ? -1 : EGG_ORDER.indexOf(eggType);
+  const nextEgg = (eggIdx >= 0 && eggIdx < EGG_ORDER.length - 1) ? EGG_ORDER[eggIdx + 1] : null;
+  const reqDiscoverFV = nextEgg ? (EGG_DISCOVER_FV[eggIdx + 1] || 0) : 0;
+  const reqUpgradeFV = nextEgg ? (EGG_UPGRADE_FV[eggIdx + 1] || 0) : 0;
+  const nextEggPct = reqUpgradeFV > 0 ? Math.min(100, (farmValue / reqUpgradeFV) * 100) : 100;
+
+  return {
+    eggType,
+    eggName: EGG_NAMES[eggType] || eggType,
+    isContract,
+    isVirt,
+    isEnl,
+    cash: farmCash(farm),
+    ebPercent,
+    farmerRole: getFarmerRole(ebPercent),
+    eotCount,
+    contractModifiers: cMods.list,
+    puzzleCubeMult: art.puzzleCubeMult,
+    researchCostMods: cm.researchCost * cMods.researchCost,
+    vehCostMods: cm.vehCost * cMods.vehCost,
+    habCostMods: cm.habCost * cMods.habCost,
+    popSnapshot: pop,
+    estPopNow,
+    maxCap,
+    habPct,
+    emptyHabSlots,
+    layRatePerSec,
+    layRatePerMin,
+    layRatePerHour,
+    shipCapPerSec,
+    shipCapPerMin: totalShipCap,
+    shipCapPerHour,
+    rawShipUtilPct,
+    shipUtilPct,
+    shipBottleneck,
+    unusedVehSlots,
+    maxVehSlots,
+    hasHoverVeh,
+    hasHyperVeh,
+    ihrOnlinePerMin,
+    ihrOfflinePerMin,
+    minsToFullHabs,
+    silosOwned,
+    maxPossibleSilos,
+    maxSiloMins,
+    baseMaxRCB,
+    maxRCB,
+    lunarMult,
+    baseIncomePerSec,
+    activeIncomePerSec,
+    idleIncomePerSec,
+    farmValue,
+    nextEgg,
+    nextEggName: nextEgg ? (EGG_NAMES[nextEgg] || nextEgg) : null,
+    reqDiscoverFV,
+    reqUpgradeFV,
+    nextEggPct,
+    canUpgradeEgg: !!(nextEgg && reqUpgradeFV > 0 && farmValue >= reqUpgradeFV)
+  };
+}
