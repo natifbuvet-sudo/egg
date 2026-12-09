@@ -45,8 +45,9 @@ export function getBoostInfo(id) {
     return { id: s, name: `Boost Beacon (${p}x)`, cat: 'beacon', power: p };
   }
   if (s.startsWith('soul_mirror')) {
-    const p = isOr ? 1000 : isPu ? 500 : 100;
-    return { id: s, name: `Soul Mirror (${p}x)`, cat: 'mirror', power: p };
+    const durLabel = isOr ? '1 יום' : isPu ? '1 ש׳' : '10 דק׳';
+    const durMin = isOr ? 1440 : isPu ? 60 : 10;
+    return { id: s, name: `Soul Mirror (${durLabel})`, cat: 'mirror', power: durMin };
   }
   return { id: s, name: s, cat: 'other', power: 1 };
 }
