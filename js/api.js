@@ -378,11 +378,25 @@ export async function loadAccountState(eid) {
   if (missingMeta) {
     const catalog = await fetchContractCatalog();
     if (catalog.length) {
+      const neededIds = new Set(activeContracts.map(c => c.contractIdentifier || c.contract?.identifier || '').filter(Boolean));
+      let ContractType = null;
+      try {
+        const root = await getProtoRoot();
+        ContractType = root.lookupType('ei.Contract');
+      } catch (_) {}
       for (const ct of catalog) {
         const id = ct?.identifier || ct?.id;
         if (!id || srvIds.has(id)) continue;
-        periodicals.serverContracts.push(ct);
-        if (ct?.name && !periodicals.contractNames[id]) periodicals.contractNames[id] = ct.name;
+        let resolved = ct;
+        if (ct?.proto && ContractType && neededIds.has(id)) {
+          try {
+            resolved = ContractType.toObject(ContractType.decode(base64ToBytes(ct.proto)), {
+              longs: Number, enums: String, defaults: false
+            });
+          } catch (_) {}
+        }
+        periodicals.serverContracts.push(resolved);
+        if (resolved?.name && !periodicals.contractNames[id]) periodicals.contractNames[id] = resolved.name;
         srvIds.add(id);
       }
     }
