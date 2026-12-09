@@ -2,6 +2,7 @@ import { PROTO_URL, RESEARCHES_URL, CLIENT_INFO } from './constants.js';
 
 let protoRootCache = null;
 let researchesCache = null;
+let contractCatalogCache = null;
 
 export function normalizeEid(eid) {
   const s = String(eid || '').trim();
@@ -329,6 +330,29 @@ export async function fetchCoopStatuses(eid, backup) {
   return results;
 }
 
+async function fetchContractCatalog() {
+  if (contractCatalogCache) return contractCatalogCache;
+  const urls = [
+    'https://raw.githubusercontent.com/carpetsage/egg/main/periodicals/data/contracts.json',
+    'https://raw.githubusercontent.com/carpetsage/egg/main/data/contracts.json',
+    'https://raw.githubusercontent.com/fanaticscripter/Egg/master/periodicals/data/contracts.json',
+    'https://raw.githubusercontent.com/fanaticscripter/Egg/master/data/contracts.json'
+  ];
+  for (const url of urls) {
+    try {
+      const r = await fetch(url);
+      if (!r.ok) continue;
+      const data = await r.json();
+      const arr = Array.isArray(data) ? data : (Array.isArray(data?.contracts) ? data.contracts : null);
+      if (arr && arr.length) {
+        contractCatalogCache = arr;
+        return arr;
+      }
+    } catch (_) {}
+  }
+  return [];
+}
+
 export async function loadAccountState(eid) {
   const cleanEid = normalizeEid(eid);
   if (!cleanEid) throw new Error('נא להזין EID תקין');
@@ -343,6 +367,26 @@ export async function loadAccountState(eid) {
     fetchPeriodicals(cleanEid, backup),
     fetchCoopStatuses(cleanEid, backup)
   ]);
+
+  const activeContracts = (backup?.contracts?.contracts || []).filter(c => c.accepted && !c.cancelled && !c.coopContributionFinalized);
+  const srvIds = new Set((periodicals?.serverContracts || []).map(sc => sc.identifier || sc.id));
+  const missingMeta = activeContracts.some(c => {
+    const cid = c.contractIdentifier || c.contract?.identifier || '';
+    const hasLocal = (c.contract?.gradeSpecs?.length || c.contract?.goals?.length || c.contract?.goalSets?.length);
+    return cid && !hasLocal && !srvIds.has(cid);
+  });
+  if (missingMeta) {
+    const catalog = await fetchContractCatalog();
+    if (catalog.length) {
+      for (const ct of catalog) {
+        const id = ct?.identifier || ct?.id;
+        if (!id || srvIds.has(id)) continue;
+        periodicals.serverContracts.push(ct);
+        if (ct?.name && !periodicals.contractNames[id]) periodicals.contractNames[id] = ct.name;
+        srvIds.add(id);
+      }
+    }
+  }
 
   return {
     fetchedAt: Math.floor(Date.now() / 1000),

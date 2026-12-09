@@ -107,23 +107,25 @@ export function getNextContractRelease(nowSec) {
 
 function extractGoalsFromContractObj(obj, grade) {
   if (!obj) return [];
-  if (Array.isArray(obj.gradeSpecs) && obj.gradeSpecs.length) {
-    const matched = obj.gradeSpecs.find(gs => gs.grade === grade && Array.isArray(gs.goals) && gs.goals.length);
+  const gradeSpecs = obj.gradeSpecs || obj.grade_specs;
+  if (Array.isArray(gradeSpecs) && gradeSpecs.length) {
+    const matched = gradeSpecs.find(gs => gs.grade === grade && Array.isArray(gs.goals) && gs.goals.length);
     if (matched) return matched.goals;
-    const anyGs = obj.gradeSpecs.find(gs => Array.isArray(gs.goals) && gs.goals.length);
+    const anyGs = gradeSpecs.find(gs => Array.isArray(gs.goals) && gs.goals.length);
     if (anyGs) return anyGs.goals;
   }
   if (Array.isArray(obj.goals) && obj.goals.length) return obj.goals;
-  if (Array.isArray(obj.goalSets) && obj.goalSets.length) {
-    const gs = obj.goalSets.find(s => Array.isArray(s.goals) && s.goals.length);
+  const goalSets = obj.goalSets || obj.goal_sets;
+  if (Array.isArray(goalSets) && goalSets.length) {
+    const gs = goalSets.find(s => Array.isArray(s.goals) && s.goals.length);
     if (gs) return gs.goals;
   }
   return [];
 }
 
-function getGoalsForContract(c, backup, serverContracts = [], csRaw = null) {
+function getGoalsForContract(c, backup, serverContracts = [], csRaw = null, archivedMap = null) {
   const cid = c.contractIdentifier || c.contract?.identifier || '';
-  const srv = serverContracts.find(sc => sc.identifier === cid);
+  const srv = serverContracts.find(sc => (sc.identifier || sc.id) === cid) || archivedMap?.[cid]?.contract;
   const validG = g => g && g !== 'GRADE_UNSET' ? g : '';
   const grade = validG(c.grade) || validG(csRaw?.grade) || validG(backup?.contracts?.lastGraded) || 'GRADE_C';
   const localGoals = extractGoalsFromContractObj(c.contract, grade);
@@ -301,7 +303,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
     if (cid) activeIds.add(cid);
     const name = state.periodicals?.contractNames?.[cid] || c.contract?.name || cid;
     const csRaw = c.coopIdentifier ? state.coopStatuses?.[`${cid}:${c.coopIdentifier}`] : null;
-    const { goals, k, grade: resolvedGrade } = getGoalsForContract(c, b, serverContracts, csRaw);
+    const { goals, k, grade: resolvedGrade } = getGoalsForContract(c, b, serverContracts, csRaw, archivedMap);
     const rew = summarizeRewards(goals);
     const achieved = c.numGoalsAchieved || 0;
     const totGoals = goals.length || 3;
