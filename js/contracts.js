@@ -305,7 +305,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
     const rew = summarizeRewards(goals);
     const achieved = c.numGoalsAchieved || 0;
     const totGoals = goals.length || 3;
-    const finalGoal = goals.length ? Number(goals[goals.length - 1].targetAmount || 0) : 0;
+    const finalGoal = goals.length ? Number(goals[goals.length - 1].targetAmount ?? goals[goals.length - 1].target_amount ?? 0) : 0;
     const waitingCoop = !!((c.coopSimulationEndTime || 0) > 0 || c.clearedForExit || csRaw?.allGoalsAchieved || csRaw?.clearedForExit);
     const pointsOnly = (!!c.pointsReplay || achieved >= totGoals) && !waitingCoop;
 
@@ -350,12 +350,14 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       const remEggs = finalGoal > 0 ? Math.max(0, finalGoal - totalAmount) : 0;
       const etaSec = remEggs > 0 && csRaw.totalRate > 0 ? remEggs / csRaw.totalRate : 0;
       const pctDone = finalGoal > 0 ? Math.min(100, (totalAmount / finalGoal) * 100) : 0;
+      const goalDebug = finalGoal > 0 ? '' : `g=${resolvedGrade},gl=${goals.length},srv=${serverContracts.length},keys=${Object.keys(k || {}).slice(0,6).join('+')}`;
       liveCoop = {
         ...csRaw,
         totalAmount,
         finalGoal,
         pctDone,
         etaSec,
+        goalDebug,
         tokenSinkRisk: pctDone >= 80 || csRaw.allGoalsAchieved || (cPhys?.habPct >= 85)
       };
     }

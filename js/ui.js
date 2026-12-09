@@ -196,7 +196,7 @@ export function renderTabContracts(plan) {
         const coopRateTxt = c.liveCoop?.totalRate > 0 ? ` • ${fmt(c.liveCoop.totalRate * 3600)}/ש׳` : '';
         const coopProgTxt = c.liveCoop?.finalGoal > 0
           ? `${coopPctTxt}% (${fmt(c.liveCoop.totalAmount)}/${fmt(c.liveCoop.finalGoal)})`
-          : `${fmt(c.liveCoop?.totalAmount || 0)} ביצים`;
+          : `${fmt(c.liveCoop?.totalAmount || 0)} ביצים${c.liveCoop?.goalDebug ? ` [${esc(c.liveCoop.goalDebug)}]` : ''}`;
         const coopLine = c.liveCoop
           ? `<div class="sub">קו-אופ <b>${esc(c.coop)}</b>: ${coopProgTxt}${coopRateTxt}${c.liveCoop.etaSec > 0 ? ` • סיום משוער בעוד ${hrs(c.liveCoop.etaSec)}` : ''}</div>${barHtml(c.liveCoop.pctDone, '', true)}`
           : (c.coop ? `<div class="sub">קו-אופ: <b>${esc(c.coop)}</b></div>` : '<div class="sub">עדיין ללא קו-אופ</div>');
