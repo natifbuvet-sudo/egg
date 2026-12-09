@@ -319,7 +319,8 @@ export async function fetchCoopStatuses(eid, backup) {
           secondsRemaining: Number(dec.secondsRemaining || 0),
           allGoalsAchieved: !!dec.allGoalsAchieved,
           clearedForExit: !!dec.clearedForExit,
-          myBoostTokens: myTokens
+          myBoostTokens: myTokens,
+          grade: dec.grade || null
         };
       }
     } catch (_) {}

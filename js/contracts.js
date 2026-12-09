@@ -105,16 +105,17 @@ export function getNextContractRelease(nowSec) {
   return { nextDrop, hoursSinceLast, inGoldenWindow: hoursSinceLast >= 0 && hoursSinceLast <= 6 };
 }
 
-function getGoalsForContract(c, backup, serverContracts = []) {
+function getGoalsForContract(c, backup, serverContracts = [], csRaw = null) {
   const cid = c.contractIdentifier || c.contract?.identifier || '';
   const srv = serverContracts.find(sc => sc.identifier === cid);
   const k = (c.contract?.gradeSpecs?.length || c.contract?.goals?.length) ? c.contract : (srv || c.contract || {});
-  const grade = c.grade || backup?.contracts?.lastGraded || '';
+  const validG = g => g && g !== 'GRADE_UNSET' ? g : '';
+  const grade = validG(c.grade) || validG(csRaw?.grade) || validG(backup?.contracts?.lastGraded) || 'GRADE_C';
   if (Array.isArray(k.gradeSpecs) && k.gradeSpecs.length) {
     const m = k.gradeSpecs.find(gs => gs.grade === grade) || k.gradeSpecs[0];
-    if (Array.isArray(m?.goals)) return { goals: m.goals, k };
+    if (Array.isArray(m?.goals)) return { goals: m.goals, k, grade };
   }
-  return { goals: Array.isArray(k.goals) ? k.goals : [], k };
+  return { goals: Array.isArray(k.goals) ? k.goals : [], k, grade };
 }
 
 function summarizeRewards(goals) {
@@ -284,13 +285,12 @@ export function analyzeContracts(state, art, collegg, homePhys) {
     const cid = c.contractIdentifier || c.contract?.identifier || '';
     if (cid) activeIds.add(cid);
     const name = state.periodicals?.contractNames?.[cid] || c.contract?.name || cid;
-    const { goals, k } = getGoalsForContract(c, b, serverContracts);
+    const csRaw = c.coopIdentifier ? state.coopStatuses?.[`${cid}:${c.coopIdentifier}`] : null;
+    const { goals, k, grade: resolvedGrade } = getGoalsForContract(c, b, serverContracts, csRaw);
     const rew = summarizeRewards(goals);
     const achieved = c.numGoalsAchieved || 0;
     const totGoals = goals.length || 3;
     const finalGoal = goals.length ? Number(goals[goals.length - 1].targetAmount || 0) : 0;
-
-    const csRaw = c.coopIdentifier ? state.coopStatuses?.[`${cid}:${c.coopIdentifier}`] : null;
     const waitingCoop = !!((c.coopSimulationEndTime || 0) > 0 || c.clearedForExit || csRaw?.allGoalsAchieved || csRaw?.clearedForExit);
     const pointsOnly = (!!c.pointsReplay || achieved >= totGoals) && !waitingCoop;
 
