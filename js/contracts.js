@@ -105,17 +105,32 @@ export function getNextContractRelease(nowSec) {
   return { nextDrop, hoursSinceLast, inGoldenWindow: hoursSinceLast >= 0 && hoursSinceLast <= 6 };
 }
 
+function extractGoalsFromContractObj(obj, grade) {
+  if (!obj) return [];
+  if (Array.isArray(obj.gradeSpecs) && obj.gradeSpecs.length) {
+    const matched = obj.gradeSpecs.find(gs => gs.grade === grade && Array.isArray(gs.goals) && gs.goals.length);
+    if (matched) return matched.goals;
+    const anyGs = obj.gradeSpecs.find(gs => Array.isArray(gs.goals) && gs.goals.length);
+    if (anyGs) return anyGs.goals;
+  }
+  if (Array.isArray(obj.goals) && obj.goals.length) return obj.goals;
+  if (Array.isArray(obj.goalSets) && obj.goalSets.length) {
+    const gs = obj.goalSets.find(s => Array.isArray(s.goals) && s.goals.length);
+    if (gs) return gs.goals;
+  }
+  return [];
+}
+
 function getGoalsForContract(c, backup, serverContracts = [], csRaw = null) {
   const cid = c.contractIdentifier || c.contract?.identifier || '';
   const srv = serverContracts.find(sc => sc.identifier === cid);
-  const k = (c.contract?.gradeSpecs?.length || c.contract?.goals?.length) ? c.contract : (srv || c.contract || {});
   const validG = g => g && g !== 'GRADE_UNSET' ? g : '';
   const grade = validG(c.grade) || validG(csRaw?.grade) || validG(backup?.contracts?.lastGraded) || 'GRADE_C';
-  if (Array.isArray(k.gradeSpecs) && k.gradeSpecs.length) {
-    const m = k.gradeSpecs.find(gs => gs.grade === grade) || k.gradeSpecs[0];
-    if (Array.isArray(m?.goals)) return { goals: m.goals, k, grade };
-  }
-  return { goals: Array.isArray(k.goals) ? k.goals : [], k, grade };
+  const localGoals = extractGoalsFromContractObj(c.contract, grade);
+  const srvGoals = extractGoalsFromContractObj(srv, grade);
+  const goals = localGoals.length ? localGoals : srvGoals;
+  const k = localGoals.length ? (c.contract || srv || {}) : (srv || c.contract || {});
+  return { goals, k, grade };
 }
 
 function summarizeRewards(goals) {
