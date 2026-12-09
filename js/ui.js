@@ -190,8 +190,12 @@ export function renderTabContracts(plan) {
   const activeHtml = cData.activeList.length
     ? cData.activeList.map(c => {
         const manShip = getManualContractMods()[c.id]?.SHIPPING_CAPACITY ?? 1;
+        const coopPctTxt = c.liveCoop
+          ? (c.liveCoop.pctDone >= 10 ? c.liveCoop.pctDone.toFixed(0) : c.liveCoop.pctDone >= 1 ? c.liveCoop.pctDone.toFixed(1) : c.liveCoop.pctDone > 0 ? (c.liveCoop.pctDone < 0.01 ? '<0.01' : c.liveCoop.pctDone.toFixed(2)) : '0')
+          : '0';
+        const coopEggsTxt = c.liveCoop?.finalGoal > 0 ? ` (${fmt(c.liveCoop.totalAmount)}/${fmt(c.liveCoop.finalGoal)})` : '';
         const coopLine = c.liveCoop
-          ? `<div class="sub">קו-אופ <b>${esc(c.coop)}</b>: ${c.liveCoop.pctDone.toFixed(0)}%${c.liveCoop.etaSec > 0 ? ` • סיום משוער בעוד ${hrs(c.liveCoop.etaSec)}` : ''}</div>${barHtml(c.liveCoop.pctDone, '', true)}`
+          ? `<div class="sub">קו-אופ <b>${esc(c.coop)}</b>: ${coopPctTxt}%${coopEggsTxt}${c.liveCoop.etaSec > 0 ? ` • סיום משוער בעוד ${hrs(c.liveCoop.etaSec)}` : ''}</div>${barHtml(c.liveCoop.pctDone, '', true)}`
           : (c.coop ? `<div class="sub">קו-אופ: <b>${esc(c.coop)}</b></div>` : '<div class="sub">עדיין ללא קו-אופ</div>');
 
         const cp = c.physics;

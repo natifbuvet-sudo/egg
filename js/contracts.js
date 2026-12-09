@@ -331,11 +331,13 @@ export function analyzeContracts(state, art, collegg, homePhys) {
 
     let liveCoop = null;
     if (csRaw) {
-      const remEggs = finalGoal > 0 ? Math.max(0, finalGoal - csRaw.totalAmount) : 0;
+      const totalAmount = Math.max(csRaw.totalAmount || 0, Number(cFarm?.eggsLaid || 0));
+      const remEggs = finalGoal > 0 ? Math.max(0, finalGoal - totalAmount) : 0;
       const etaSec = remEggs > 0 && csRaw.totalRate > 0 ? remEggs / csRaw.totalRate : 0;
-      const pctDone = finalGoal > 0 ? Math.min(100, (csRaw.totalAmount / finalGoal) * 100) : 0;
+      const pctDone = finalGoal > 0 ? Math.min(100, (totalAmount / finalGoal) * 100) : 0;
       liveCoop = {
         ...csRaw,
+        totalAmount,
         finalGoal,
         pctDone,
         etaSec,

@@ -293,11 +293,13 @@ export async function fetchCoopStatuses(eid, backup) {
       const dec = await decodeAuthMessage(root, Res, txt);
       if (dec && (dec.totalAmount !== undefined || Array.isArray(dec.contributors))) {
         let rate = 0;
+        let sumAmount = 0;
         let myTokens = null;
         let mySP = -Infinity;
         let maxOtherSP = -Infinity;
         for (const m of dec.contributors || []) {
           rate += Number(m.contributionRate || 0);
+          sumAmount += Number(m.contributionAmount || 0);
           const sp = Number(m.soulPower ?? -Infinity);
           const isMe = cleanEid && (m.userId === cleanEid || m.uuid === cleanEid);
           if (isMe) {
@@ -309,7 +311,7 @@ export async function fetchCoopStatuses(eid, backup) {
         }
         const memberCount = (dec.contributors || []).length;
         results[`${cid}:${coop}`] = {
-          totalAmount: Number(dec.totalAmount || 0),
+          totalAmount: Math.max(Number(dec.totalAmount || 0), sumAmount),
           totalRate: rate,
           memberCount,
           mySoulPower: isFinite(mySP) ? mySP : null,
