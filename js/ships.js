@@ -351,6 +351,7 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
         forShip: planMeta.name,
         isNextShipPrep: !!prepNext,
         mode: 'SIT_ON_HIGHEST',
+        sitEgg,
         sitEggName: EGG_NAMES[sitEgg] || sitEgg,
         summary: `הכנת מיכל ל-${planMeta.name}: מלא את המיכל ב-${tankEggs.map(k => EGG_NAMES[k] || k).join(' + ')} ושב על ביצת ${EGG_NAMES[sitEgg] || sitEgg}`,
         targets
@@ -362,8 +363,18 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
     const tankPlanDone = tankFillPlan.targets?.length > 0 && tankFillPlan.targets.every(t => t.toAdd <= 1e6);
     if (tankPlanDone && tankFillPlan.sitEggName) {
       recommendedAction.tankReady = true;
-      recommendedAction.title = `המיכל מוכן! שב על ביצת ${tankFillPlan.sitEggName} לשיגור ${tMeta.name}`;
-      recommendedAction.detail = `המיכל כבר מלא ב-${tankFillPlan.targets.map(t => t.name).join(' + ')} — ב-Prestige הבא עצור על ${tankFillPlan.sitEggName} ושגר.`;
+      const sitIdx = EGG_ORDER.indexOf(tankFillPlan.sitEgg);
+      const storedNames = tankFillPlan.targets.map(t => t.name).join(' + ');
+      if (curEgg === tankFillPlan.sitEgg) {
+        recommendedAction.title = `המיכל מוכן ל-${tMeta.name} (אתה כבר על ${tankFillPlan.sitEggName})`;
+        recommendedAction.detail = `המיכל מלא ב-${storedNames} — צבור מזומן/פנה סלוט ושגר מכאן.`;
+      } else if (curEggIdx >= 0 && sitIdx >= 0 && curEggIdx < sitIdx) {
+        recommendedAction.title = `המיכל מוכן! עלה לביצת ${tankFillPlan.sitEggName} לשיגור ${tMeta.name}`;
+        recommendedAction.detail = `המיכל כבר מלא ב-${storedNames} — התקדם ל-${tankFillPlan.sitEggName} ושגר.`;
+      } else {
+        recommendedAction.title = `המיכל מוכן ל-Prestige הבא (עצור על ${tankFillPlan.sitEggName})`;
+        recommendedAction.detail = `המיכל כבר מלא ב-${storedNames} — ב-Prestige הבא עצור על ${tankFillPlan.sitEggName} לשגר ${tMeta.name}.`;
+      }
     } else if (tankFillPlan.summary) {
       recommendedAction.detail = tankFillPlan.summary;
     }

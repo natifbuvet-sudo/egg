@@ -61,6 +61,19 @@ function analyzeEggProgression(backup, homePhys, ships) {
       }
     }
   }
+  if (!stopForFuel && highestIdx > curIdx && ships.hasFuelTank && ships.recommendedAction?.tankReady && ships.tankFillPlan?.sitEgg && !ships.holdShipForSE) {
+    const sitIdx = EGG_ORDER.indexOf(ships.tankFillPlan.sitEgg);
+    if (sitIdx > curIdx && sitIdx <= highestIdx) {
+      const targetName = EGG_NAMES[EGG_ORDER[highestIdx]] || EGG_ORDER[highestIdx];
+      stopForFuel = {
+        egg: ships.tankFillPlan.sitEgg,
+        eggName: ships.tankFillPlan.sitEggName,
+        isCurrentEgg: false,
+        highestName: targetName,
+        reason: `המיכל מוכן! עצור ב-${ships.tankFillPlan.sitEggName} בדרך ל-${targetName} לשגר ${ships.targetName}.`
+      };
+    }
+  }
 
   return {
     curEgg,
@@ -382,7 +395,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   }
   if (ships.freeSlots > 0 && (ships.recommendedAction.type === 'LAUNCH_BEST' || ships.recommendedAction.type === 'LAUNCH_SAFE_FALLBACK')) {
     actions.push({ prio: 16, sec: 'ships', title: ships.recommendedAction.title, detail: ships.recommendedAction.detail });
-  } else if (ships.freeSlots > 0 && ships.recommendedAction.type === 'REFUEL' && ships.tankFillPlan) {
+  } else if (ships.freeSlots > 0 && ships.recommendedAction.type === 'REFUEL' && ships.tankFillPlan && !readyToAdvanceEgg) {
     actions.push({ prio: 21, sec: 'ships', title: ships.recommendedAction.title, detail: ships.recommendedAction.detail });
   }
 
