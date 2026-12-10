@@ -347,12 +347,16 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
         const stored = tank[EGG_ORDER.indexOf(k)] || 0;
         return { egg: k, name: EGG_NAMES[k] || k, stored, ideal: perEggCap, toAdd: Math.max(0, perEggCap - stored) };
       });
+      const tankOnlyLaunches = tankEggs.length
+        ? Math.min(...tankEggs.map(k => Math.floor((tank[EGG_ORDER.indexOf(k)] || 0) / (planFuels[k] || 1))))
+        : 0;
       tankFillPlan = {
         forShip: planMeta.name,
         isNextShipPrep: !!prepNext,
         mode: 'SIT_ON_HIGHEST',
         sitEgg,
         sitEggName: EGG_NAMES[sitEgg] || sitEgg,
+        tankOnlyLaunches,
         summary: `הכנת מיכל ל-${planMeta.name}: מלא את המיכל ב-${tankEggs.map(k => EGG_NAMES[k] || k).join(' + ')} ושב על ביצת ${EGG_NAMES[sitEgg] || sitEgg}`,
         targets
       };
@@ -361,7 +365,8 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
 
   if (recommendedAction.type === 'REFUEL' && tankFillPlan) {
     const tankPlanDone = tankFillPlan.targets?.length > 0 && tankFillPlan.targets.every(t => t.toAdd <= 1e6);
-    if (tankPlanDone && tankFillPlan.sitEggName) {
+    const hasPartialSitLaunches = curEgg === tankFillPlan.sitEgg && (tankFillPlan.tankOnlyLaunches || 0) >= 1;
+    if ((tankPlanDone || hasPartialSitLaunches) && tankFillPlan.sitEggName) {
       recommendedAction.tankReady = true;
       const sitIdx = EGG_ORDER.indexOf(tankFillPlan.sitEgg);
       const storedNames = tankFillPlan.targets.map(t => t.name).join(' + ');

@@ -61,9 +61,20 @@ function analyzeEggProgression(backup, homePhys, ships) {
       }
     }
   }
-  if (!stopForFuel && highestIdx > curIdx && ships.hasFuelTank && ships.recommendedAction?.tankReady && ships.tankFillPlan?.sitEgg && !ships.holdShipForSE) {
+  if (!stopForFuel && highestIdx > curIdx && ships.hasFuelTank && ships.tankFillPlan?.sitEgg && !ships.holdShipForSE) {
     const sitIdx = EGG_ORDER.indexOf(ships.tankFillPlan.sitEgg);
-    if (sitIdx > curIdx && sitIdx <= highestIdx) {
+    const sitLaunches = ships.tankFillPlan.tankOnlyLaunches || 0;
+    if (sitLaunches >= 1 && sitIdx === curIdx) {
+      const targetName = EGG_NAMES[EGG_ORDER[highestIdx]] || EGG_ORDER[highestIdx];
+      stopForFuel = {
+        egg: ships.tankFillPlan.sitEgg,
+        eggName: ships.tankFillPlan.sitEggName,
+        isCurrentEgg: true,
+        holdForLaunches: sitLaunches,
+        highestName: targetName,
+        reason: `הישאר על ${ships.tankFillPlan.sitEggName} ושגר ${ships.targetName} (${sitLaunches} שיגורים זמינים במיכל) לפני קפיצה ל-${targetName}.`
+      };
+    } else if (ships.recommendedAction?.tankReady && sitIdx > curIdx && sitIdx <= highestIdx) {
       const targetName = EGG_NAMES[EGG_ORDER[highestIdx]] || EGG_ORDER[highestIdx];
       stopForFuel = {
         egg: ships.tankFillPlan.sitEgg,
@@ -363,10 +374,12 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     actions.push({
       prio: 9,
       sec: 'ships',
-      title: sf.isCurrentEgg
-        ? `מלא קודם ${sf.eggName} במיכל לפני קפיצה ל-${sf.highestName}`
-        : `עצור ב-${sf.eggName} בדרך למעלה למילוי המיכל (לפני ${sf.highestName})`,
-      detail: 'הביצה הגבוהה יותר פתוחה, אבל כדאי למלא את דלק הספינה הבאה במיכל לפני שממשיכים.'
+      title: sf.holdForLaunches
+        ? `הישאר על ${sf.eggName} לשיגור ${ships.targetName} (${sf.holdForLaunches} שיגורים במיכל)`
+        : sf.isCurrentEgg
+          ? `מלא קודם ${sf.eggName} במיכל לפני קפיצה ל-${sf.highestName}`
+          : `עצור ב-${sf.eggName} בדרך למעלה למילוי המיכל (לפני ${sf.highestName})`,
+      detail: sf.reason
     });
   } else if (eggProg.canUpgradeEgg) {
     actions.push({
