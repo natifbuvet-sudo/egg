@@ -312,7 +312,7 @@ export function planInfrastructure(physics) {
       title: `צוואר בקבוק במשלוחים (${physics.rawShipUtilPct.toFixed(0)}%)`,
       detail
     });
-  } else if (physics.unusedVehSlots > 0 && physics.rawShipUtilPct >= 75) {
+  } else if (!physics.isFuelingShip && !physics.isFuelingTank && physics.unusedVehSlots > 0 && physics.rawShipUtilPct >= 75) {
     alerts.push({
       level: 'warn',
       title: `עומס משלוחים מתקרב (${physics.rawShipUtilPct.toFixed(0)}%)`,

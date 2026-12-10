@@ -151,7 +151,7 @@ export function getEquippedArtifactEffects(backup, farmIdx = 0, isVirt = false, 
   const eff = {
     gussetMult: 1, metronomeMult: 1, compassMult: 1, chaliceMult: 1,
     featherMult: 1, necklaceMult: 1, ankhMult: 1, lunarTotemMult: 1,
-    mercurysLensMult: 1, puzzleCubeMult: 1, enlightenmentMult: 1,
+    mercurysLensMult: 1, puzzleCubeMult: 1, enlightenmentMult: 1, broochMult: 1,
     bookBonus: 0, vialAdd: 0,
     tachyonStoneMult: 1, quantumStoneMult: 1, lifeStoneMult: 1,
     lunarStoneMult: 1, shellStoneMult: 1, soulStonePts: 0, prophStonePts: 0,
@@ -235,6 +235,12 @@ export function getEquippedArtifactEffects(backup, farmIdx = 0, isVirt = false, 
     if (l === 'LESSER') return r === 'EPIC' ? 0.85 : 0.90;
     return 0.95;
   }
+  function broochVal(l, r) {
+    if (l === 'GREATER') return r === 'LEGENDARY' ? 3.0 : r === 'EPIC' ? 2.5 : r === 'RARE' ? 2.25 : 2.0;
+    if (l === 'NORMAL') return r === 'EPIC' ? 1.7 : r === 'RARE' ? 1.6 : 1.5;
+    if (l === 'LESSER') return r === 'RARE' ? 1.3 : 1.25;
+    return 1.1;
+  }
   function enlVal(l, r) {
     if (l === 'GREATER') return r === 'LEGENDARY' ? 250 : r === 'EPIC' ? 150 : 100;
     if (l === 'NORMAL') return r === 'RARE' ? 15 : 10;
@@ -284,6 +290,7 @@ export function getEquippedArtifactEffects(backup, farmIdx = 0, isVirt = false, 
     if (sp.name === 'VIAL_MARTIAN_DUST') eff.vialAdd = Math.max(eff.vialAdd, vialVal(l, r) * mult);
     if (sp.name === 'MERCURYS_LENS') eff.mercurysLensMult = Math.max(eff.mercurysLensMult, 1 + (lensVal(l, r) - 1) * mult);
     if (sp.name === 'PUZZLE_CUBE') eff.puzzleCubeMult = Math.min(eff.puzzleCubeMult, 1 - (1 - cubeVal(l, r)) * mult);
+    if (sp.name === 'AURELIAN_BROOCH') eff.broochMult = Math.max(eff.broochMult, 1 + (broochVal(l, r) - 1) * mult);
   }
 
   return eff;
@@ -440,9 +447,35 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   const hasHyperVeh = vehs.some(v => v === 11);
   const maxVehSlots = Math.min(17, 4 + extraFleet);
   const unusedVehSlots = Math.max(0, maxVehSlots - vehs.filter(x => x >= 0).length);
+  // Active fueling (ship on launchpad or fuel tank) diverts part of laying rate before trucks
+  const artObj = backup?.artifacts || {};
+  const artDb = isVirt ? (backup?.virtue?.afx || {}) : (backup?.artifactsDb || {});
+  const mInfos = (artDb.missionInfos?.length ? artDb.missionInfos : null) || artObj.missionInfos || backup?.mission?.missionInfos || [];
+  const isFuelingShip = !isContract && mInfos.some(m => !m.status || m.status === 0 || m.status === 1 || m.status === 'FUELING' || m.status === 'DRAFT');
+  const fuelingEnabled = !!(artObj.fuelingEnabled ?? artDb.fuelingEnabled ?? backup?.virtue?.afx?.fuelingEnabled);
+  const tankCapArr = [2e9, 2e11, 1e13, 1e14, 2e14, 3e14, 4e14, 5e14];
+  const tLvl = Number(artObj.tankLevel || artDb.tankLevel || 0);
+  const tCap = tankCapArr[Math.min(tLvl, tankCapArr.length - 1)] || 2e9;
+  const tArr = (Array.isArray(artObj.tankFuels) && artObj.tankFuels.some(x => Number(x) > 0)) ? artObj.tankFuels : (artDb.tankFuels || []);
+  const tTotal = tArr.reduce((s, x) => s + (Number(x) || 0), 0);
+  const eggIdxTank = EGG_ORDER.indexOf(eggType);
+  const tLimArr = (Array.isArray(artObj.tankLimits) && artObj.tankLimits.length) ? artObj.tankLimits : (artDb.tankLimits || []);
+  const curEggTankCap = eggIdxTank >= 0 && tLimArr[eggIdxTank] > 0 ? Math.min(tCap, Number(tLimArr[eggIdxTank])) : tCap;
+  const isFuelingTank = !isContract && fuelingEnabled && tTotal < tCap - 1e5 && (eggIdxTank < 0 || (Number(tArr[eggIdxTank] || 0) < curEggTankCap - 1e5));
+  const rawFlowPct = Number(
+    artObj.fuelingPercent || artDb.fuelingPercent ||
+    artObj.tankFillingPercent || artDb.tankFillingPercent ||
+    artObj.tankFlowPercent || artDb.tankFlowPercent ||
+    g.tankFillingPercent || 0
+  );
+  const fuelDivertFrac = (isFuelingShip || isFuelingTank)
+    ? (rawFlowPct > 0 ? Math.min(1, Math.max(0.1, rawFlowPct <= 1 ? rawFlowPct : rawFlowPct / 100)) : 0.9)
+    : 0;
+  const shippedLayRatePerMin = layRatePerMin * (1 - fuelDivertFrac);
+
   const shipCapPerSec = totalShipCap / 60;
   const shipCapPerHour = totalShipCap * 60;
-  const rawShipUtilPct = totalShipCap > 0 ? (layRatePerMin / totalShipCap) * 100 : 0;
+  const rawShipUtilPct = totalShipCap > 0 ? (shippedLayRatePerMin / totalShipCap) * 100 : 0;
   const shipUtilPct = Math.min(100, rawShipUtilPct);
   const shipBottleneck = estPopNow > 1000 && totalShipCap > 0 && rawShipUtilPct >= 90;
 
@@ -466,17 +499,14 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   }
 
   const valMult = resValMult * cm.eggVal * cMods.eggVal;
-  const effectiveShippedPerMin = Math.min(layRatePerMin, totalShipCap);
+  const effectiveShippedPerMin = Math.min(shippedLayRatePerMin, totalShipCap);
   const evCashMult = (events.earningsMultiplier || 1) > 1 ? events.earningsMultiplier : 1;
 
-  const baseIncomePerMin = effectiveShippedPerMin * baseEggVal * valMult * fvEbMult * art.artifactEarningsMult * evCashMult;
+  const videoDoublerMult = Number(g.videoDoublerTimeRemaining || farm.videoDoublerTimeRemaining || 0) > 0 ? 2 : 1;
+  const baseIncomePerMin = effectiveShippedPerMin * baseEggVal * valMult * fvEbMult * art.artifactEarningsMult * evCashMult * videoDoublerMult;
   const baseMaxRCB = calcBaseMaxRCB(clv, elv, researches);
   const maxRCB = Math.max(5, baseMaxRCB + art.vialAdd + art.terraAdd);
   const lunarMult = 2 * cm.away * cMods.away * art.lunarTotemMult * art.lunarStoneMult;
-
-  const baseIncomePerSec = baseIncomePerMin / 60;
-  const activeIncomePerSec = (baseIncomePerMin * maxRCB) / 60;
-  const idleIncomePerSec = (baseIncomePerMin * lunarMult) / 60;
 
   // Farm Value
   const resLayPerChicken = 2 * resLayMult;
@@ -494,6 +524,16 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   }
 
   const farmValue = calcFVForPop(estPopNow);
+
+  const baseIncomePerSec = baseIncomePerMin / 60;
+  const eggActivePerSec = (baseIncomePerMin * maxRCB) / 60;
+  // Average active-play cash from drones (~0.33%-0.63% FV/min) + cash boxes & video ads (~1.0% FV/min)
+  const droneRewardsLv = Math.min(20, elv.drone_rewards || 0);
+  const droneCashFactor = (0.000055 + 0.0000025 * droneRewardsLv) * (events.droneMultiplier || 1) * art.broochMult;
+  const giftVideoCashFactor = 0.000055 * (events.giftMultiplier || 1) + 0.00011;
+  const activeBonusIncomePerSec = farmValue * (droneCashFactor + giftVideoCashFactor);
+  const activeIncomePerSec = eggActivePerSec + activeBonusIncomePerSec;
+  const idleIncomePerSec = (baseIncomePerMin * lunarMult) / 60;
   const eggIdx = isContract ? -1 : EGG_ORDER.indexOf(eggType);
   const nextEgg = (eggIdx >= 0 && eggIdx < EGG_ORDER.length - 1) ? EGG_ORDER[eggIdx + 1] : null;
   const reqDiscoverFV = nextEgg ? (EGG_DISCOVER_FV[eggIdx + 1] || 0) : 0;
@@ -529,6 +569,9 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
     rawShipUtilPct,
     shipUtilPct,
     shipBottleneck,
+    isFuelingShip,
+    isFuelingTank,
+    fuelDivertFrac,
     unusedVehSlots,
     maxVehSlots,
     hasHoverVeh,

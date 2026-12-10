@@ -505,7 +505,7 @@ function renderAll(state) {
       ${evPills}
       <span class="pill">💰 <b>${fmt(p.cash)}</b></span>
       <span class="pill">🥚 ${esc(ep.nextName || ep.curName)} <b>${ep.pct.toFixed(0)}%</b>${miniBar(ep.pct)}</span>
-      <span class="pill">🚚 <b>${p.rawShipUtilPct.toFixed(0)}%</b>${miniBar(p.rawShipUtilPct, shipCls)}</span>
+      <span class="pill">${p.fuelDivertFrac > 0 ? '⛽' : '🚚'} <b>${p.rawShipUtilPct.toFixed(0)}%</b>${miniBar(p.rawShipUtilPct, shipCls)}</span>
       <span class="pill">🏠 <b>${p.habPct.toFixed(0)}%</b>${miniBar(p.habPct, habCls)}</span>
       <span class="pill">✨ Prestige: <b>+${fmt(pr.unclaimedSE)}</b> (${pr.gainPct.toFixed(0)}%)</span>
       ${artPill}
