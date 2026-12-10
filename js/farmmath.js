@@ -447,9 +447,34 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   const hasHyperVeh = vehs.some(v => v === 11);
   const maxVehSlots = Math.min(17, 4 + extraFleet);
   const unusedVehSlots = Math.max(0, maxVehSlots - vehs.filter(x => x >= 0).length);
+  // Active fueling (ship on launchpad or fuel tank) diverts part of laying rate before trucks
+  const artObj = backup?.artifacts || {};
+  const artDb = isVirt ? (backup?.virtue?.afx || {}) : (backup?.artifactsDb || {});
+  const isFuelingShip = !isContract && (artDb.missionInfos || []).some(m => !m.status || m.status === 0 || m.status === 'FUELING');
+  const fuelingEnabled = !!(artObj.fuelingEnabled ?? artDb.fuelingEnabled ?? backup?.virtue?.afx?.fuelingEnabled);
+  const tankCapArr = [2e9, 2e11, 1e13, 1e14, 2e14, 3e14, 4e14, 5e14];
+  const tLvl = Number(artObj.tankLevel || artDb.tankLevel || 0);
+  const tCap = tankCapArr[Math.min(tLvl, tankCapArr.length - 1)] || 2e9;
+  const tArr = (Array.isArray(artObj.tankFuels) && artObj.tankFuels.some(x => Number(x) > 0)) ? artObj.tankFuels : (artDb.tankFuels || []);
+  const tTotal = tArr.reduce((s, x) => s + (Number(x) || 0), 0);
+  const eggIdxTank = EGG_ORDER.indexOf(eggType);
+  const tLimArr = (Array.isArray(artObj.tankLimits) && artObj.tankLimits.length) ? artObj.tankLimits : (artDb.tankLimits || []);
+  const curEggTankCap = eggIdxTank >= 0 && tLimArr[eggIdxTank] > 0 ? Math.min(tCap, Number(tLimArr[eggIdxTank])) : tCap;
+  const isFuelingTank = !isContract && fuelingEnabled && tTotal < tCap - 1e5 && (eggIdxTank < 0 || (Number(tArr[eggIdxTank] || 0) < curEggTankCap - 1e5));
+  const rawFlowPct = Number(
+    artObj.fuelingPercent || artDb.fuelingPercent ||
+    artObj.tankFillingPercent || artDb.tankFillingPercent ||
+    artObj.tankFlowPercent || artDb.tankFlowPercent ||
+    g.tankFillingPercent || 0
+  );
+  const fuelDivertFrac = (isFuelingShip || isFuelingTank)
+    ? (rawFlowPct > 0 ? Math.min(1, Math.max(0.1, rawFlowPct <= 1 ? rawFlowPct : rawFlowPct / 100)) : 0.9)
+    : 0;
+  const shippedLayRatePerMin = layRatePerMin * (1 - fuelDivertFrac);
+
   const shipCapPerSec = totalShipCap / 60;
   const shipCapPerHour = totalShipCap * 60;
-  const rawShipUtilPct = totalShipCap > 0 ? (layRatePerMin / totalShipCap) * 100 : 0;
+  const rawShipUtilPct = totalShipCap > 0 ? (shippedLayRatePerMin / totalShipCap) * 100 : 0;
   const shipUtilPct = Math.min(100, rawShipUtilPct);
   const shipBottleneck = estPopNow > 1000 && totalShipCap > 0 && rawShipUtilPct >= 90;
 
@@ -473,7 +498,7 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   }
 
   const valMult = resValMult * cm.eggVal * cMods.eggVal;
-  const effectiveShippedPerMin = Math.min(layRatePerMin, totalShipCap);
+  const effectiveShippedPerMin = Math.min(shippedLayRatePerMin, totalShipCap);
   const evCashMult = (events.earningsMultiplier || 1) > 1 ? events.earningsMultiplier : 1;
 
   const videoDoublerMult = Number(g.videoDoublerTimeRemaining || farm.videoDoublerTimeRemaining || 0) > 0 ? 2 : 1;
@@ -543,6 +568,9 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
     rawShipUtilPct,
     shipUtilPct,
     shipBottleneck,
+    isFuelingShip,
+    isFuelingTank,
+    fuelDivertFrac,
     unusedVehSlots,
     maxVehSlots,
     hasHoverVeh,
