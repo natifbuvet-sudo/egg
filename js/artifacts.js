@@ -250,6 +250,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
   const bestActive = {};
   const bestPassive = {};
   const bestLunar = {};
+  const itemsByName = {};
   const dilithiumHolders = [];
   const looseStones = [];
   const clarityPowers = [];
@@ -312,28 +313,45 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     const stLabels = formatStoneList(stones);
     const displayLabel = formatArtLabel(sp) + (stLabels.length ? ` [${stLabels.join(', ')}]` : '');
 
+    let mult = 1;
+    if (sp.name === 'QUANTUM_METRONOME') mult = getMetronomeMult(lvl, rar);
+    else if (sp.name === 'INTERSTELLAR_COMPASS') mult = getCompassMult(lvl, rar);
+    else if (sp.name === 'ORNATE_GUSSET') mult = getGussetMult(lvl, rar);
+    else if (sp.name === 'THE_CHALICE') mult = getChaliceMult(lvl, rar);
+    else if (sp.name === 'LUNAR_TOTEM') mult = getTotemMult(lvl, rar);
+
     const evA = evalPrestigeItem(sp, stones, 'active');
-    if (!bestActive[sp.name] || evA.seGainMult > bestActive[sp.name].seGainMult) {
-      bestActive[sp.name] = { rawName: sp.name, name: displayLabel, baseName: formatArtLabel(sp), score, seGainMult: evA.seGainMult };
-    }
     const evP = evalPrestigeItem(sp, stones, 'passive');
-    if (!bestPassive[sp.name] || evP.seGainMult > bestPassive[sp.name].seGainMult) {
-      bestPassive[sp.name] = { rawName: sp.name, name: displayLabel, baseName: formatArtLabel(sp), score, seGainMult: evP.seGainMult };
-    }
     const evL = evalPrestigeItem(sp, stones, 'lunar');
+
+    const itemKey = it.itemId ?? `${sp.name}:${lvl}:${rar}:${(itemsByName[sp.name] || []).length}`;
+    (itemsByName[sp.name] ||= []).push({
+      itemId: itemKey,
+      qty: it.quantity,
+      rawName: sp.name,
+      name: displayLabel,
+      baseName: formatArtLabel(sp),
+      score,
+      slotCap: getSlotCapacity(rar),
+      mult,
+      seGainMultActive: evA.seGainMult,
+      seGainMultPassive: evP.seGainMult,
+      seGainMultLunar: evL.seGainMult
+    });
+
+    if (!bestActive[sp.name] || evA.seGainMult > bestActive[sp.name].seGainMult) {
+      bestActive[sp.name] = { itemId: itemKey, rawName: sp.name, name: displayLabel, baseName: formatArtLabel(sp), score, seGainMult: evA.seGainMult };
+    }
+    if (!bestPassive[sp.name] || evP.seGainMult > bestPassive[sp.name].seGainMult) {
+      bestPassive[sp.name] = { itemId: itemKey, rawName: sp.name, name: displayLabel, baseName: formatArtLabel(sp), score, seGainMult: evP.seGainMult };
+    }
     if (!bestLunar[sp.name] || evL.seGainMult > bestLunar[sp.name].seGainMult) {
-      bestLunar[sp.name] = { rawName: sp.name, name: displayLabel, baseName: formatArtLabel(sp), score, seGainMult: evL.seGainMult, awayMult: evL.awayMult };
+      bestLunar[sp.name] = { itemId: itemKey, rawName: sp.name, name: displayLabel, baseName: formatArtLabel(sp), score, seGainMult: evL.seGainMult, awayMult: evL.awayMult };
     }
 
     if (!bestOwned[sp.name] || score > bestOwned[sp.name].score) {
-      let mult = 1;
-      if (sp.name === 'QUANTUM_METRONOME') mult = getMetronomeMult(lvl, rar);
-      else if (sp.name === 'INTERSTELLAR_COMPASS') mult = getCompassMult(lvl, rar);
-      else if (sp.name === 'ORNATE_GUSSET') mult = getGussetMult(lvl, rar);
-      else if (sp.name === 'THE_CHALICE') mult = getChaliceMult(lvl, rar);
-      else if (sp.name === 'LUNAR_TOTEM') mult = getTotemMult(lvl, rar);
-
       bestOwned[sp.name] = {
+        itemId: itemKey,
         rawName: sp.name,
         name: displayLabel,
         baseName: formatArtLabel(sp),
@@ -465,6 +483,113 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
 
   const socketableStones = looseStones.filter(x => isEnl ? x.rawName !== 'DILITHIUM_STONE' : x.rawName !== 'CLARITY_STONE');
 
+  // Global unique-item allocation across Home Farm + all Active Contracts
+  function allocateGlobalSets({ homeMode = 'passive', contracts = [] } = {}) {
+    const remQty = {};
+    for (const list of Object.values(itemsByName)) {
+      for (const it of list) remQty[it.itemId] = (remQty[it.itemId] || 0) + it.qty;
+    }
+
+    const takeBest = (rawName, evalMode = 'score') => {
+      const cands = (itemsByName[rawName] || []).filter(it => (remQty[it.itemId] || 0) > 0);
+      if (!cands.length) return null;
+      cands.sort((a, b) => {
+        if (evalMode === 'active') return (b.seGainMultActive - a.seGainMultActive) || (b.score - a.score);
+        if (evalMode === 'passive') return (b.seGainMultPassive - a.seGainMultPassive) || (b.score - a.score);
+        if (evalMode === 'lunar') return (b.seGainMultLunar - a.seGainMultLunar) || (b.score - a.score);
+        return b.score - a.score;
+      });
+      const picked = cands[0];
+      remQty[picked.itemId] -= 1;
+      return { ...picked };
+    };
+
+    const pickHome = () => {
+      let keys, evMode;
+      if (homeMode === 'activePrestige') {
+        keys = isEnl ? ['LIGHT_OF_EGGENDIL', 'PHOENIX_FEATHER', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'ORNATE_GUSSET'] : activeKeys;
+        evMode = isEnl ? 'score' : 'active';
+      } else if (homeMode === 'drones') {
+        keys = ['AURELIAN_BROOCH', 'NEODYMIUM_MEDALLION', 'BEAK_OF_MIDAS', 'PUZZLE_CUBE', 'DEMETERS_NECKLACE'];
+        evMode = 'score';
+      } else if (homeMode === 'lunar') {
+        keys = lunarKeys;
+        evMode = 'lunar';
+      } else {
+        keys = isEnl ? ['LIGHT_OF_EGGENDIL', 'PHOENIX_FEATHER', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'ORNATE_GUSSET'] : passiveKeys;
+        evMode = isEnl ? 'score' : 'passive';
+      }
+      const res = [];
+      for (const k of keys) {
+        if (res.length >= maxArtSlots) break;
+        const item = takeBest(k, evMode);
+        if (item) res.push(item);
+      }
+      return res;
+    };
+
+    const stagePrio = st => (st === 'research' ? 0 : st === 'ihr' ? 1 : 2);
+    const orderedContracts = [...contracts].sort((a, b) => {
+      if (!!a.hasPE !== !!b.hasPE) return a.hasPE ? -1 : 1;
+      if (!!a.pointsOnly !== !!b.pointsOnly) return a.pointsOnly ? 1 : -1;
+      return stagePrio(a.stage) - stagePrio(b.stage);
+    });
+
+    const contractSets = {};
+    for (const c of orderedContracts) contractSets[c.id] = [];
+
+    const tryPushContract = (cid, rawName) => {
+      const arr = contractSets[cid];
+      if (!arr || arr.length >= maxArtSlots || arr.some(x => x.rawName === rawName)) return false;
+      const item = takeBest(rawName, 'score');
+      if (!item) return false;
+      arr.push(item);
+      return true;
+    };
+
+    let homeSet = null;
+    const homeFirst = homeMode === 'activePrestige' || homeMode === 'drones';
+    if (homeFirst) homeSet = pickHome();
+
+    // Phase 2: Contract essentials (coop + stage core)
+    for (const c of orderedContracts) {
+      const gotDef = tryPushContract(c.id, 'TACHYON_DEFLECTOR');
+      if (!gotDef) tryPushContract(c.id, 'SHIP_IN_A_BOTTLE');
+      const core = c.stage === 'research'
+        ? ['PUZZLE_CUBE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'VIAL_MARTIAN_DUST']
+        : c.stage === 'ihr'
+          ? ['THE_CHALICE', 'DILITHIUM_MONOCLE']
+          : ['QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'ORNATE_GUSSET', 'THE_CHALICE'];
+      for (const k of core) tryPushContract(c.id, k);
+    }
+
+    // Phase 3: Passive / Lunar Home Farm picks before contract filler slots
+    if (!homeFirst) homeSet = pickHome();
+
+    // Phase 4: Contract remaining filler slots
+    for (const c of orderedContracts) {
+      const fill = c.stage === 'research'
+        ? ['SHIP_IN_A_BOTTLE']
+        : ['DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'PUZZLE_CUBE', 'SHIP_IN_A_BOTTLE'];
+      for (const k of fill) tryPushContract(c.id, k);
+    }
+
+    const notesByFarm = {};
+    const homeFallbacks = homeSet
+      .filter(x => bestOwned[x.rawName] && x.score < bestOwned[x.rawName].score)
+      .map(x => `${bestOwned[x.rawName].baseName} הוקצה לחוזה → משתמש ב-${x.baseName}`);
+    if (homeFallbacks.length) notesByFarm.home = homeFallbacks.join(' • ');
+
+    for (const c of orderedContracts) {
+      const fb = contractSets[c.id]
+        .filter(x => bestOwned[x.rawName] && x.score < bestOwned[x.rawName].score)
+        .map(x => `${bestOwned[x.rawName].baseName} שמור לחווה/חוזה אחר → משתמש ב-${x.baseName}`);
+      if (fb.length) notesByFarm[c.id] = fb.join(' • ');
+    }
+
+    return { homeSet, contractSets, notesByFarm };
+  }
+
   return {
     maxArtSlots,
     isVirt,
@@ -483,6 +608,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     setDrones,
     getEquippedForFarmIndex,
     getContractSetFor,
+    allocateGlobalSets,
     prestigeStoneAdvice,
     demoteList,
     craftTargets,

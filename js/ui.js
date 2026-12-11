@@ -123,7 +123,7 @@ export function renderTabHome(plan, state) {
         const recN = (ha.recommended || []).map(x => x.name).join(' + ');
         return `<div class="banner ${ha.needsChange ? 'warn' : 'do'}" style="margin-bottom:8px; padding:7px 9px;">
           <b>ארטיפקטים בחווה: ${ha.needsChange ? `מומלץ להחליף (${esc(ha.modeLabel)})` : 'סט תקין ✓'}</b>
-          <small>מורכב: ${esc(eqN)}${ha.needsChange && recN ? `<br>מומלץ: <b>${esc(recN)}</b>` : ''}</small>
+          <small>מורכב: ${esc(eqN)}${ha.needsChange && recN ? `<br>מומלץ: <b>${esc(recN)}</b>` : ''}${ha.allocNote ? `<br>${esc(ha.allocNote)}` : ''}</small>
         </div>`;
       })()
     : '';
@@ -217,7 +217,7 @@ export function renderTabContracts(plan) {
         const artBlock = as
           ? `<div class="banner ${as.needsChange ? 'warn' : 'do'}" style="margin:6px 0; padding:6px 8px;">
               <b>ארטיפקטים: ${as.needsChange ? 'מומלץ להחליף' : 'סט תקין ✓'}</b>
-              <small>מורכב: ${esc(eqNames)}${as.needsChange && recNames ? `<br>מומלץ: <b>${esc(recNames)}</b>` : ''}</small>
+              <small>מורכב: ${esc(eqNames)}${as.needsChange && recNames ? `<br>מומלץ: <b>${esc(recNames)}</b>` : ''}${as.allocNote ? `<br>${esc(as.allocNote)}` : ''}</small>
             </div>`
           : '';
 

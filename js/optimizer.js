@@ -425,12 +425,40 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   }
 
 
-  // Home Farm Artifact Set check: Active Prestige when boosting/ready, Drones during 4x event, otherwise Passive Home
+  // Home Farm + Active Contracts Global Unique-Artifact Allocation
   const droneEv = (events?.droneMultiplier || 1) > 1;
   const usePrestigeArt = !!(prestigeBoosts.active || (prestigeBoosts.readyToBoost && !readyToAdvanceEgg)) && (art.setActivePrestige?.length > 0);
-  const targetArtSet = usePrestigeArt
-    ? art.setActivePrestige
-    : ((droneEv && art.setDrones?.length) ? art.setDrones : (art.setPassiveHome || []));
+  const homeMode = usePrestigeArt
+    ? 'activePrestige'
+    : ((droneEv && art.setDrones?.length) ? 'drones' : 'passive');
+
+  const alloc = art.allocateGlobalSets
+    ? art.allocateGlobalSets({
+        homeMode,
+        contracts: contracts.activeList
+          .filter(c => !c.waitingCoop && c.artSet)
+          .map(c => ({ id: c.id, stage: c.artSet.stage, hasPE: c.hasPE, pointsOnly: c.pointsOnly }))
+      })
+    : null;
+
+  if (alloc) {
+    for (const c of contracts.activeList) {
+      if (!c.waitingCoop && c.artSet && alloc.contractSets[c.id]) {
+        const rec = alloc.contractSets[c.id];
+        const cEqSig = (c.artSet.equipped || []).map(x => `${x.rawName}:${x.score}`).sort().join('|');
+        const cRecSig = rec.map(x => `${x.rawName}:${x.score}`).sort().join('|');
+        c.artSet.recommended = rec;
+        c.artSet.needsChange = !!(rec.length && cEqSig !== cRecSig);
+        c.artSet.allocNote = alloc.notesByFarm?.[c.id] || '';
+      }
+    }
+  }
+
+  const targetArtSet = alloc?.homeSet
+    ? alloc.homeSet
+    : (usePrestigeArt
+      ? art.setActivePrestige
+      : ((droneEv && art.setDrones?.length) ? art.setDrones : (art.setPassiveHome || [])));
   const artModeLabel = usePrestigeArt
     ? (prestigeBoosts.active ? 'בוסט פרסטיז׳ פעיל' : 'הכנה ל-Prestige')
     : (droneEv ? 'איוונט רחפנים פעיל' : 'סט פסיבי אופטימלי');
@@ -441,7 +469,8 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     modeLabel: artModeLabel,
     equipped: art.equippedHome || [],
     recommended: targetArtSet,
-    needsChange: homeArtNeedsChange
+    needsChange: homeArtNeedsChange,
+    allocNote: alloc?.notesByFarm?.home || ''
   };
   if (homeArtNeedsChange && !readyToAdvanceEgg) {
     const recNames = targetArtSet.map(x => x.name).join(' + ');
