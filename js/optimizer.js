@@ -64,7 +64,17 @@ function analyzeEggProgression(backup, homePhys, ships) {
   if (!stopForFuel && highestIdx > curIdx && ships.hasFuelTank && ships.tankFillPlan?.sitEgg && !ships.holdShipForSE) {
     const sitIdx = EGG_ORDER.indexOf(ships.tankFillPlan.sitEgg);
     const sitLaunches = ships.tankFillPlan.tankOnlyLaunches || 0;
-    if (sitLaunches >= 1 && sitIdx === curIdx) {
+    if (ships.tankFillPlan.needPreFuelSitOnPad && sitIdx === curIdx) {
+      const targetName = EGG_NAMES[EGG_ORDER[highestIdx]] || EGG_ORDER[highestIdx];
+      stopForFuel = {
+        egg: ships.tankFillPlan.sitEgg,
+        eggName: ships.tankFillPlan.sitEggName,
+        isCurrentEgg: true,
+        holdForPreFuel: true,
+        highestName: targetName,
+        reason: `התחל ספינת ${ships.targetName} על כן השיגור ומלא בה רק ${ships.tankFillPlan.sitEggName} לפני קפיצה ל-${targetName} (שם תשלים את הדלק ותשגר!).`
+      };
+    } else if (sitLaunches >= 1 && sitIdx === curIdx) {
       const targetName = EGG_NAMES[EGG_ORDER[highestIdx]] || EGG_ORDER[highestIdx];
       stopForFuel = {
         egg: ships.tankFillPlan.sitEgg,
@@ -374,7 +384,9 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     actions.push({
       prio: 9,
       sec: 'ships',
-      title: sf.holdForLaunches
+      title: sf.holdForPreFuel
+        ? `לפני קפיצה ל-${sf.highestName}: תדלק ${sf.eggName} לספינה על כן השיגור`
+        : sf.holdForLaunches
         ? `הישאר על ${sf.eggName} לשיגור ${ships.targetName} (${sf.holdForLaunches} שיגורים במיכל)`
         : sf.isCurrentEgg
           ? `מלא קודם ${sf.eggName} במיכל לפני קפיצה ל-${sf.highestName}`

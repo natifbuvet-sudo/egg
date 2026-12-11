@@ -210,6 +210,7 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
   // Active missions
   const now = Date.now() / 1000;
   const activeMissions = [];
+  let fuelingPadMission = null;
   let readyCount = 0;
   let busyCount = 0;
   for (const m of db.missionInfos || []) {
@@ -226,7 +227,8 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
         const h = Math.floor(leftSec / 3600), min = Math.floor((leftSec % 3600) / 60);
         statusText = `באוויר (עוד ${h} ש׳ ו-${min} דק׳)`;
       }
-    } else if (!s || s === 0 || s === 'FUELING' || s === 'PREPARE_TO_LAUNCH') {
+    } else if (!s || s === 0 || s === 'FUELING' || s === 1 || s === 'DRAFT' || s === 'PREPARE_TO_LAUNCH') {
+      if (!fuelingPadMission && (s === 'FUELING' || s === 0 || s === 1 || s === 'DRAFT' || !s)) fuelingPadMission = m;
       busyCount++; statusText = s === 'PREPARE_TO_LAUNCH' ? 'מוכנה לשיגור' : 'בתדלוק';
     } else continue;
 
@@ -365,8 +367,22 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
 
   if (recommendedAction.type === 'REFUEL' && tankFillPlan) {
     const tankPlanDone = tankFillPlan.targets?.length > 0 && tankFillPlan.targets.every(t => t.toAdd <= 1e6);
-    const hasPartialSitLaunches = curEgg === tankFillPlan.sitEgg && (tankFillPlan.tankOnlyLaunches || 0) >= 1;
-    if ((tankPlanDone || hasPartialSitLaunches) && tankFillPlan.sitEggName) {
+    const sitEggKey = tankFillPlan.sitEgg;
+    const sitNeedAmt = costMap[sitEggKey] || 0;
+    const padFuelMap = {};
+    for (const f of (fuelingPadMission?.fuel || [])) {
+      if (f?.egg) padFuelMap[f.egg] = Number(f.amount || 0);
+    }
+    const padHasSitEggFull = !!(fuelingPadMission && sitNeedAmt > 0 && (padFuelMap[sitEggKey] || 0) >= sitNeedAmt * 0.98);
+    const needPreFuelSitOnPad = curEgg === sitEggKey && (tankFillPlan.tankOnlyLaunches || 0) === 0 && !padHasSitEggFull && !holdShipForSE && freeSlots > 0;
+    tankFillPlan.padHasSitEggFull = padHasSitEggFull;
+    tankFillPlan.needPreFuelSitOnPad = needPreFuelSitOnPad;
+
+    const hasPartialSitLaunches = curEgg === sitEggKey && (tankFillPlan.tankOnlyLaunches || 0) >= 1;
+    if (needPreFuelSitOnPad && tankFillPlan.sitEggName) {
+      recommendedAction.title = `לפני קפיצה למעלה: תדלק ${fmt(sitNeedAmt)} ${tankFillPlan.sitEggName} על כן השיגור`;
+      recommendedAction.detail = `התחל ספינת ${tMeta.name} על כן השיגור ומלא רק את ה-${tankFillPlan.sitEggName} שלה — ואז עלה ל-${tankFillPlan.targets.map(t => t.name).join(' + ')} כדי להשלים את הדלק ולשגר!`;
+    } else if ((tankPlanDone || hasPartialSitLaunches) && tankFillPlan.sitEggName) {
       recommendedAction.tankReady = true;
       const sitIdx = EGG_ORDER.indexOf(tankFillPlan.sitEgg);
       const storedNames = tankFillPlan.targets.map(t => t.name).join(' + ');
@@ -381,7 +397,12 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
         recommendedAction.detail = `המיכל כבר מלא ב-${storedNames} — ב-Prestige הבא עצור על ${tankFillPlan.sitEggName} לשגר ${tMeta.name}.`;
       }
     } else if (tankFillPlan.summary) {
-      recommendedAction.detail = tankFillPlan.summary;
+      const onTankEgg = tankFillPlan.targets?.some(t => t.egg === curEgg && t.toAdd > 1e6);
+      if (onTankEgg && freeSlots > 0 && !padHasSitEggFull && !holdShipForSE) {
+        recommendedAction.detail = `${tankFillPlan.summary} (טיפ: אם יש סלוט פנוי, אפשר גם להתחיל ספינה על כן השיגור ולמלא בה רק ${EGG_NAMES[curEgg] || curEgg} לפני ה-Prestige).`;
+      } else {
+        recommendedAction.detail = tankFillPlan.summary;
+      }
     }
   }
 

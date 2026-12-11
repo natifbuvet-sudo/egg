@@ -460,7 +460,9 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   const tTotal = tArr.reduce((s, x) => s + (Number(x) || 0), 0);
   const eggIdxTank = EGG_ORDER.indexOf(eggType);
   const tLimArr = (Array.isArray(artObj.tankLimits) && artObj.tankLimits.length) ? artObj.tankLimits : (artDb.tankLimits || []);
-  const curEggTankCap = eggIdxTank >= 0 && tLimArr[eggIdxTank] > 0 ? Math.min(tCap, Number(tLimArr[eggIdxTank])) : tCap;
+  const rawLim = eggIdxTank >= 0 ? Number(tLimArr[eggIdxTank] || 0) : 0;
+  const limEggs = rawLim > 0 ? (rawLim <= 1.0001 ? rawLim * tCap : rawLim) : tCap;
+  const curEggTankCap = Math.min(tCap, limEggs);
   const isFuelingTank = !isContract && fuelingEnabled && tTotal < tCap - 1e5 && (eggIdxTank < 0 || (Number(tArr[eggIdxTank] || 0) < curEggTankCap - 1e5));
   const rawFlowPct = Number(
     artObj.fuelingPercent || artDb.fuelingPercent ||
