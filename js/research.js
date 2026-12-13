@@ -1,4 +1,3 @@
-```javascript
 import { lvMap } from './farmMath.js';
 
 const TIER_THRESHOLDS = [0, 30, 80, 160, 280, 400, 520, 700, 900, 1100, 1320, 1560, 1840];
@@ -114,13 +113,13 @@ function marginalGain(r, L, ctx, price) {
     const nearShipCap = ctx.shipBottleneck || ctx.shipUtilPct >= 90;
 
     if (cat === 'fleet_size') {
-      w = (ctx.unusedVehSlots === 0 && nearShipCap) ? 1.8 : 0;
+      w = (ctx.unusedVehSlots === 0 && nearShipCap) ? 1.8 : 0.002;
     } else if (cat === 'shipping_capacity') {
       if (hardShipCap) w = 3.2;
       else if (nearShipCap) w = 2.6;
       else if (ctx.shipUtilPct >= 80) w = 1.15;
-      else if (ctx.shipUtilPct >= 75) w = 0.35;
-      else w = 0;
+      else if (ctx.shipUtilPct >= 70) w = 0.25;
+      else w = 0.015;
     } else if (cat === 'egg_laying_rate' || cat === 'egg_laying_rate,egg_value') {
       // When trucks are already 100% full, extra laying rate produces ZERO extra shipped eggs/cash
       if (hardShipCap) w = cat === 'egg_laying_rate,egg_value' ? 1.6 : 0.001;
@@ -139,10 +138,10 @@ function marginalGain(r, L, ctx, price) {
       }
     } else if (cat === 'hab_capacity') {
       if (ctx.habPct >= 85) w = ctx.keepOneWD ? 0.35 : 1.65;
-      else if (ctx.habPct >= 75) w = 0.45;
-      else w = 0;
+      else if (ctx.habPct >= 72) w = 0.45;
+      else w = 0.06;
     } else if (cat === 'hatchery_capacity' || cat === 'hatchery_refill_rate') {
-      w = 0;
+      w = 0.002;
     }
   }
   return g * w;
@@ -208,7 +207,7 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
       const sc = marginalGain(r, L, ctx, p) / p;
       openCands.push({ r, L });
       if (sc > 0 && p <= remCash && (!bestAff || sc > bestAff.score)) bestAff = { r, L, price: p, score: sc };
-      if (sc > 0 && (!bestAny || sc > bestAny.score)) bestAny = { r, L, price: p, score: sc };
+      if (!bestAny || sc > bestAny.score) bestAny = { r, L, price: p, score: sc };
       if (!cheapOpen || p < cheapOpen.price) cheapOpen = { r, L, price: p, score: sc };
     }
     let best = bestAff || bestAny;
@@ -465,4 +464,3 @@ export function planEpicAndGE(backup, researches, physics, events = {}, ctx = {}
 function fmtGap(n) {
   return Math.max(0, Math.round(n)).toLocaleString();
 }
-```
