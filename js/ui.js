@@ -525,25 +525,17 @@ function renderAll(state) {
 
   $('app').innerHTML = `
     ${pillsHtml}
-    <nav class="tabs" id="main-tabs">
+    <nav class="tabs">
       <button class="tab ${activeTab === 'home' ? 'active' : ''}" data-tab="home">🎯 הצעד הבא</button>
       <button class="tab ${activeTab === 'contracts' ? 'active' : ''}" data-tab="contracts">📜 חוזים (${plan.contracts.activeList.length})${hasContractAlert ? '<span class="tab-dot"></span>' : ''}</button>
       <button class="tab ${activeTab === 'ships' ? 'active' : ''}" data-tab="ships">🚀 ספינות${hasShipAlert ? '<span class="tab-dot ok"></span>' : ''}</button>
       <button class="tab ${activeTab === 'econ' ? 'active' : ''}" data-tab="econ">💎 כלכלה</button>
-      <span id="tabs-backup-dot" class="tabs-backup-dot" title="גיבוי אחרון"><span class="live-dot"></span></span>
     </nav>
     <section id="pane-home" class="pane ${activeTab === 'home' ? 'active' : ''}">${renderTabHome(plan, state)}</section>
     <section id="pane-contracts" class="pane ${activeTab === 'contracts' ? 'active' : ''}">${renderTabContracts(plan)}</section>
     <section id="pane-ships" class="pane ${activeTab === 'ships' ? 'active' : ''}">${renderTabShipsArt(plan)}</section>
     <section id="pane-econ" class="pane ${activeTab === 'econ' ? 'active' : ''}">${renderTabEconomy(plan, state)}</section>
   `;
-
-  const stickyDot = $('tabs-backup-dot');
-  if (stickyDot) {
-    stickyDot.onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-  syncStickyTabsState();
-  updateBackupBar();
 
   for (const btn of $('app').querySelectorAll('.tab')) {
     btn.onclick = () => {
@@ -603,24 +595,6 @@ function fmtAge(sec) {
   return `לפני ${(s / 3600).toFixed(1)} ש׳`;
 }
 
-let backupBarOutOfView = false;
-function syncStickyTabsState() {
-  const tabsEl = $('main-tabs');
-  if (tabsEl) tabsEl.classList.toggle('is-stuck', backupBarOutOfView);
-}
-
-if (typeof window !== 'undefined' && typeof IntersectionObserver !== 'undefined') {
-  const barEl = $('backup-bar');
-  if (barEl) {
-    const obs = new IntersectionObserver(entries => {
-      const e = entries[0];
-      backupBarOutOfView = !!e && !e.isIntersecting && e.boundingClientRect.top < 0;
-      syncStickyTabsState();
-    }, { threshold: 0 });
-    obs.observe(barEl);
-  }
-}
-
 function updateBackupBar() {
   const bar = $('backup-bar');
   if (!bar || !lastState?.backup) return;
@@ -635,13 +609,6 @@ function updateBackupBar() {
   const remSec = Math.max(0, Math.ceil((nextPollAt - Date.now()) / 1000));
   const pollLabel = isBusy ? 'בודק עדכון...' : `בדיקה בעוד ${remSec} שנ׳`;
   bar.innerHTML = `<span><span class="live-dot ${dotCls}"></span><b>גיבוי אחרון: ${fmtAge(ageSec)}</b>${tsStr ? ` <small style="color:var(--mut)">(${tsStr})</small>` : ''}</span><small style="color:var(--mut)">${pollLabel}</small>`;
-
-  const stickyDot = $('tabs-backup-dot');
-  if (stickyDot) {
-    stickyDot.title = `גיבוי אחרון: ${fmtAge(ageSec)}${tsStr ? ` (${tsStr})` : ''}`;
-    const dot = stickyDot.querySelector('.live-dot');
-    if (dot) dot.className = `live-dot ${dotCls}`;
-  }
 }
 
 async function runLoad(silent = false) {
