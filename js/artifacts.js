@@ -207,6 +207,10 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
 
     return {
       seGainMult: featherMult * Math.pow(Math.max(1, totalEarnMult), seExp),
+      cashMult: totalEarnMult,
+      earnMultBase: earnMult * seStatMult * peStatMult,
+      vialAdd,
+      terraAdd,
       awayMult: lunarMult,
       isPureDilithium: dCount > 0 && dCount === stList.length
     };
@@ -334,6 +338,10 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
       score,
       slotCap: getSlotCapacity(rar),
       mult,
+      earnMultBase: evA.earnMultBase,
+      vialAdd: evA.vialAdd,
+      terraAdd: evA.terraAdd,
+      awayMult: evA.awayMult,
       seGainMultActive: evA.seGainMult,
       seGainMultPassive: evP.seGainMult,
       seGainMultLunar: evL.seGainMult
@@ -377,16 +385,18 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
   const setDilithium = Object.values(bestDilByType).sort((a, b) => b.mult - a.mult).slice(0, maxArtSlots);
   const potentialDilithiumMult = setDilithium.reduce((m, x) => m * x.mult, 1);
 
-  const activeKeys = ['PHOENIX_FEATHER', 'BOOK_OF_BASAN', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'VIAL_MARTIAN_DUST', 'DILITHIUM_MONOCLE']
-    .filter(k => bestActive[k]).sort((a, b) => bestActive[b].seGainMult - bestActive[a].seGainMult);
+  const activeKeys = Object.keys(bestActive)
+    .filter(k => bestActive[k] && bestActive[k].seGainMult > 1.001 && (isEnl || k !== 'LIGHT_OF_EGGENDIL'))
+    .sort((a, b) => bestActive[b].seGainMult - bestActive[a].seGainMult);
+  const activeHomeKeys = Object.keys(bestActive)
+    .filter(k => bestActive[k] && bestActive[k].seGainMult > 1.001 && k !== 'DILITHIUM_MONOCLE' && (isEnl || k !== 'LIGHT_OF_EGGENDIL'))
+    .sort((a, b) => bestActive[b].seGainMult - bestActive[a].seGainMult);
   const setActivePrestige = isEnl
     ? pickSet(['LIGHT_OF_EGGENDIL', 'PHOENIX_FEATHER', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'ORNATE_GUSSET'])
     : pickSet(activeKeys, bestActive);
 
-  const passiveKeys = ['PHOENIX_FEATHER', 'BOOK_OF_BASAN', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH']
-    .filter(k => bestPassive[k] && bestPassive[k].seGainMult > 1.001)
-    .sort((a, b) => bestPassive[b].seGainMult - bestPassive[a].seGainMult);
-  const setPassiveHome = isEnl ? setActivePrestige : pickSet(passiveKeys, bestPassive);
+  const passiveKeys = activeHomeKeys;
+  const setPassiveHome = isEnl ? setActivePrestige : pickSet(activeHomeKeys, bestActive);
 
   const lunarKeys = ['LUNAR_TOTEM', 'PHOENIX_FEATHER', 'BOOK_OF_BASAN', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'DILITHIUM_MONOCLE']
     .filter(k => bestLunar[k]).sort((a, b) => bestLunar[b].seGainMult - bestLunar[a].seGainMult);
@@ -396,7 +406,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
   const setDrones = pickSet(['AURELIAN_BROOCH', 'NEODYMIUM_MEDALLION', 'BEAK_OF_MIDAS', 'PUZZLE_CUBE', 'DEMETERS_NECKLACE']);
 
   // Contract set (excluding items equipped in other active contracts)
-  function getContractSetFor(contractId, stage = 'prod') {
+  function getContractSetFor(contractId, stage = 'prod', contractBaseMaxRCB = baseMaxRCB) {
     const used = {};
     const farms = backup.farms || [];
     const closed = new Set();
@@ -432,8 +442,27 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
       }
     }
 
+    const rankCashFor = (names, rcbVal, isAct = true) => {
+      const rcb = Math.max(3, rcbVal || 5);
+      return [...names].sort((a, b) => {
+        const itA = (itemsByName[a] || []).find(x => x.score === avail[a]?.score) || (itemsByName[a] || [])[0];
+        const itB = (itemsByName[b] || []).find(x => x.score === avail[b]?.score) || (itemsByName[b] || [])[0];
+        const mA = itA ? itA.earnMultBase * (isAct ? (rcb + itA.vialAdd + itA.terraAdd) / rcb : 1) : 0;
+        const mB = itB ? itB.earnMultBase * (isAct ? (rcb + itB.vialAdd + itB.terraAdd) / rcb : 1) : 0;
+        return mB - mA;
+      });
+    };
+    const cashCandsRes = Object.keys(avail).filter(k =>
+      k !== 'TACHYON_DEFLECTOR' && k !== 'PUZZLE_CUBE' && k !== 'SHIP_IN_A_BOTTLE' &&
+      k !== 'DILITHIUM_MONOCLE' && k !== 'LIGHT_OF_EGGENDIL' && k !== 'LUNAR_TOTEM'
+    );
+    const earnOrderRes = rankCashFor(cashCandsRes, contractBaseMaxRCB, true).filter(k => {
+      const it = (itemsByName[k] || []).find(x => x.score === avail[k]?.score) || (itemsByName[k] || [])[0];
+      const rcb = Math.max(3, contractBaseMaxRCB || 5);
+      return it && (it.earnMultBase * ((rcb + it.vialAdd + it.terraAdd) / rcb)) > 1.001;
+    });
     const order = stage === 'research'
-      ? ['TACHYON_DEFLECTOR', 'PUZZLE_CUBE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'VIAL_MARTIAN_DUST', 'SHIP_IN_A_BOTTLE']
+      ? ['TACHYON_DEFLECTOR', 'PUZZLE_CUBE', ...earnOrderRes, 'SHIP_IN_A_BOTTLE']
       : stage === 'ihr'
         ? ['TACHYON_DEFLECTOR', 'THE_CHALICE', 'DILITHIUM_MONOCLE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'PUZZLE_CUBE', 'SHIP_IN_A_BOTTLE']
         : ['TACHYON_DEFLECTOR', 'QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'ORNATE_GUSSET', 'THE_CHALICE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'PUZZLE_CUBE'];
@@ -516,8 +545,8 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
         keys = lunarKeys;
         evMode = 'lunar';
       } else {
-        keys = isEnl ? ['LIGHT_OF_EGGENDIL', 'PHOENIX_FEATHER', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'ORNATE_GUSSET'] : passiveKeys;
-        evMode = isEnl ? 'score' : 'passive';
+        keys = isEnl ? ['LIGHT_OF_EGGENDIL', 'PHOENIX_FEATHER', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'ORNATE_GUSSET'] : activeHomeKeys;
+        evMode = isEnl ? 'score' : 'active';
       }
       const res = [];
       for (const k of keys) {
@@ -555,8 +584,19 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     for (const c of orderedContracts) {
       const gotDef = tryPushContract(c.id, 'TACHYON_DEFLECTOR');
       if (!gotDef) tryPushContract(c.id, 'SHIP_IN_A_BOTTLE');
+      const cRcb = Math.max(3, c.baseMaxRCB || 5);
+      const bestAvailCashMult = (rawName) => {
+        const cands = (itemsByName[rawName] || []).filter(it => (remQty[it.itemId] || 0) > 0);
+        if (!cands.length) return 0;
+        return Math.max(...cands.map(it => it.earnMultBase * ((cRcb + it.vialAdd + it.terraAdd) / cRcb)));
+      };
+      const dynEarnCore = Object.keys(itemsByName)
+        .filter(k => k !== 'TACHYON_DEFLECTOR' && k !== 'PUZZLE_CUBE' && k !== 'SHIP_IN_A_BOTTLE' &&
+                     k !== 'DILITHIUM_MONOCLE' && k !== 'LIGHT_OF_EGGENDIL' && k !== 'LUNAR_TOTEM' &&
+                     bestAvailCashMult(k) > 1.001)
+        .sort((a, b) => bestAvailCashMult(b) - bestAvailCashMult(a));
       const core = c.stage === 'research'
-        ? ['PUZZLE_CUBE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'VIAL_MARTIAN_DUST']
+        ? ['PUZZLE_CUBE', ...dynEarnCore]
         : c.stage === 'ihr'
           ? ['THE_CHALICE', 'DILITHIUM_MONOCLE']
           : ['QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'ORNATE_GUSSET', 'THE_CHALICE'];
@@ -570,7 +610,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     for (const c of orderedContracts) {
       const fill = c.stage === 'research'
         ? ['SHIP_IN_A_BOTTLE']
-        : ['DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'PUZZLE_CUBE', 'SHIP_IN_A_BOTTLE'];
+        : [...dynEarnCore, 'PUZZLE_CUBE', 'SHIP_IN_A_BOTTLE'];
       for (const k of fill) tryPushContract(c.id, k);
     }
 

@@ -327,7 +327,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
           ? 'research'
           : (boostPlan?.stage === 'FILL_HABS' || boostPlan?.stage === 'ACTIVE_HATCHERY_BOOST' ? 'ihr' : 'prod');
       const equipped = art?.getEquippedForFarmIndex ? art.getEquippedForFarmIndex(fIdx) : [];
-      const recommended = art?.getContractSetFor ? art.getContractSetFor(cid, artStage) : [];
+      const recommended = art?.getContractSetFor ? art.getContractSetFor(cid, artStage, cPhys.baseMaxRCB) : [];
       const eqSig = equipped.map(x => `${x.rawName}:${x.score}`).sort().join('|');
       const recSig = recommended.map(x => `${x.rawName}:${x.score}`).sort().join('|');
       artSet = { stage: artStage, equipped, recommended, needsChange: !!(recommended.length && eqSig !== recSig) };

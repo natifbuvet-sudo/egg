@@ -437,7 +437,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
         homeMode,
         contracts: contracts.activeList
           .filter(c => !c.waitingCoop && c.artSet)
-          .map(c => ({ id: c.id, stage: c.artSet.stage, hasPE: c.hasPE, pointsOnly: c.pointsOnly }))
+          .map(c => ({ id: c.id, stage: c.artSet.stage, hasPE: c.hasPE, pointsOnly: c.pointsOnly, baseMaxRCB: c.physics?.baseMaxRCB || 5 }))
       })
     : null;
 
@@ -461,7 +461,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
       : ((droneEv && art.setDrones?.length) ? art.setDrones : (art.setPassiveHome || [])));
   const artModeLabel = usePrestigeArt
     ? (prestigeBoosts.active ? 'בוסט פרסטיז׳ פעיל' : 'הכנה ל-Prestige')
-    : (droneEv ? 'איוונט רחפנים פעיל' : 'סט פסיבי אופטימלי');
+    : (droneEv ? 'איוונט רחפנים פעיל' : 'סט אקטיבי (הרצת תרנגולות)');
   const eqSig = (art.equippedHome || []).map(x => `${x.rawName}:${x.score}`).sort().join('|');
   const recSig = targetArtSet.map(x => `${x.rawName}:${x.score}`).sort().join('|');
   const homeArtNeedsChange = !!(targetArtSet.length && eqSig !== recSig);
@@ -469,6 +469,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     modeLabel: artModeLabel,
     equipped: art.equippedHome || [],
     recommended: targetArtSet,
+    offlineSet: !homePhys.isEnl && (art.setLunar || []).some(x => x.rawName === 'LUNAR_TOTEM') ? art.setLunar : [],
     needsChange: homeArtNeedsChange,
     allocNote: alloc?.notesByFarm?.home || ''
   };

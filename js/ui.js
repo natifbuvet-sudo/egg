@@ -121,9 +121,10 @@ export function renderTabHome(plan, state) {
     ? (() => {
         const eqN = (ha.equipped || []).map(x => x.name).join(' + ') || 'לא מורכב כלום';
         const recN = (ha.recommended || []).map(x => x.name).join(' + ');
+        const offN = (ha.offlineSet || []).map(x => x.name).join(' + ');
         return `<div class="banner ${ha.needsChange ? 'warn' : 'do'}" style="margin-bottom:8px; padding:7px 9px;">
           <b>ארטיפקטים בחווה: ${ha.needsChange ? `מומלץ להחליף (${esc(ha.modeLabel)})` : 'סט תקין ✓'}</b>
-          <small>מורכב: ${esc(eqN)}${ha.needsChange && recN ? `<br>מומלץ: <b>${esc(recN)}</b>` : ''}${ha.allocNote ? `<br>${esc(ha.allocNote)}` : ''}</small>
+          <small>מורכב: ${esc(eqN)}${ha.needsChange && recN ? `<br>מומלץ: <b>${esc(recN)}</b>` : ''}${ha.allocNote ? `<br>${esc(ha.allocNote)}` : ''}${offN ? `<br>לאופליין / מעבר לחוזה: ${esc(offN)}` : ''}</small>
         </div>`;
       })()
     : '';
