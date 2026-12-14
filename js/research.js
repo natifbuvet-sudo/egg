@@ -105,21 +105,22 @@ function marginalGain(r, L, ctx, price) {
   if (cat === 'egg_value' && p >= 1.0) w = 2.4;
 
   if (ctx) {
+    const pocketChangeW = (ctx.baseIncomePerSec > 0 && price <= ctx.baseIncomePerSec) ? 0.0001 : 0;
+
     // Vehicle-specific shipping researches have 0 effect if you don't own those vehicles!
-    if (isHoverRes && !ctx.hasHoverVeh) return g * 0.0005;
-    if (isHyperRes && !ctx.hasHyperVeh) return g * 0.0005;
+    if (isHoverRes && !ctx.hasHoverVeh) return g * pocketChangeW;
+    if (isHyperRes && !ctx.hasHyperVeh) return g * pocketChangeW;
 
     const hardShipCap = ctx.shipUtilPct >= 98;
     const nearShipCap = ctx.shipBottleneck || ctx.shipUtilPct >= 90;
 
     if (cat === 'fleet_size') {
-      w = (ctx.unusedVehSlots === 0 && nearShipCap) ? 1.8 : 0;
+      w = (ctx.unusedVehSlots === 0 && nearShipCap) ? 1.8 : pocketChangeW;
     } else if (cat === 'shipping_capacity') {
       if (hardShipCap) w = 3.2;
       else if (nearShipCap) w = 2.6;
-      else if (ctx.shipUtilPct >= 80) w = 1.15;
-      else if (ctx.shipUtilPct >= 75) w = 0.35;
-      else w = 0;
+      else if (ctx.shipUtilPct >= 85) w = 1.15;
+      else w = pocketChangeW;
     } else if (cat === 'egg_laying_rate' || cat === 'egg_laying_rate,egg_value') {
       // When trucks are already 100% full, extra laying rate produces ZERO extra shipped eggs/cash
       if (hardShipCap) w = cat === 'egg_laying_rate,egg_value' ? 1.6 : 0.001;
@@ -138,10 +139,9 @@ function marginalGain(r, L, ctx, price) {
       }
     } else if (cat === 'hab_capacity') {
       if (ctx.habPct >= 85) w = ctx.keepOneWD ? 0.35 : 1.65;
-      else if (ctx.habPct >= 75) w = 0.45;
-      else w = 0;
+      else w = pocketChangeW;
     } else if (cat === 'hatchery_capacity' || cat === 'hatchery_refill_rate') {
-      w = 0;
+      w = pocketChangeW;
     }
   }
   return g * w;
@@ -179,6 +179,7 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
     habPct: physics.habPct,
     lunarBeatsActive: physics.lunarMult > physics.maxRCB && !physics.isEnl,
     cash: physics.cash,
+    baseIncomePerSec: physics.baseIncomePerSec || 0,
     keepOneWD,
     isContractProd: physics.isContract && physics.estPopNow >= 1e7
   };
@@ -223,8 +224,9 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
         if (nr.tier !== openT + 1 || !okRes(nr, nL)) continue;
         const np = resPrice(nr, nL);
         if (!np) continue;
-        if (np < minNextP) minNextP = np;
         const nsc = marginalGain(nr, nL, ctx, np) / np;
+        if (nsc <= 0) continue;
+        if (np < minNextP) minNextP = np;
         if (!bestNext || nsc > bestNext.score) bestNext = { price: np, score: nsc };
       }
 
@@ -240,8 +242,8 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
         let bCost = 0;
         for (let m = 0; m < miss; m++) bCost += pList[m];
         if ((!best || remCash < best.price || bestNext.score > best.score * 1.15) &&
-          remCash >= bCost + minNextP &&
-          bCost <= Math.max(remCash * 0.25, minNextP * 2)) {
+          remCash >= bCost + bestNext.price &&
+          bCost <= Math.max(remCash * 0.25, bestNext.price * 2)) {
           best = { r: cheapOpen.r, L: cheapOpen.L, price: cheapOpen.price, score: Math.max(cheapOpen.score, bestNext.score * 0.98) };
           if (!bridgeInfo) bridgeInfo = { toTier: openT + 1, levels: 0, cost: 0 };
           bridgeInfo.levels++;
