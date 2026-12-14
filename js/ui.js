@@ -92,6 +92,14 @@ function getManualCollegg() {
   try { return JSON.parse(localStorage.getItem('egg_v2_collegg') || '{}') || {}; } catch (_) { return {}; }
 }
 
+function getHomeOffline() {
+  try { return localStorage.getItem('egg_v2_home_offline') === '1'; } catch (_) { return false; }
+}
+
+function setHomeOffline(val) {
+  try { localStorage.setItem('egg_v2_home_offline', val ? '1' : '0'); } catch (_) {}
+}
+
 let lastState = null;
 let activeTab = 'home';
 
@@ -123,8 +131,13 @@ export function renderTabHome(plan, state) {
         const eqN = (ha.equipped || []).map(x => x.name).join(' + ') || 'לא מורכב כלום';
         const recN = (ha.recommended || []).map(x => x.name).join(' + ');
         const offN = (ha.offlineSet || []).map(x => x.name).join(' + ');
+        const ho = getHomeOffline();
+        const hoBtn = `<button type="button" class="btn btn-sm btn-ghost btn-home-offline" style="${ho ? 'border-color:var(--acc);color:#b8cbff;background:#1e2a4a;' : ''}">${ho ? '🌙 ראשית באופליין: פעיל' : '🌙 חווה ראשית באופליין'}</button>`;
         return `<div class="banner ${ha.needsChange ? 'warn' : 'do'}" style="margin-bottom:8px; padding:7px 9px;">
-          <b>ארטיפקטים בחווה: ${ha.needsChange ? `מומלץ להחליף (${esc(ha.modeLabel)})` : 'סט תקין ✓'}</b>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:3px;">
+            <b>ארטיפקטים בחווה: ${ha.needsChange ? `מומלץ להחליף (${esc(ha.modeLabel)})` : 'סט תקין ✓'}</b>
+            ${hoBtn}
+          </div>
           <small>מורכב: ${esc(eqN)}${ha.needsChange && recN ? `<br>מומלץ: <b>${esc(recN)}</b>` : ''}${ha.allocNote ? `<br>${esc(ha.allocNote)}` : ''}${offN ? `<br>לאופליין / מעבר לחוזה: ${esc(offN)}` : ''}</small>
         </div>`;
       })()
@@ -304,7 +317,10 @@ export function renderTabContracts(plan) {
     </div>
 
     <div class="card">
-      <h3>חוזים פעילים (${cData.activeList.length})</h3>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <h3 style="margin:0">חוזים פעילים (${cData.activeList.length})</h3>
+        <button type="button" class="btn btn-sm btn-ghost btn-home-offline" style="${getHomeOffline() ? 'border-color:var(--acc);color:#b8cbff;background:#1e2a4a;' : ''}">${getHomeOffline() ? '🌙 ראשית באופליין: פעיל' : '🌙 חווה ראשית באופליין'}</button>
+      </div>
       ${activeHtml}
     </div>
 
@@ -482,7 +498,7 @@ export function renderTabEconomy(plan, state) {
 function renderAll(state) {
   lastState = state;
   const collegg = computeColleggtibles(state.backup, state.periodicals, getManualCollegg());
-  const plan = buildOptimalNextSteps(state, { collegg, activeTab });
+  const plan = buildOptimalNextSteps(state, { collegg, activeTab, homeOffline: getHomeOffline() });
   const p = plan.homePhys;
   const v = plan.endgame.virtue;
   const se = Number(state.backup?.game?.soulEggsD || state.backup?.game?.soulEggs || 0);
@@ -556,6 +572,13 @@ function renderAll(state) {
       }
       for (const b2 of $('app').querySelectorAll('.tab')) b2.classList.toggle('active', b2 === btn);
       for (const pn of $('app').querySelectorAll('.pane')) pn.classList.toggle('active', pn.id === `pane-${activeTab}`);
+    };
+  }
+
+  for (const btn of $('app').querySelectorAll('.btn-home-offline')) {
+    btn.onclick = () => {
+      setHomeOffline(!getHomeOffline());
+      if (lastState) renderAll(lastState);
     };
   }
 

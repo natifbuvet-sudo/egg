@@ -609,6 +609,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
 
     let homeSet = null;
     const homeFirst = homeMode === 'activePrestige' || homeMode === 'drones';
+    const homeLast = homeMode === 'lunar';
     if (homeFirst) homeSet = pickHome();
 
     // Phase 2: Contract essentials (coop + stage core)
@@ -623,8 +624,8 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
       for (const k of core) tryPushContract(c.id, k);
     }
 
-    // Phase 3: Passive / Lunar Home Farm picks before contract filler slots
-    if (!homeFirst) homeSet = pickHome();
+    // Phase 3: Passive Home Farm picks before contract filler slots (unless Home Farm is offline/lunar)
+    if (!homeFirst && !homeLast) homeSet = pickHome();
 
     // Phase 4: Contract remaining filler slots
     for (const c of orderedContracts) {
@@ -636,6 +637,9 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
           : [...getDynEarnCore(c, false), 'PUZZLE_CUBE', 'SHIP_IN_A_BOTTLE'];
       for (const k of fill) tryPushContract(c.id, k, isAway ? 'lunar' : 'score');
     }
+
+    // Phase 5: Offline/Lunar Home Farm picks from remaining inventory
+    if (homeLast) homeSet = pickHome();
 
     const notesByFarm = {};
     const homeFallbacks = homeSet

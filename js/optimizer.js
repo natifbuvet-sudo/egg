@@ -429,10 +429,11 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   const droneEv = (events?.droneMultiplier || 1) > 1;
   const usePrestigeArt = !!(prestigeBoosts.active || (prestigeBoosts.readyToBoost && !readyToAdvanceEgg)) && (art.setActivePrestige?.length > 0);
   const inContractsTab = manualOpts.activeTab === 'contracts';
+  const homeOffline = !!manualOpts.homeOffline;
   const hasLunarTotem = !homePhys.isEnl && (art.setLunar || []).some(x => x.rawName === 'LUNAR_TOTEM');
   const homeMode = usePrestigeArt
     ? 'activePrestige'
-    : (inContractsTab && hasLunarTotem)
+    : ((homeOffline || inContractsTab) && hasLunarTotem)
       ? 'lunar'
       : ((droneEv && art.setDrones?.length) ? 'drones' : 'passive');
 
@@ -468,7 +469,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   const artModeLabel = usePrestigeArt
     ? (prestigeBoosts.active ? 'בוסט פרסטיז׳ פעיל' : 'הכנה ל-Prestige')
     : (homeMode === 'lunar'
-      ? 'סט אופליין (אתה בלשונית חוזים)'
+      ? (homeOffline ? 'סט אופליין (חווה ראשית באופליין)' : 'סט אופליין (אתה בלשונית חוזים)')
       : (droneEv ? 'איוונט רחפנים פעיל' : 'סט אקטיבי (הרצת תרנגולות)'));
   const eqSig = (art.equippedHome || []).map(x => `${x.rawName}:${x.score}`).sort().join('|');
   const recSig = targetArtSet.map(x => `${x.rawName}:${x.score}`).sort().join('|');
