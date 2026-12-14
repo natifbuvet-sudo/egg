@@ -1,4 +1,4 @@
-import { EGG_NAMES, fmt } from './constants.js';
+import { EGG_NAMES, HAB_NAMES, HAB_BASE, VEHICLE_NAMES, fmt } from './constants.js';
 import { lvMap, calcFarmPhysics } from './farmMath.js';
 import { planCommonResearch, planInfrastructure } from './research.js';
 
@@ -33,9 +33,10 @@ export function getBoostInfo(id) {
     return { id: s, name: `Bird Feed (${p}x${durTag})`, cat: 'feed', power: p };
   }
   if (s.startsWith('tachyon')) {
-    const p = isOr ? (isBig ? 1200 : 1000) : isPu ? (isBig ? 120 : 100) : (isBig ? 12 : 10);
+    const realP = isOr ? 1000 : isPu ? 100 : 10;
+    const sortP = isBig ? realP * 1.2 : realP;
     const durMin = isOr ? (isBig ? 60 : 10) : isPu ? (isBig ? 120 : 20) : (isBig ? 240 : 10);
-    return { id: s, name: `Tachyon Prism (${p >= 1000 ? 1000 : p >= 100 ? 100 : 10}x${isBig ? ' ארוך' : ''})`, cat: 'tachyon', power: p, durMin };
+    return { id: s, name: `Tachyon Prism (${realP}x${isBig ? ' ארוך' : ''})`, cat: 'tachyon', power: sortP, realPower: realP, durMin };
   }
   if (s.startsWith('soul_beacon') || (s.startsWith('soul_') && !s.includes('mirror'))) {
     const p = isOr ? 500 : isPu ? 50 : 5;
@@ -159,6 +160,50 @@ function summarizeRewards(goals) {
   return { hasPE, peCount, text: items.join(' • ') };
 }
 
+
+function describeHabUpgrade(cFarm, cPhys, neededSlots = 5e7) {
+  const habs = Array.isArray(cFarm?.habs) ? cFarm.habs : [];
+  const emptyCount = habs.filter(t => t < 0).length;
+  const active = habs.filter(t => t >= 0);
+  const rawBaseSum = active.reduce((s, t) => s + (HAB_BASE[t] || 0), 0);
+  const habMult = (rawBaseSum > 0 && cPhys?.maxCap > 0) ? (cPhys.maxCap / rawBaseSum) : 1;
+  const needBase = neededSlots / Math.max(1, habMult);
+  let targetT = HAB_NAMES.length - 1;
+  if (emptyCount > 0) {
+    for (let t = 0; t < HAB_BASE.length; t++) {
+      if (HAB_BASE[t] >= needBase) { targetT = t; break; }
+    }
+    return `בנה ${emptyCount > 1 ? `${emptyCount} לולים ריקים` : 'לול ריק'} ל-${HAB_NAMES[targetT]}`;
+  }
+  const upgradeable = active.filter(t => t < HAB_NAMES.length - 1);
+  if (!upgradeable.length) return 'קנה מחקרי Hab Capacity (כל הלולים כבר Chicken Universe)';
+  const minT = Math.min(...upgradeable);
+  const minCount = upgradeable.filter(t => t === minT).length;
+  for (let t = minT + 1; t < HAB_BASE.length; t++) {
+    if ((HAB_BASE[t] - HAB_BASE[minT]) >= needBase) { targetT = t; break; }
+  }
+  return `שדרג ${minCount > 1 ? `${minCount}× ` : ''}${HAB_NAMES[minT]} ← ${HAB_NAMES[targetT]}`;
+}
+
+function describeVehUpgrade(cFarm, cPhys, backup) {
+  const vehs = (Array.isArray(cFarm?.vehicles) ? cFarm.vehicles : []).filter(v => v >= 0);
+  const maxVehTier = backup?.game?.hyperloopStation ? (VEHICLE_NAMES.length - 1) : (VEHICLE_NAMES.length - 2);
+  const targetName = VEHICLE_NAMES[maxVehTier];
+  const parts = [];
+  if ((cPhys?.unusedVehSlots || 0) > 0) {
+    parts.push(`קנה ${cPhys.unusedVehSlots} רכבים פנויים (${targetName})`);
+  }
+  const upgradeable = vehs.filter(v => v < maxVehTier);
+  if (upgradeable.length) {
+    const minV = Math.min(...upgradeable);
+    const minCount = upgradeable.filter(v => v === minV).length;
+    parts.push(`שדרג ${minCount > 1 ? `${minCount}× ` : ''}${VEHICLE_NAMES[minV]} ← ${targetName}`);
+  } else if (!parts.length && maxVehTier === VEHICLE_NAMES.length - 1) {
+    parts.push('הוסף קרונות ל-Hyperloop Train או שדרג מחקרי Shipping');
+  }
+  return parts.join(' + ') || 'שדרג רכבים או מחקרי Shipping';
+}
+
 function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, csRaw, boostPool, homePhys) {
   const walletTokens = csRaw?.myBoostTokens ?? null;
   const g = backup.game || {};
@@ -263,25 +308,31 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
     const emptyHabs = cPhys?.emptyHabSlots ?? Infinity;
     const estHatched = (tach, beac) => {
       if (!tach || ihrOff <= 0) return 0;
+      const tPow = tach.realPower || tach.power || 1;
       const tDur = tach.durMin || 10;
       const bDur = beac ? Math.min(tDur, beac.durMin || 10) : 0;
       const bPow = beac ? beac.power : 1;
-      return ihrOff * tach.power * (bPow * bDur + (tDur - bDur));
+      return ihrOff * tPow * (bPow * bDur + (tDur - bDur));
     };
     const fitsHabs = (tach, beac) => !isFinite(emptyHabs) || ihrOff <= 0 || estHatched(tach, beac) <= emptyHabs * 1.25;
 
     const shipSaturatedNow = !!(cPhys && (cPhys.shipBottleneck || cPhys.rawShipUtilPct >= 90));
-    const tinyHabsForBigBoost = !!(cPhys && isFinite(emptyHabs) && emptyHabs < 5e7);
+    const smallestBigTach = canSpend100x ? best100x : (canSpend1000x ? best1000x : null);
+    const canUpgradeHabs = Array.isArray(cFarm?.habs) && cFarm.habs.some(t => t < HAB_NAMES.length - 1);
+    const tinyHabsForBigBoost = !!(cPhys && isFinite(emptyHabs) && smallestBigTach && canUpgradeHabs && !fitsHabs(smallestBigTach, null));
 
     if (shipSaturatedNow || tinyHabsForBigBoost) {
       // Do not burn 100x/1000x when trucks are already full or habs are tiny — expand first!
       if (best10xFree && !shipSaturatedNow) combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
+      const habAdvice = describeHabUpgrade(cFarm, cPhys, 1e8);
+      const vehAdvice = describeVehUpgrade(cFarm, cPhys, backup);
       summary = shipSaturatedNow
         ? 'הרחב רכבים/משלוחים לפני בוסט בקיעה (המשלוחים חסומים)'
         : 'הרחב לולים לפני הפעלת Tachyon גדול (אין מספיק מקום בלולים)';
+      const estBig = smallestBigTach ? Math.round(estHatched(smallestBigTach, null)) : 0;
       detail = shipSaturatedNow
-        ? `המשלוחים כרגע ב-${cPhys.rawShipUtilPct.toFixed(0)}% — שדרג רכבים/Shipping לפני שתפעיל 100x/1000x כדי שהביצים לא יתבזבזו.`
-        : 'קנה לולים ומחקרי Hab Capacity קודם — אחרת הלולים יתמלאו מיד והבוסט יתבזבז.';
+        ? `המשלוחים כרגע ב-${cPhys.rawShipUtilPct.toFixed(0)}% — ${vehAdvice} לפני שתפעיל 100x/1000x כדי שהביצים לא יתבזבזו.`
+        : `${habAdvice} (או מחקרי Hab Capacity) קודם — יש כרגע ${fmt(emptyHabs)} מקומות פנויים והבוסט יבקיע ~${fmt(estBig)}.`;
     } else {
       // Pick strongest Tachyon combo that fits available hab capacity without overflowing
       const candidates = [];
@@ -312,7 +363,8 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
         const notes = [`${calmNote}.`];
         if (downgraded) notes.push('נבחר בוסט קטן יותר כדי שלא יגלוש מעבר למקום הפנוי בלולים.');
         if (projShipPct > 115) {
-          notes.push(`שים לב: אחרי הבקיעה המשלוחים יגיעו ל-${Math.round(projShipPct)}% — הכן/שדרג רכבים לפני היציאה מהחווה${cPhys?.unusedVehSlots ? ` (יש ${cPhys.unusedVehSlots} סלוטים פנויים לרכבים)` : ''}.`);
+          const vehAdvice = describeVehUpgrade(cFarm, cPhys, backup);
+          notes.push(`שים לב: אחרי הבקיעה המשלוחים יגיעו ל-${Math.round(projShipPct)}% — לפני היציאה מהחווה: ${vehAdvice}.`);
         }
         detail = notes.join(' ');
       } else {
@@ -405,7 +457,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       if (!c.coopIdentifier) nextStep = 'הצטרף לקו-אופ דרך קוד קבוצה פעילה (Discord / Reddit)';
       else if (boostPlan.stage === 'ACTIVE_HATCHERY_BOOST' || boostPlan.stage === 'ACTIVE_EARNINGS_BOOST') nextStep = boostPlan.summary;
       else if (boostPlan.unclaimedTokens > 0) nextStep = `אסוף ${boostPlan.unclaimedTokens} טוקנים בחווה ואז: ${boostPlan.summary}`;
-      else if (cPhys.shipBottleneck) nextStep = `שחרר משלוחים (${cPhys.rawShipUtilPct.toFixed(0)}%) — שדרג רכבים או מחקר Shipping`;
+      else if (cPhys.shipBottleneck) nextStep = `שחרר משלוחים (${cPhys.rawShipUtilPct.toFixed(0)}%) — ${describeVehUpgrade(cFarm, cPhys, backup)}`;
       else if (cResPlan.affordableList.length > 0) nextStep = `שדרג ${cResPlan.totalLevelsBought} רמות מחקר בחוזה (${cResPlan.affordableList[0].r.name}...)`;
       else nextStep = boostPlan.summary;
     } else if (waitingCoop) {
