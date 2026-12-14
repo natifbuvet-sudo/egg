@@ -317,10 +317,7 @@ export function renderTabContracts(plan) {
     </div>
 
     <div class="card">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-        <h3 style="margin:0">חוזים פעילים (${cData.activeList.length})</h3>
-        <button type="button" class="btn btn-sm btn-ghost btn-home-offline" style="${getHomeOffline() ? 'border-color:var(--acc);color:#b8cbff;background:#1e2a4a;' : ''}">${getHomeOffline() ? '🌙 ראשית באופליין: פעיל' : '🌙 חווה ראשית באופליין'}</button>
-      </div>
+      <h3>חוזים פעילים (${cData.activeList.length})</h3>
       ${activeHtml}
     </div>
 
