@@ -541,7 +541,7 @@ function renderAll(state) {
     ${pillsHtml}
     <nav class="tabs" id="main-tabs">
       <button class="tab ${activeTab === 'home' ? 'active' : ''}" data-tab="home">🎯 הצעד הבא</button>
-      <button class="tab ${activeTab === 'contracts' ? 'active' : ''}" data-tab="contracts">📜 חוזים (${plan.contracts.activeList.length})${hasContractAlert ? '<span class="tab-dot"></span>' : ''}</button>
+      <button class="tab ${activeTab === 'contracts' ? 'active' : ''}" data-tab="contracts">📜 חוזים (${plan.contracts.activeList.length})</button>
       <button class="tab ${activeTab === 'ships' ? 'active' : ''}" data-tab="ships">🚀 ספינות${hasShipAlert ? '<span class="tab-dot ok"></span>' : ''}</button>
       <button class="tab ${activeTab === 'econ' ? 'active' : ''}" data-tab="econ">💎 כלכלה</button>
       <span id="tabs-backup-dot" class="tabs-backup-dot" title="גיבוי אחרון"><span class="live-dot"></span></span>
