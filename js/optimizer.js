@@ -428,9 +428,13 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   // Home Farm + Active Contracts Global Unique-Artifact Allocation
   const droneEv = (events?.droneMultiplier || 1) > 1;
   const usePrestigeArt = !!(prestigeBoosts.active || (prestigeBoosts.readyToBoost && !readyToAdvanceEgg)) && (art.setActivePrestige?.length > 0);
+  const inContractsTab = manualOpts.activeTab === 'contracts';
+  const hasLunarTotem = !homePhys.isEnl && (art.setLunar || []).some(x => x.rawName === 'LUNAR_TOTEM');
   const homeMode = usePrestigeArt
     ? 'activePrestige'
-    : ((droneEv && art.setDrones?.length) ? 'drones' : 'passive');
+    : (inContractsTab && hasLunarTotem)
+      ? 'lunar'
+      : ((droneEv && art.setDrones?.length) ? 'drones' : 'passive');
 
   const alloc = art.allocateGlobalSets
     ? art.allocateGlobalSets({
@@ -458,10 +462,14 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     ? alloc.homeSet
     : (usePrestigeArt
       ? art.setActivePrestige
-      : ((droneEv && art.setDrones?.length) ? art.setDrones : (art.setPassiveHome || [])));
+      : (homeMode === 'lunar'
+        ? (art.setLunar || [])
+        : ((droneEv && art.setDrones?.length) ? art.setDrones : (art.setPassiveHome || []))));
   const artModeLabel = usePrestigeArt
     ? (prestigeBoosts.active ? 'בוסט פרסטיז׳ פעיל' : 'הכנה ל-Prestige')
-    : (droneEv ? 'איוונט רחפנים פעיל' : 'סט אקטיבי (הרצת תרנגולות)');
+    : (homeMode === 'lunar'
+      ? 'סט אופליין (אתה בלשונית חוזים)'
+      : (droneEv ? 'איוונט רחפנים פעיל' : 'סט אקטיבי (הרצת תרנגולות)'));
   const eqSig = (art.equippedHome || []).map(x => `${x.rawName}:${x.score}`).sort().join('|');
   const recSig = targetArtSet.map(x => `${x.rawName}:${x.score}`).sort().join('|');
   const homeArtNeedsChange = !!(targetArtSet.length && eqSig !== recSig);
@@ -469,7 +477,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     modeLabel: artModeLabel,
     equipped: art.equippedHome || [],
     recommended: targetArtSet,
-    offlineSet: !homePhys.isEnl && (art.setLunar || []).some(x => x.rawName === 'LUNAR_TOTEM') ? art.setLunar : [],
+    offlineSet: homeMode !== 'lunar' && !homePhys.isEnl && (art.setLunar || []).some(x => x.rawName === 'LUNAR_TOTEM') ? art.setLunar : [],
     needsChange: homeArtNeedsChange,
     allocNote: alloc?.notesByFarm?.home || ''
   };

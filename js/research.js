@@ -105,22 +105,20 @@ function marginalGain(r, L, ctx, price) {
   if (cat === 'egg_value' && p >= 1.0) w = 2.4;
 
   if (ctx) {
-    const pocketChangeW = (ctx.baseIncomePerSec > 0 && price <= ctx.baseIncomePerSec) ? 0.0001 : 0;
-
     // Vehicle-specific shipping researches have 0 effect if you don't own those vehicles!
-    if (isHoverRes && !ctx.hasHoverVeh) return g * pocketChangeW;
-    if (isHyperRes && !ctx.hasHyperVeh) return g * pocketChangeW;
+    if (isHoverRes && !ctx.hasHoverVeh) return 0;
+    if (isHyperRes && !ctx.hasHyperVeh) return 0;
 
     const hardShipCap = ctx.shipUtilPct >= 98;
     const nearShipCap = ctx.shipBottleneck || ctx.shipUtilPct >= 90;
 
     if (cat === 'fleet_size') {
-      w = (ctx.unusedVehSlots === 0 && nearShipCap) ? 1.8 : pocketChangeW;
+      w = (ctx.unusedVehSlots === 0 && nearShipCap) ? 1.8 : 0;
     } else if (cat === 'shipping_capacity') {
       if (hardShipCap) w = 3.2;
       else if (nearShipCap) w = 2.6;
       else if (ctx.shipUtilPct >= 85) w = 1.15;
-      else w = pocketChangeW;
+      else w = 0;
     } else if (cat === 'egg_laying_rate' || cat === 'egg_laying_rate,egg_value') {
       // When trucks are already 100% full, extra laying rate produces ZERO extra shipped eggs/cash
       if (hardShipCap) w = cat === 'egg_laying_rate,egg_value' ? 1.6 : 0.001;
@@ -139,9 +137,9 @@ function marginalGain(r, L, ctx, price) {
       }
     } else if (cat === 'hab_capacity') {
       if (ctx.habPct >= 85) w = ctx.keepOneWD ? 0.35 : 1.65;
-      else w = pocketChangeW;
+      else w = 0;
     } else if (cat === 'hatchery_capacity' || cat === 'hatchery_refill_rate') {
-      w = pocketChangeW;
+      w = 0;
     }
   }
   return g * w;
@@ -252,6 +250,14 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
       }
     }
 
+    // Only allow <=1s baseIncomePerSec pocket-change filler when NO real sc>0 upgrade is affordable
+    let isPocketBuy = false;
+    let isBridgeBuy = !!best && best.r === cheapOpen?.r && best.L === cheapOpen?.L && best.score > 0 && marginalGain(best.r, best.L, ctx, best.price) <= 0;
+    if (!bestAff && !isBridgeBuy && ctx.baseIncomePerSec > 0 && cheapOpen && cheapOpen.price <= ctx.baseIncomePerSec && remCash >= cheapOpen.price) {
+      best = { r: cheapOpen.r, L: cheapOpen.L, price: cheapOpen.price, score: 1e-30 };
+      isPocketBuy = true;
+    }
+
     if (!best) break;
 
     if (remCash >= best.price) {
@@ -259,13 +265,15 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
       totalSpent += best.price;
       totalLevelsBought++;
       simLv[best.r.id] = best.L + 1;
+      const stepNote = isBridgeBuy ? `גישור ל-T${openT + 1}` : (isPocketBuy ? 'זניח (<1 שנ׳)' : '');
       if (!buyById[best.r.id]) {
-        buyById[best.r.id] = { r: best.r, from: lv[best.r.id] || 0, to: best.L + 1, count: 1, cost: best.price, firstScore: best.score };
+        buyById[best.r.id] = { r: best.r, from: lv[best.r.id] || 0, to: best.L + 1, count: 1, cost: best.price, firstScore: best.score, note: stepNote };
         buyOrder.push(buyById[best.r.id]);
       } else {
         buyById[best.r.id].to = best.L + 1;
         buyById[best.r.id].count++;
         buyById[best.r.id].cost += best.price;
+        if (stepNote && !buyById[best.r.id].note) buyById[best.r.id].note = stepNote;
       }
     } else {
       simLv[best.r.id] = best.L + 1;

@@ -39,7 +39,8 @@ function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמ
     const toPart = isMax ? '<span class="badge ok">MAX</span>' : esc(item.to);
     const waitTxt = isNext && item.activeWaitMins > 0 && isFinite(item.activeWaitMins) && item.activeWaitMins < 600
       ? ` <small style="color:var(--mut)">(${Math.max(1, Math.round(item.activeWaitMins))} דק׳)</small>` : '';
-    return `<div class="row-kv" style="${isNext ? 'opacity:.85' : ''}"><span>${tierTag}<b>${esc(r.name || '')}</b> (${item.from}→${toPart})${waitTxt}</span><b>${fmt(item.cost)}</b></div>`;
+    const noteTxt = !isNext && item.note ? ` <small style="color:var(--mut)">(${esc(item.note)})</small>` : '';
+    return `<div class="row-kv" style="${isNext ? 'opacity:.85' : ''}"><span>${tierTag}<b>${esc(r.name || '')}</b> (${item.from}→${toPart})${waitTxt}${noteTxt}</span><b>${fmt(item.cost)}</b></div>`;
   };
 
   if (!items || !items.length) {
@@ -166,9 +167,7 @@ export function renderTabHome(plan, state) {
       <h2>${esc(hero.title)}</h2>
       <p>${esc(hero.detail)}</p>
     </div>
-    ${fuelWarn}
     ${pbBanner}
-    ${haBanner?.includes('מומלץ להחליף') ? haBanner : ''}
     ${restHtml}
 
     <div class="card">
@@ -483,7 +482,7 @@ export function renderTabEconomy(plan, state) {
 function renderAll(state) {
   lastState = state;
   const collegg = computeColleggtibles(state.backup, state.periodicals, getManualCollegg());
-  const plan = buildOptimalNextSteps(state, { collegg });
+  const plan = buildOptimalNextSteps(state, { collegg, activeTab });
   const p = plan.homePhys;
   const v = plan.endgame.virtue;
   const se = Number(state.backup?.game?.soulEggsD || state.backup?.game?.soulEggs || 0);
@@ -540,7 +539,13 @@ function renderAll(state) {
 
   for (const btn of $('app').querySelectorAll('.tab')) {
     btn.onclick = () => {
+      const prevWasContracts = activeTab === 'contracts';
       activeTab = btn.dataset.tab;
+      const nowIsContracts = activeTab === 'contracts';
+      if (lastState && prevWasContracts !== nowIsContracts) {
+        renderAll(lastState);
+        return;
+      }
       for (const b2 of $('app').querySelectorAll('.tab')) b2.classList.toggle('active', b2 === btn);
       for (const pn of $('app').querySelectorAll('.pane')) pn.classList.toggle('active', pn.id === `pane-${activeTab}`);
     };
