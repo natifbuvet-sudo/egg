@@ -181,6 +181,7 @@ export function renderTabHome(plan, state) {
       <p>${esc(hero.detail)}</p>
     </div>
     ${pbBanner}
+    ${haBanner}
     ${restHtml}
 
     <div class="card">

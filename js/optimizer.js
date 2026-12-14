@@ -482,15 +482,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     needsChange: homeArtNeedsChange,
     allocNote: alloc?.notesByFarm?.home || ''
   };
-  if (homeArtNeedsChange && !readyToAdvanceEgg) {
-    const recNames = targetArtSet.map(x => x.name).join(' + ');
-    actions.push({
-      prio: 16,
-      sec: 'art',
-      title: `החלף ארטיפקטים בחווה הראשית (${homeArtCheck.modeLabel})`,
-      detail: `מומלץ: ${recNames}`
-    });
-  }
+
 
   // Infrastructure alerts on Home Farm (skip if leaving this egg right now)
   if (!readyToAdvanceEgg) {
