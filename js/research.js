@@ -195,7 +195,11 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
     let bestAny = null;
     let cheapOpen = null;
     const openCands = [];
-    let openT = 1;
+    let maxBoughtTier = 1;
+    for (const r of cm) {
+      if ((simLv[r.id] || 0) > 0 && r.tier > maxBoughtTier) maxBoughtTier = r.tier;
+    }
+    let openT = maxBoughtTier;
     while (openT < TIER_THRESHOLDS.length && boughtInTiers(openT) >= TIER_THRESHOLDS[openT]) openT++;
 
     for (const r of cm) {
@@ -211,6 +215,7 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
     }
     let best = bestAff || bestAny;
 
+    let isBridgeBuy = false;
     if (openT < TIER_THRESHOLDS.length && cheapOpen && remCash >= cheapOpen.price) {
       const miss = TIER_THRESHOLDS[openT] - boughtInTiers(openT);
       let bestNext = null;
@@ -243,6 +248,7 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
           remCash >= bCost + bestNext.price &&
           bCost <= Math.max(remCash * 0.25, bestNext.price * 2)) {
           best = { r: cheapOpen.r, L: cheapOpen.L, price: cheapOpen.price, score: Math.max(cheapOpen.score, bestNext.score * 0.98) };
+          isBridgeBuy = true;
           if (!bridgeInfo) bridgeInfo = { toTier: openT + 1, levels: 0, cost: 0 };
           bridgeInfo.levels++;
           bridgeInfo.cost += cheapOpen.price;
@@ -252,7 +258,6 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
 
     // Only allow <=1s baseIncomePerSec pocket-change filler when NO real sc>0 upgrade is affordable
     let isPocketBuy = false;
-    let isBridgeBuy = !!best && best.r === cheapOpen?.r && best.L === cheapOpen?.L && best.score > 0 && marginalGain(best.r, best.L, ctx, best.price) <= 0;
     if (!bestAff && !isBridgeBuy && ctx.baseIncomePerSec > 0 && cheapOpen && cheapOpen.price <= ctx.baseIncomePerSec && remCash >= cheapOpen.price) {
       best = { r: cheapOpen.r, L: cheapOpen.L, price: cheapOpen.price, score: 1e-30 };
       isPocketBuy = true;
