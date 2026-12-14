@@ -31,6 +31,10 @@
     .pill { background:var(--s); border:1px solid var(--line); border-radius:999px; padding:3px 9px; font-size:.76rem; color:var(--mut); }
     .pill b { color:var(--ink); }
     .tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; margin-bottom:10px; position:sticky; top:0; background:rgba(13,17,26,.94); backdrop-filter:blur(6px); padding:5px 0; z-index:10; }
+    .tabs.is-stuck { grid-template-columns:repeat(4,1fr) auto; align-items:center; }
+    .tabs-backup-dot { display:none; align-items:center; justify-content:center; padding:6px 8px; cursor:pointer; background:var(--s); border:1px solid var(--line); border-radius:9px; }
+    .tabs.is-stuck .tabs-backup-dot { display:inline-flex; }
+    .tabs-backup-dot .live-dot { margin-inline-end:0; width:9px; height:9px; }
     .tab { position:relative; background:var(--s); color:var(--mut); border:1px solid var(--line); border-radius:9px; padding:7px 3px; font-size:.79rem; font-weight:700; text-align:center; cursor:pointer; } .tab-dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--y); margin-inline-start:4px; vertical-align:middle; } .tab-dot.ok { background:var(--ok); }
     .tab.active { background:var(--acc); color:#0c111e; border-color:var(--acc); }
     .pane { display:none; }
