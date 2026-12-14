@@ -461,10 +461,24 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
       const rcb = Math.max(3, contractBaseMaxRCB || 5);
       return it && (it.earnMultBase * ((rcb + it.vialAdd + it.terraAdd) / rcb)) > 1.001;
     });
+    const cashCandsAway = Object.keys(avail).filter(k =>
+      k !== 'TACHYON_DEFLECTOR' && k !== 'PUZZLE_CUBE' && k !== 'SHIP_IN_A_BOTTLE' &&
+      k !== 'DILITHIUM_MONOCLE' && k !== 'LIGHT_OF_EGGENDIL' && k !== 'THE_CHALICE' && k !== 'PHOENIX_FEATHER'
+    );
+    const earnOrderAway = [...cashCandsAway]
+      .filter(k => {
+        const it = (itemsByName[k] || []).find(x => x.score === avail[k]?.score) || (itemsByName[k] || [])[0];
+        return it && (it.earnMultBase * it.awayMult) > 1.001;
+      })
+      .sort((a, b) => {
+        const itA = (itemsByName[a] || []).find(x => x.score === avail[a]?.score) || (itemsByName[a] || [])[0];
+        const itB = (itemsByName[b] || []).find(x => x.score === avail[b]?.score) || (itemsByName[b] || [])[0];
+        return (itB.earnMultBase * itB.awayMult) - (itA.earnMultBase * itA.awayMult);
+      });
     const order = stage === 'research'
       ? ['TACHYON_DEFLECTOR', 'PUZZLE_CUBE', ...earnOrderRes, 'SHIP_IN_A_BOTTLE']
       : stage === 'ihr'
-        ? ['TACHYON_DEFLECTOR', 'THE_CHALICE', 'DILITHIUM_MONOCLE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'PUZZLE_CUBE', 'SHIP_IN_A_BOTTLE']
+        ? ['TACHYON_DEFLECTOR', 'THE_CHALICE', 'DILITHIUM_MONOCLE', ...earnOrderAway, 'SHIP_IN_A_BOTTLE']
         : ['TACHYON_DEFLECTOR', 'QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'ORNATE_GUSSET', 'THE_CHALICE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'PUZZLE_CUBE'];
 
     const picked = pickSet(order, avail);
@@ -567,13 +581,30 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     const contractSets = {};
     for (const c of orderedContracts) contractSets[c.id] = [];
 
-    const tryPushContract = (cid, rawName) => {
+    const tryPushContract = (cid, rawName, evMode = 'score') => {
       const arr = contractSets[cid];
       if (!arr || arr.length >= maxArtSlots || arr.some(x => x.rawName === rawName)) return false;
-      const item = takeBest(rawName, 'score');
+      const item = takeBest(rawName, evMode);
       if (!item) return false;
       arr.push(item);
       return true;
+    };
+
+    const getDynEarnCore = (c, isAway = false) => {
+      const cRcb = Math.max(3, c.baseMaxRCB || 5);
+      const bestAvailCashMult = (rawName) => {
+        const cands = (itemsByName[rawName] || []).filter(it => (remQty[it.itemId] || 0) > 0);
+        if (!cands.length) return 0;
+        return Math.max(...cands.map(it =>
+          isAway ? (it.earnMultBase * it.awayMult) : (it.earnMultBase * ((cRcb + it.vialAdd + it.terraAdd) / cRcb))
+        ));
+      };
+      return Object.keys(itemsByName)
+        .filter(k => k !== 'TACHYON_DEFLECTOR' && k !== 'PUZZLE_CUBE' && k !== 'SHIP_IN_A_BOTTLE' &&
+                     k !== 'DILITHIUM_MONOCLE' && k !== 'LIGHT_OF_EGGENDIL' && k !== 'PHOENIX_FEATHER' &&
+                     (isAway || k !== 'LUNAR_TOTEM') &&
+                     bestAvailCashMult(k) > 1.001)
+        .sort((a, b) => bestAvailCashMult(b) - bestAvailCashMult(a));
     };
 
     let homeSet = null;
@@ -584,19 +615,8 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     for (const c of orderedContracts) {
       const gotDef = tryPushContract(c.id, 'TACHYON_DEFLECTOR');
       if (!gotDef) tryPushContract(c.id, 'SHIP_IN_A_BOTTLE');
-      const cRcb = Math.max(3, c.baseMaxRCB || 5);
-      const bestAvailCashMult = (rawName) => {
-        const cands = (itemsByName[rawName] || []).filter(it => (remQty[it.itemId] || 0) > 0);
-        if (!cands.length) return 0;
-        return Math.max(...cands.map(it => it.earnMultBase * ((cRcb + it.vialAdd + it.terraAdd) / cRcb)));
-      };
-      const dynEarnCore = Object.keys(itemsByName)
-        .filter(k => k !== 'TACHYON_DEFLECTOR' && k !== 'PUZZLE_CUBE' && k !== 'SHIP_IN_A_BOTTLE' &&
-                     k !== 'DILITHIUM_MONOCLE' && k !== 'LIGHT_OF_EGGENDIL' && k !== 'LUNAR_TOTEM' &&
-                     bestAvailCashMult(k) > 1.001)
-        .sort((a, b) => bestAvailCashMult(b) - bestAvailCashMult(a));
       const core = c.stage === 'research'
-        ? ['PUZZLE_CUBE', ...dynEarnCore]
+        ? ['PUZZLE_CUBE', ...getDynEarnCore(c, false)]
         : c.stage === 'ihr'
           ? ['THE_CHALICE', 'DILITHIUM_MONOCLE']
           : ['QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'ORNATE_GUSSET', 'THE_CHALICE'];
@@ -608,10 +628,13 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
 
     // Phase 4: Contract remaining filler slots
     for (const c of orderedContracts) {
+      const isAway = c.stage === 'ihr';
       const fill = c.stage === 'research'
         ? ['SHIP_IN_A_BOTTLE']
-        : [...dynEarnCore, 'PUZZLE_CUBE', 'SHIP_IN_A_BOTTLE'];
-      for (const k of fill) tryPushContract(c.id, k);
+        : isAway
+          ? [...getDynEarnCore(c, true), 'SHIP_IN_A_BOTTLE']
+          : [...getDynEarnCore(c, false), 'PUZZLE_CUBE', 'SHIP_IN_A_BOTTLE'];
+      for (const k of fill) tryPushContract(c.id, k, isAway ? 'lunar' : 'score');
     }
 
     const notesByFarm = {};

@@ -34,15 +34,17 @@ export function getBoostInfo(id) {
   }
   if (s.startsWith('tachyon')) {
     const p = isOr ? (isBig ? 1200 : 1000) : isPu ? (isBig ? 120 : 100) : (isBig ? 12 : 10);
-    return { id: s, name: `Tachyon Prism (${p >= 1000 ? 1000 : p >= 100 ? 100 : 10}x${isBig ? ' ארוך' : ''})`, cat: 'tachyon', power: p };
+    const durMin = isOr ? (isBig ? 60 : 10) : isPu ? (isBig ? 120 : 20) : (isBig ? 240 : 10);
+    return { id: s, name: `Tachyon Prism (${p >= 1000 ? 1000 : p >= 100 ? 100 : 10}x${isBig ? ' ארוך' : ''})`, cat: 'tachyon', power: p, durMin };
   }
   if (s.startsWith('soul_beacon') || (s.startsWith('soul_') && !s.includes('mirror'))) {
     const p = isOr ? 500 : isPu ? 50 : 5;
-    return { id: s, name: `Soul Beacon (${p}x)`, cat: 'soul', power: p };
+    return { id: s, name: `Soul Beacon (${p}x)`, cat: 'soul', power: p, durMin: isOr ? 10 : 20 };
   }
   if (s.startsWith('boost_beacon') || s.startsWith('boost_')) {
     const p = isOr ? 50 : (isPu && !isBig ? 10 : isPu ? 5 : 2);
-    return { id: s, name: `Boost Beacon (${p}x)`, cat: 'beacon', power: p };
+    const durMin = isOr ? 10 : (isPu && !isBig ? 10 : isPu ? 60 : 30);
+    return { id: s, name: `Boost Beacon (${p}x)`, cat: 'beacon', power: p, durMin };
   }
   if (s.startsWith('soul_mirror')) {
     const durLabel = isOr ? '1 יום' : isPu ? '1 ש׳' : '10 דק׳';
@@ -213,10 +215,21 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
       : 'הרץ תרנגולות ידנית עכשיו וקנה מחקרים עם Puzzle Cube (אל תצא לפני סיום הבוסט).';
   } else if (hasActiveHatchery) {
     stage = 'ACTIVE_HATCHERY_BOOST';
+    const actTachMult = activeBoosts.filter(x => x.cat === 'tachyon').reduce((s, x) => s + x.power, 0) || 1;
+    const actBeacMult = activeBoosts.filter(x => x.cat === 'beacon').reduce((m, x) => m * x.power, 1);
+    const maxActMin = Math.max(...activeBoosts.filter(x => x.cat === 'tachyon' || x.cat === 'beacon').map(x => x.timeRemaining / 60));
+    const estMinsToFill = (cPhys && cPhys.ihrOfflinePerMin > 0 && cPhys.emptyHabSlots > 0)
+      ? cPhys.emptyHabSlots / (cPhys.ihrOfflinePerMin * actTachMult * actBeacMult)
+      : Infinity;
     summary = `בוסט בקיעה פעיל (${activeDesc}) — צא מחוות החוזה!`;
-    detail = calmLv > 0
-      ? `צא מחוות החוזה עכשיו כדי ש-Calm יכפיל בקיעה פי ×${(1 + 0.1 * calmLv).toFixed(1)} (חזור רק כשהבוסט נגמר).`
-      : 'צא מחוות החוזה עד לסיום הבוסט וחזור כשהוא נגמר.';
+    if (estMinsToFill < maxActMin * 0.95) {
+      const mFill = Math.max(1, Math.round(estMinsToFill));
+      detail = `הלולים יתמלאו בעוד כ-${mFill} דק׳ (לפני סיום הבוסט) — צא עכשיו בשביל Calm וחזור תוך ${mFill} דק׳ להרחיב לולים/רכבים!`;
+    } else {
+      detail = calmLv > 0
+        ? `צא מחוות החוזה עכשיו כדי ש-Calm יכפיל בקיעה פי ×${(1 + 0.1 * calmLv).toFixed(1)} (חזור רק כשהבוסט נגמר).`
+        : 'צא מחוות החוזה עד לסיום הבוסט וחזור כשהוא נגמר.';
+    }
   } else if (cPhys && cPhys.estPopNow < 5e7 && ((cResPlan?.affordableList?.length > 0) || cPhys.habPct < 15)) {
     stage = 'RESEARCH';
     if (best10xFree) combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
@@ -242,19 +255,71 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
   } else if (!cPhys || cPhys.habPct < 80) {
     stage = 'FILL_HABS';
     const isPrioContract = !!(pointsOnly || c.contract?.seasonId);
-    const canSpend1000x = best1000x && bestBeacon10x && (isPrioContract ? best1000x.count > 1 : best1000x.count > 2);
+    const canSpend1000x = best1000x && (isPrioContract ? best1000x.count > 1 : best1000x.count > 2);
+    const canSpend1000xCombo = canSpend1000x && bestBeacon10x && maxBoostSlots >= 2;
     const canSpend100x = best100x && (isPrioContract || best100x.count > 1);
-    if (canSpend1000x && maxBoostSlots >= 2) {
-      combo.push({ ...best1000x, useQty: 1, tokens: getBoostTokenCost(best1000x.id) });
-      combo.push({ ...bestBeacon10x, useQty: 1, tokens: getBoostTokenCost(bestBeacon10x.id) });
-    } else if (canSpend100x) {
-      combo.push({ ...best100x, useQty: 1, tokens: getBoostTokenCost(best100x.id) });
-      if (bestBeacon2x && bestBeacon2x.count > 1 && combo.length < maxBoostSlots) combo.push({ ...bestBeacon2x, useQty: 1, tokens: getBoostTokenCost(bestBeacon2x.id) });
-    } else if (best10xFree) {
-      combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
+
+    const ihrOff = cPhys?.ihrOfflinePerMin || 0;
+    const emptyHabs = cPhys?.emptyHabSlots ?? Infinity;
+    const estHatched = (tach, beac) => {
+      if (!tach || ihrOff <= 0) return 0;
+      const tDur = tach.durMin || 10;
+      const bDur = beac ? Math.min(tDur, beac.durMin || 10) : 0;
+      const bPow = beac ? beac.power : 1;
+      return ihrOff * tach.power * (bPow * bDur + (tDur - bDur));
+    };
+    const fitsHabs = (tach, beac) => !isFinite(emptyHabs) || ihrOff <= 0 || estHatched(tach, beac) <= emptyHabs * 1.25;
+
+    const shipSaturatedNow = !!(cPhys && (cPhys.shipBottleneck || cPhys.rawShipUtilPct >= 90));
+    const tinyHabsForBigBoost = !!(cPhys && isFinite(emptyHabs) && emptyHabs < 5e7);
+
+    if (shipSaturatedNow || tinyHabsForBigBoost) {
+      // Do not burn 100x/1000x when trucks are already full or habs are tiny — expand first!
+      if (best10xFree && !shipSaturatedNow) combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
+      summary = shipSaturatedNow
+        ? 'הרחב רכבים/משלוחים לפני בוסט בקיעה (המשלוחים חסומים)'
+        : 'הרחב לולים לפני הפעלת Tachyon גדול (אין מספיק מקום בלולים)';
+      detail = shipSaturatedNow
+        ? `המשלוחים כרגע ב-${cPhys.rawShipUtilPct.toFixed(0)}% — שדרג רכבים/Shipping לפני שתפעיל 100x/1000x כדי שהביצים לא יתבזבזו.`
+        : 'קנה לולים ומחקרי Hab Capacity קודם — אחרת הלולים יתמלאו מיד והבוסט יתבזבז.';
+    } else {
+      // Pick strongest Tachyon combo that fits available hab capacity without overflowing
+      const candidates = [];
+      if (canSpend1000xCombo) candidates.push([best1000x, bestBeacon10x]);
+      if (canSpend1000x) candidates.push([best1000x, null]);
+      if (canSpend100x && bestBeacon2x && bestBeacon2x.count > 1 && maxBoostSlots >= 2) candidates.push([best100x, bestBeacon2x]);
+      if (canSpend100x) candidates.push([best100x, null]);
+      if (best10xFree) candidates.push([best10xFree, null]);
+
+      const chosen = candidates.find(([t, b]) => fitsHabs(t, b));
+      if (chosen) {
+        combo.push({ ...chosen[0], useQty: 1, tokens: chosen[0].power >= 100 ? getBoostTokenCost(chosen[0].id) : 0 });
+        if (chosen[1]) combo.push({ ...chosen[1], useQty: 1, tokens: getBoostTokenCost(chosen[1].id) });
+      } else if (best10xFree) {
+        combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
+      }
+
+      const topTach = combo.find(x => x.cat === 'tachyon');
+      const topBeac = combo.find(x => x.cat === 'beacon');
+      const hatched = estHatched(topTach, topBeac);
+      const popAfter = (cPhys?.estPopNow || 0) + Math.min(emptyHabs, hatched);
+      const popGrowth = (cPhys?.estPopNow || 0) > 0 ? popAfter / cPhys.estPopNow : 1;
+      const projShipPct = (cPhys?.rawShipUtilPct || 0) * popGrowth;
+
+      if (combo.length) {
+        const downgraded = (canSpend1000xCombo || canSpend100x) && topTach && topTach.power < 100 && !fitsHabs(best100x, null);
+        summary = `מילוי לולים: ${combo.map(x => x.name).join(' + ')}`;
+        const notes = [`${calmNote}.`];
+        if (downgraded) notes.push('נבחר בוסט קטן יותר כדי שלא יגלוש מעבר למקום הפנוי בלולים.');
+        if (projShipPct > 115) {
+          notes.push(`שים לב: אחרי הבקיעה המשלוחים יגיעו ל-${Math.round(projShipPct)}% — הכן/שדרג רכבים לפני היציאה מהחווה${cPhys?.unusedVehSlots ? ` (יש ${cPhys.unusedVehSlots} סלוטים פנויים לרכבים)` : ''}.`);
+        }
+        detail = notes.join(' ');
+      } else {
+        summary = 'מצב תמיכה (אין בוסטי Tachyon מתאימים): הרחב לולים/רכבים או שלח טוקנים';
+        detail = 'הרכב Deflector/SIAB ובצע ריצות תרנגולות לחברים.';
+      }
     }
-    summary = combo.length ? `מילוי לולים: ${combo.map(x => x.name).join(' + ')}` : 'מצב תמיכה (אין בוסטי Tachyon): אסוף Chicken Boxes ושלח טוקנים לחזקים';
-    detail = combo.length ? `${calmNote}.` : 'הרכב Deflector/SIAB ובצע ריצות תרנגולות לחברים.';
   } else {
     stage = 'PRODUCTION';
     summary = `לולים מלאים (${cPhys.habPct.toFixed(0)}%) — מקסימום תפוקה (Metronome + Compass + Deflector)`;
@@ -321,11 +386,16 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       cInfra = planInfrastructure(cPhys);
       boostPlan = planContractBoosts(b, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, csRaw, boostPool, homePhys);
       const hasIhrArt = (art?.setIHR || []).some(x => x.rawName === 'THE_CHALICE' || x.rawName === 'TACHYON_DEFLECTOR' || x.rawName === 'DILITHIUM_MONOCLE');
+      const isLeavingWithTachyon = boostPlan?.stage === 'ACTIVE_HATCHERY_BOOST' ||
+        boostPlan?.stage === 'FILL_HABS' ||
+        (boostPlan?.stage === 'RESEARCH' && boostPlan?.combo?.length > 0 && !boostPlan.combo.some(x => x.cat === 'mirror' || x.cat === 'feed') && !(cResPlan?.affordableList?.length > 0));
       const artStage = cPhys.habPct >= 80
         ? 'prod'
-        : (boostPlan?.stage === 'RESEARCH' || (!hasIhrArt && cPhys.habPct < 80))
-          ? 'research'
-          : (boostPlan?.stage === 'FILL_HABS' || boostPlan?.stage === 'ACTIVE_HATCHERY_BOOST' ? 'ihr' : 'prod');
+        : isLeavingWithTachyon
+          ? 'ihr'
+          : (boostPlan?.stage === 'RESEARCH' || boostPlan?.stage === 'ACTIVE_EARNINGS_BOOST' || (!hasIhrArt && cPhys.habPct < 80))
+            ? 'research'
+            : 'prod';
       const equipped = art?.getEquippedForFarmIndex ? art.getEquippedForFarmIndex(fIdx) : [];
       const recommended = art?.getContractSetFor ? art.getContractSetFor(cid, artStage, cPhys.baseMaxRCB) : [];
       const eqSig = equipped.map(x => `${x.rawName}:${x.score}`).sort().join('|');
