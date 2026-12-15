@@ -368,8 +368,16 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
         }
         detail = notes.join(' ');
       } else {
-        summary = 'מצב תמיכה (אין בוסטי Tachyon מתאימים): הרחב לולים/רכבים או שלח טוקנים';
-        detail = 'הרכב Deflector/SIAB ובצע ריצות תרנגולות לחברים.';
+        const invItems = backup?.artifactsDb?.inventoryItems || [];
+        const hasDeflector = invItems.some(it => it?.quantity > 0 && it?.artifact?.spec?.name === 'TACHYON_DEFLECTOR');
+        const hasSiab = invItems.some(it => it?.quantity > 0 && it?.artifact?.spec?.name === 'SHIP_IN_A_BOTTLE');
+        const coopArts = [hasDeflector ? 'Tachyon Deflector' : null, hasSiab ? 'SIAB' : null].filter(Boolean);
+        const needInfra = (cPhys?.rawShipUtilPct || 0) >= 75 || (canUpgradeHabs && isFinite(emptyHabs) && emptyHabs < 5e7);
+        summary = needInfra
+          ? 'מצב תמיכה (אין בוסטי Tachyon מתאימים): הרחב לולים/רכבים או שלח טוקנים'
+          : 'מצב תמיכה (אין בוסטי Tachyon מתאימים): שלח טוקנים ובצע ריצות לחברים';
+        const artTxt = coopArts.length ? `הרכב ${coopArts.join(' / ')}, ` : '';
+        detail = `${artTxt}שלח טוקנים מיותרים ובצע ריצות תרנגולות לחברים${cResPlan?.affordableList?.length ? ' (וקנה מחקרים זמינים)' : ''}.`;
       }
     }
   } else {
