@@ -131,6 +131,27 @@ function getVialAdd(l, r) {
   if (l === 'LESSER') return r === 'RARE' ? 60 : 50;
   return 10;
 }
+function getBeakGeMult(l, r) {
+  // Base drone GE rate is 30% (70% bocks). Beak multiplies GE chance, capped at 100% (max 3.333x).
+  let bonus = 0.2;
+  if (l === 'GREATER') bonus = (r === 'RARE' || r === 'EPIC' || r === 'LEGENDARY') ? 10 : 5;
+  else if (l === 'NORMAL') bonus = r === 'RARE' ? 2 : 1;
+  else if (l === 'LESSER') bonus = 0.5;
+  return Math.min(1 / 0.3, 1 + bonus);
+}
+function getBroochMult(l, r) {
+  if (l === 'GREATER') return r === 'LEGENDARY' ? 3.0 : r === 'EPIC' ? 2.5 : r === 'RARE' ? 2.25 : 2.0;
+  if (l === 'NORMAL') return r === 'EPIC' ? 1.7 : r === 'RARE' ? 1.6 : 1.5;
+  if (l === 'LESSER') return 1.25;
+  return 1.1;
+}
+function getMedallionMult(l, r) {
+  if (l === 'GREATER') return r === 'LEGENDARY' ? 2.3 : r === 'EPIC' ? 2.2 : r === 'RARE' ? 2.1 : 2.0;
+  if (l === 'NORMAL') return r === 'EPIC' ? 1.7 : r === 'RARE' ? 1.6 : 1.5;
+  if (l === 'LESSER') return 1.25;
+  return 1.1;
+}
+
 function getMonocleMult(l, r) {
   if (l === 'GREATER') return r === 'LEGENDARY' ? 1.30 : r === 'EPIC' ? 1.25 : 1.20;
   if (l === 'NORMAL') return r === 'EPIC' ? 1.18 : 1.15;
@@ -324,6 +345,11 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     else if (sp.name === 'THE_CHALICE') mult = getChaliceMult(lvl, rar);
     else if (sp.name === 'LUNAR_TOTEM') mult = getTotemMult(lvl, rar);
 
+    let droneGeMult = 1;
+    if (sp.name === 'BEAK_OF_MIDAS') droneGeMult = getBeakGeMult(lvl, rar);
+    else if (sp.name === 'AURELIAN_BROOCH') droneGeMult = getBroochMult(lvl, rar);
+    else if (sp.name === 'NEODYMIUM_MEDALLION') droneGeMult = getMedallionMult(lvl, rar);
+
     const evA = evalPrestigeItem(sp, stones, 'active');
     const evP = evalPrestigeItem(sp, stones, 'passive');
     const evL = evalPrestigeItem(sp, stones, 'lunar');
@@ -342,6 +368,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
       vialAdd: evA.vialAdd,
       terraAdd: evA.terraAdd,
       awayMult: evA.awayMult,
+      droneGeMult,
       seGainMultActive: evA.seGainMult,
       seGainMultPassive: evP.seGainMult,
       seGainMultLunar: evL.seGainMult
@@ -403,7 +430,11 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
   const setLunar = pickSet(lunarKeys, bestLunar);
 
   const setIHR = pickSet(['THE_CHALICE', 'DILITHIUM_MONOCLE', 'ORNATE_GUSSET', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH']);
-  const setDrones = pickSet(['AURELIAN_BROOCH', 'NEODYMIUM_MEDALLION', 'BEAK_OF_MIDAS', 'PUZZLE_CUBE', 'DEMETERS_NECKLACE']);
+  const droneCoreKeys = ['BEAK_OF_MIDAS', 'AURELIAN_BROOCH', 'NEODYMIUM_MEDALLION']
+    .filter(k => (itemsByName[k] || []).length)
+    .sort((a, b) => Math.max(...itemsByName[b].map(x => x.droneGeMult || 1)) - Math.max(...itemsByName[a].map(x => x.droneGeMult || 1)));
+  const droneKeys = [...droneCoreKeys, 'PUZZLE_CUBE', 'DEMETERS_NECKLACE'];
+  const setDrones = pickSet(droneKeys);
 
   // Contract set (excluding items equipped in other active contracts)
   function getContractSetFor(contractId, stage = 'prod', contractBaseMaxRCB = baseMaxRCB) {
@@ -553,7 +584,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
         keys = isEnl ? ['LIGHT_OF_EGGENDIL', 'PHOENIX_FEATHER', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'ORNATE_GUSSET'] : activeKeys;
         evMode = isEnl ? 'score' : 'active';
       } else if (homeMode === 'drones') {
-        keys = ['AURELIAN_BROOCH', 'NEODYMIUM_MEDALLION', 'BEAK_OF_MIDAS', 'PUZZLE_CUBE', 'DEMETERS_NECKLACE'];
+        keys = droneKeys;
         evMode = 'score';
       } else if (homeMode === 'lunar') {
         keys = lunarKeys;
