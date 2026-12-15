@@ -6,6 +6,24 @@ export const SHIP_ORDER = [
   'VOYEGGER', 'HENERPRISE', 'ATREGGIES'
 ];
 
+const SHIP_ALIASES = {
+  MILLENIUM_CHICKEN: 'QUINTILLION_CHICKEN',
+  CORELLIHEN_CORVETTE: 'CORVETTE',
+  GALEGGTICA: 'GALENGG',
+  CHICKFIANT: 'DEFIHENT',
+  ATREGGIES_HENLINER: 'ATREGGIES'
+};
+
+function normShipKey(s) {
+  if (typeof s === 'number' && s >= 0 && s < SHIP_ORDER.length) return SHIP_ORDER[s];
+  const k = String(s || '').trim().toUpperCase();
+  if (/^\d+$/.test(k)) {
+    const n = Number(k);
+    if (n >= 0 && n < SHIP_ORDER.length) return SHIP_ORDER[n];
+  }
+  return SHIP_ALIASES[k] || k || 'CHICKEN_ONE';
+}
+
 export const SHIP_META = {
   CHICKEN_ONE: { name: 'Chicken One', reqPrevLaunches: 0, reqSE: 1, fundCost: 7.2e9, shortSecs: 1200, stars: [10, 25], fuels: { SHORT: { ROCKET_FUEL: 2e6 }, STANDARD: { ROCKET_FUEL: 3e6 }, EXTENDED: { ROCKET_FUEL: 1e7 } } },
   CHICKEN_NINE: { name: 'Chicken Nine', reqPrevLaunches: 4, reqSE: 25000, fundCost: 1.3e14, shortSecs: 1800, stars: [10, 25, 50], fuels: { SHORT: { ROCKET_FUEL: 1e7 }, STANDARD: { ROCKET_FUEL: 1.5e7 }, EXTENDED: { ROCKET_FUEL: 2.5e7 } } },
@@ -70,9 +88,11 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
   const launchCounts = {}, shipXP = {}, maxSeenLevel = {};
   let seenMaxIdx = 0;
 
-  const isLaunched = m => !!(m && m.status && m.status !== 0 && m.status !== 1 && m.status !== 'FUELING' && m.status !== 'PREPARE_TO_LAUNCH');
+  const isLaunched = m => !!(m && m.status && m.status !== 0 && m.status !== 1 && m.status !== 'FUELING' && m.status !== 'PREPARE_TO_LAUNCH' && m.status !== 'DRAFT');
+  const mInfos = db.missionInfos?.length ? db.missionInfos : (backup?.artifacts?.missionInfos || []);
+  const mArchive = db.missionArchive?.length ? db.missionArchive : (backup?.artifacts?.missionArchive || []);
   const recordShip = (s, countToHist, dur, lvl) => {
-    const sk = s || 'CHICKEN_ONE';
+    const sk = normShipKey(s);
     const idx = SHIP_ORDER.indexOf(sk);
     if (idx > seenMaxIdx) seenMaxIdx = idx;
     if (Number(lvl) > 0) maxSeenLevel[sk] = Math.max(maxSeenLevel[sk] || 0, Number(lvl));
@@ -83,8 +103,8 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
     }
   };
 
-  for (const m of db.missionInfos || []) recordShip(m.ship, isLaunched(m), m.durationType, m.level);
-  for (const m of db.missionArchive || []) recordShip(m.ship, true, m.durationType, m.level);
+  for (const m of mInfos) recordShip(m.ship, isLaunched(m), m.durationType, m.level);
+  for (const m of mArchive) recordShip(m.ship, true, m.durationType, m.level);
   if (ts.lastFueledShip) recordShip(ts.lastFueledShip, false);
 
   let unlockedIdx = seenMaxIdx;
@@ -213,7 +233,7 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
   let fuelingPadMission = null;
   let readyCount = 0;
   let busyCount = 0;
-  for (const m of db.missionInfos || []) {
+  for (const m of mInfos) {
     const s = m.status;
     const end = (m.startTimeDerived || 0) + (m.durationSeconds || 0);
     const leftSec = Math.max(0, end - now);
@@ -234,7 +254,8 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
 
     const dLbl = (m.durationType === 'EPIC' || m.durationType === 'EXTENDED' || m.durationType === 2) ? 'Extended'
       : ((m.durationType === 'LONG' || m.durationType === 'STANDARD' || m.durationType === 1) ? 'Standard' : 'Short');
-    activeMissions.push({ ship: SHIP_NAMES[m.ship] || m.ship, duration: dLbl, statusText, leftSec });
+    const nk = normShipKey(m.ship);
+    activeMissions.push({ ship: SHIP_META[nk]?.name || SHIP_NAMES[nk] || SHIP_NAMES[m.ship] || m.ship, duration: dLbl, statusText, leftSec });
   }
 
   const shipSlots = 3;
