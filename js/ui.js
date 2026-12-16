@@ -214,13 +214,25 @@ export function renderTabContracts(plan) {
 
   const pinnedCid = getPinnedContract();
   const orderedActive = [...cData.activeList].sort((a, b) => {
+    if (!!a.waitingCoop !== !!b.waitingCoop) return a.waitingCoop ? 1 : -1;
     if (a.id === pinnedCid && b.id !== pinnedCid) return -1;
     if (b.id === pinnedCid && a.id !== pinnedCid) return 1;
     return 0;
   });
+  const activeWorkCount = orderedActive.filter(x => !x.waitingCoop).length;
 
   const activeHtml = orderedActive.length
     ? orderedActive.map(c => {
+        if (c.waitingCoop) {
+          return `
+            <div class="item-box" style="padding:7px 10px; opacity:.82;">
+              <div class="item-top" style="margin-bottom:0;">
+                <b>${esc(c.name)} <span class="badge">${esc(c.grade || '?')}</span></b>
+                <span class="badge ok">ממתין לסגירה</span>
+              </div>
+            </div>
+          `;
+        }
         const isPinned = c.id === pinnedCid;
         const manMods = getManualContractMods()[c.id] || {};
         const manShip = manMods.SHIPPING_CAPACITY ?? 1;
@@ -272,7 +284,7 @@ export function renderTabContracts(plan) {
           ? `<div style="margin-top:6px"><div class="sub" style="margin-bottom:2px"><b>מחקרים מומלצים בחוזה:</b></div>${renderResearchRows(cRes, 'אין כרגע מחקר משתלם בתקציב החוזה.', cNext, c.researchPlan?.totalSpent || 0)}</div>`
           : '';
 
-        const pinBtn = orderedActive.length > 1
+        const pinBtn = activeWorkCount > 1
           ? `<button type="button" class="btn btn-sm btn-ghost btn-pin-contract" data-cid="${esc(c.id)}" style="${isPinned ? 'border-color:var(--acc);color:#b8cbff;background:#1e2a4a;' : ''}">${isPinned ? '📌 עובד עליו עכשיו' : '📌 הצמד לראש'}</button>`
           : '';
         return `
