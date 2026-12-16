@@ -117,7 +117,10 @@ export function getContractModifiers(localContract, backup, serverContracts = []
   if (manCid && typeof manCid === 'object') {
     for (const [dim, val] of Object.entries(manCid)) {
       const nv = Number(val);
-      if (nv > 0 && nv !== 1) rawMods.push({ dimension: dim, value: nv });
+      if (nv > 0 && nv !== 1) {
+        rawMods = rawMods.filter(m => m?.dimension !== dim);
+        rawMods.push({ dimension: dim, value: nv });
+      }
     }
   }
 
