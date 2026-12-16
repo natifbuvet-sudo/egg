@@ -446,9 +446,11 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       cInfra = planInfrastructure(cPhys);
       boostPlan = planContractBoosts(b, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, csRaw, boostPool, homePhys);
       const hasIhrArt = (art?.setIHR || []).some(x => x.rawName === 'THE_CHALICE' || x.rawName === 'TACHYON_DEFLECTOR' || x.rawName === 'DILITHIUM_MONOCLE');
+      const offlineBeatsActive = !!(cPhys && cPhys.lunarMult > cPhys.maxRCB && !(cResPlan?.affordableList?.length > 0));
       const isLeavingWithTachyon = boostPlan?.stage === 'ACTIVE_HATCHERY_BOOST' ||
-        boostPlan?.stage === 'FILL_HABS' ||
-        (boostPlan?.stage === 'RESEARCH' && boostPlan?.combo?.length > 0 && !boostPlan.combo.some(x => x.cat === 'mirror' || x.cat === 'feed') && !(cResPlan?.affordableList?.length > 0));
+        (boostPlan?.stage === 'FILL_HABS' && (boostPlan?.combo?.length || 0) > 0) ||
+        (boostPlan?.stage === 'RESEARCH' && (boostPlan?.combo?.length || 0) > 0 && !boostPlan.combo.some(x => x.cat === 'mirror' || x.cat === 'feed') && !(cResPlan?.affordableList?.length > 0)) ||
+        offlineBeatsActive;
       const artStage = cPhys.habPct >= 80
         ? 'prod'
         : isLeavingWithTachyon

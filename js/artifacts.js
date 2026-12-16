@@ -507,7 +507,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
         return (itB.earnMultBase * itB.awayMult) - (itA.earnMultBase * itA.awayMult);
       });
     const order = stage === 'research'
-      ? ['TACHYON_DEFLECTOR', 'PUZZLE_CUBE', ...earnOrderRes, 'SHIP_IN_A_BOTTLE']
+      ? ['TACHYON_DEFLECTOR', ...earnOrderRes, 'PUZZLE_CUBE', 'SHIP_IN_A_BOTTLE']
       : stage === 'ihr'
         ? ['TACHYON_DEFLECTOR', 'THE_CHALICE', 'DILITHIUM_MONOCLE', ...earnOrderAway, 'SHIP_IN_A_BOTTLE']
         : ['TACHYON_DEFLECTOR', 'QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'ORNATE_GUSSET', 'THE_CHALICE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'PUZZLE_CUBE'];
@@ -648,7 +648,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
       const gotDef = tryPushContract(c.id, 'TACHYON_DEFLECTOR');
       if (!gotDef) tryPushContract(c.id, 'SHIP_IN_A_BOTTLE');
       const core = c.stage === 'research'
-        ? ['PUZZLE_CUBE', ...getDynEarnCore(c, false)]
+        ? getDynEarnCore(c, false)
         : c.stage === 'ihr'
           ? ['THE_CHALICE', 'DILITHIUM_MONOCLE']
           : ['QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'ORNATE_GUSSET', 'THE_CHALICE'];
@@ -662,7 +662,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     for (const c of orderedContracts) {
       const isAway = c.stage === 'ihr';
       const fill = c.stage === 'research'
-        ? ['SHIP_IN_A_BOTTLE']
+        ? ['PUZZLE_CUBE', 'SHIP_IN_A_BOTTLE']
         : isAway
           ? [...getDynEarnCore(c, true), 'SHIP_IN_A_BOTTLE']
           : [...getDynEarnCore(c, false), 'PUZZLE_CUBE', 'SHIP_IN_A_BOTTLE'];
