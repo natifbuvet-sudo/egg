@@ -27,7 +27,16 @@
     .live-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--ok); margin-inline-end:6px; vertical-align:middle; box-shadow:0 0 6px var(--ok); }
     .live-dot.mid { background:var(--warn); box-shadow:0 0 6px var(--warn); }
     .live-dot.stale { background:var(--err); box-shadow:0 0 6px var(--err); }
-    .pills { display:flex; flex-wrap:nowrap; overflow-x:auto; gap:5px; margin-bottom:9px; padding-bottom:2px; scrollbar-width:none; } @media (min-width:641px){ .pills { flex-wrap:wrap; overflow-x:visible; } } .pills::-webkit-scrollbar { display:none; } .pill { white-space:nowrap; flex-shrink:0; display:inline-flex; align-items:center; gap:3px; } .pill-bar { display:inline-block; width:36px; height:4px; background:var(--s2); border-radius:999px; overflow:hidden; vertical-align:middle; margin-inline-start:4px; } .pill-bar > i { display:block; height:100%; background:var(--ok); } .pill-bar > i.warn { background:var(--y); } .pill-bar > i.err { background:var(--err); }
+    .pills-stack { display:flex; flex-direction:column; gap:5px; margin-bottom:9px; }
+    .pills { display:flex; flex-wrap:nowrap; overflow-x:auto; gap:5px; padding-bottom:2px; scrollbar-width:none; } @media (min-width:641px){ .pills { flex-wrap:wrap; overflow-x:visible; } } .pills::-webkit-scrollbar { display:none; } .pill { white-space:nowrap; flex-shrink:0; display:inline-flex; align-items:center; gap:3px; }
+    .art-chips { display:inline-flex; flex-wrap:wrap; gap:4px; vertical-align:middle; }
+    .art-chip { display:inline-flex; align-items:center; gap:4px; padding:2px 7px; border-radius:7px; font-size:.75rem; font-weight:600; border:1px solid var(--line); background:var(--s2); color:var(--ink); }
+    .art-chip.art-rare { border-color:#3b82f6; background:rgba(59,130,246,.14); color:#93c5fd; }
+    .art-chip.art-epic { border-color:#a855f7; background:rgba(168,85,247,.16); color:#d8b4fe; }
+    .art-chip.art-leg { border-color:#f59e0b; background:rgba(245,158,11,.16); color:#fde68a; }
+    .art-chip .st-tag { font-size:.67rem; padding:0 4px; border-radius:4px; background:rgba(255,255,255,.08); color:var(--ink); font-weight:500; }
+    .art-chip .st-empty { opacity:.45; font-size:.68rem; }
+    .cd-timer { font-variant-numeric:tabular-nums; } .pill-bar { display:inline-block; width:36px; height:4px; background:var(--s2); border-radius:999px; overflow:hidden; vertical-align:middle; margin-inline-start:4px; } .pill-bar > i { display:block; height:100%; background:var(--ok); } .pill-bar > i.warn { background:var(--y); } .pill-bar > i.err { background:var(--err); }
     .pill { background:var(--s); border:1px solid var(--line); border-radius:999px; padding:3px 9px; font-size:.76rem; color:var(--mut); }
     .pill b { color:var(--ink); }
     .tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; margin-bottom:10px; position:sticky; top:0; background:rgba(13,17,26,.94); backdrop-filter:blur(6px); padding:5px 0; z-index:10; }
@@ -87,6 +96,7 @@
     <header>
       <h1>Egg Inc V2 <span class="ver">V2.0</span></h1>
       <div style="display:flex; gap:6px; align-items:center;">
+        <button class="btn-sm btn-ghost" id="btn-notif" title="התראות דפדפן כשהספינות חוזרות">🔔 התראות</button>
         <button class="btn-sm btn-ghost" id="btn-ref" title="רענן עכשיו">↻ רענן</button>
         <button class="btn-sm btn-ghost" id="btn-eid" title="החלף / ערוך EID">EID</button>
       </div>
