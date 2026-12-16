@@ -21,6 +21,51 @@ function hrs(sec) {
   return `${(s / 86400).toFixed(1)} ימים`;
 }
 
+function fmtClock(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  if (s <= 0) return 'מוכן!';
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = s % 60;
+  const pad = n => String(n).padStart(2, '0');
+  if (d > 0) return `${d}d ${pad(h)}:${pad(m)}`;
+  if (h > 0) return `${h}:${pad(m)}:${pad(ss)}`;
+  return `${pad(m)}:${pad(ss)}`;
+}
+
+function countdownSpan(endMs, doneText = 'מוכן!', notifyTitle = '', notifyKey = '') {
+  const rem = Math.max(0, (endMs - Date.now()) / 1000);
+  const txt = rem <= 0 ? doneText : fmtClock(rem);
+  const attrs = `data-cd-end="${Math.round(endMs)}" data-cd-done="${esc(doneText)}"${notifyTitle ? ` data-cd-notify="${esc(notifyTitle)}"` : ''}${notifyKey ? ` data-cd-key="${esc(notifyKey)}"` : ''}`;
+  return `<span class="cd-timer" ${attrs}>${esc(txt)}</span>`;
+}
+
+function artRarityCls(rar) {
+  if (rar === 'LEGENDARY' || rar === 3) return 'art-leg';
+  if (rar === 'EPIC' || rar === 2) return 'art-epic';
+  if (rar === 'RARE' || rar === 1) return 'art-rare';
+  return '';
+}
+
+function renderArtChips(items, emptyTxt = 'לא מורכב כלום') {
+  if (!items || !items.length) return `<span class="sub">${esc(emptyTxt)}</span>`;
+  return `<span class="art-chips">${items.map(x => {
+    const cls = artRarityCls(x.rarity);
+    let label = x.baseName || x.name || x.title || '';
+    let stHtml = '';
+    const full = String(x.name || '');
+    const m = full.match(/^(.*?)\s*\[([^\]]+)\]$/);
+    if (m) {
+      if (!x.baseName) label = m[1].trim();
+      const parts = m[2].split(',').map(s => s.trim()).filter(Boolean);
+      stHtml = parts.map(st => `<span class="st-tag">${esc(st)}</span>`).join('');
+    }
+    const emptyDots = x.emptySlots > 0 ? `<span class="st-empty" title="${x.emptySlots} סלוטים ריקים">${'○'.repeat(x.emptySlots)}</span>` : '';
+    return `<span class="art-chip ${cls}">${esc(label)}${stHtml}${emptyDots}</span>`;
+  }).join('')}</span>`;
+}
+
 function barHtml(pct, cls = '', sm = false) {
   const w = Math.max(0, Math.min(100, Number(pct) || 0)).toFixed(1);
   return `<div class="prog-bar${sm ? ' sm' : ''}"><div class="prog-fill ${cls}" style="width:${w}%"></div></div>`;
@@ -111,8 +156,26 @@ function setPinnedContract(cid) {
   } catch (_) {}
 }
 
+function getSavedTab() {
+  try {
+    const t = localStorage.getItem('egg_v2_tab') || 'home';
+    return ['home', 'contracts', 'ships', 'econ'].includes(t) ? t : 'home';
+  } catch (_) { return 'home'; }
+}
+function setSavedTab(t) {
+  try { localStorage.setItem('egg_v2_tab', t); } catch (_) {}
+}
+function getNotifEnabled() {
+  try { return localStorage.getItem('egg_v2_notif') === '1'; } catch (_) { return false; }
+}
+function setNotifEnabled(v) {
+  try { localStorage.setItem('egg_v2_notif', v ? '1' : '0'); } catch (_) {}
+}
+
 let lastState = null;
-let activeTab = 'home';
+let stateLoadedAtMs = Date.now();
+let activeTab = getSavedTab();
+const notifiedKeys = new Set();
 
 export function renderTabHome(plan, state) {
   const hero = plan.actions[0];
@@ -139,17 +202,22 @@ export function renderTabHome(plan, state) {
   const ha = plan.homeArtCheck;
   const haBanner = ha
     ? (() => {
-        const eqN = (ha.equipped || []).map(x => x.name).join(' + ') || 'לא מורכב כלום';
-        const recN = (ha.recommended || []).map(x => x.name).join(' + ');
-        const offN = (ha.offlineSet || []).map(x => x.name).join(' + ');
+        const eqChips = renderArtChips(ha.equipped, 'לא מורכב כלום');
+        const recChips = (ha.recommended || []).length ? renderArtChips(ha.recommended, '') : '';
+        const offChips = (ha.offlineSet || []).length ? renderArtChips(ha.offlineSet, '') : '';
         const ho = getHomeOffline();
         const hoBtn = `<button type="button" class="btn btn-sm btn-ghost btn-home-offline" style="${ho ? 'border-color:var(--acc);color:#b8cbff;background:#1e2a4a;' : ''}">${ho ? '🌙 ראשית באופליין: פעיל' : '🌙 חווה ראשית באופליין'}</button>`;
         return `<div class="banner ${ha.needsChange ? 'warn' : 'do'}" style="margin-bottom:8px; padding:7px 9px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:3px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
             <b>ארטיפקטים בחווה: ${ha.needsChange ? `מומלץ להחליף (${esc(ha.modeLabel)})` : 'סט תקין ✓'}</b>
             ${hoBtn}
           </div>
-          <small>מורכב: ${esc(eqN)}${ha.needsChange && recN ? `<br>מומלץ: <b>${esc(recN)}</b>` : ''}${ha.allocNote ? `<br>${esc(ha.allocNote)}` : ''}${offN ? `<br>לאופליין / מעבר לחוזה: ${esc(offN)}` : ''}</small>
+          <div style="display:flex;flex-direction:column;gap:4px;font-size:.77rem;color:var(--mut);">
+            <div>מורכב: ${eqChips}</div>
+            ${ha.needsChange && recChips ? `<div>מומלץ: ${recChips}</div>` : ''}
+            ${ha.allocNote ? `<div>${esc(ha.allocNote)}</div>` : ''}
+            ${offChips ? `<div>לאופליין / מעבר לחוזה: ${offChips}</div>` : ''}
+          </div>
         </div>`;
       })()
     : '';
@@ -268,12 +336,16 @@ export function renderTabContracts(plan) {
           : '';
 
         const as = c.artSet;
-        const eqNames = (as?.equipped || []).map(x => x.name).join(' + ') || 'לא מורכב כלום';
-        const recNames = (as?.recommended || []).map(x => x.name).join(' + ');
+        const eqChips = renderArtChips(as?.equipped, 'לא מורכב כלום');
+        const recChips = (as?.recommended || []).length ? renderArtChips(as.recommended, '') : '';
         const artBlock = as
           ? `<div class="banner ${as.needsChange ? 'warn' : 'do'}" style="margin:6px 0; padding:6px 8px;">
-              <b>ארטיפקטים: ${as.needsChange ? 'מומלץ להחליף' : 'סט תקין ✓'}</b>
-              <small>מורכב: ${esc(eqNames)}${as.needsChange && recNames ? `<br>מומלץ: <b>${esc(recNames)}</b>` : ''}${as.allocNote ? `<br>${esc(as.allocNote)}` : ''}</small>
+              <b style="margin-bottom:4px;">ארטיפקטים: ${as.needsChange ? 'מומלץ להחליף' : 'סט תקין ✓'}</b>
+              <div style="display:flex;flex-direction:column;gap:4px;font-size:.77rem;color:var(--mut);">
+                <div>מורכב: ${eqChips}</div>
+                ${as.needsChange && recChips ? `<div>מומלץ: ${recChips}</div>` : ''}
+                ${as.allocNote ? `<div>${esc(as.allocNote)}</div>` : ''}
+              </div>
             </div>`
           : '';
 
@@ -392,13 +464,16 @@ export function renderTabShipsArt(plan) {
   const sh = plan.ships;
   const ar = plan.art;
 
-  const activeMissions = (sh.activeMissions || []).map(m => {
+  const activeMissions = (sh.activeMissions || []).map((m, idx) => {
     const ready = m.leftSec <= 0;
+    const endMs = stateLoadedAtMs + (Number(m.leftSec) || 0) * 1000;
+    const nKey = `ship:${m.ship || idx}:${Math.round(endMs / 10000)}`;
+    const nMsg = `הספינה ${m.ship || ''} (${m.duration || ''}) חזרה ומוכנה לאיסוף!`;
     return `
       <div class="item-box" style="padding:6px 9px; margin-bottom:5px;">
         <div class="item-top">
           <span><b>${esc(m.ship || '')}</b> <small class="sub">(${esc(m.duration || '')})</small></span>
-          <b>${ready ? '<span class="badge ok">מוכן לאיסוף!</span>' : hrs(m.leftSec)}</b>
+          <b>${ready ? '<span class="badge ok">מוכן לאיסוף!</span>' : countdownSpan(endMs, 'מוכן לאיסוף!', nMsg, nKey)}</b>
         </div>
         ${ready ? barHtml(100, '', true) : ''}
       </div>
@@ -427,18 +502,17 @@ export function renderTabShipsArt(plan) {
       })()
     : '<div class="sub">כל הספינות פתוחות!</div>';
 
-  const formatSet = items => (items || []).map(x => `${x.name || x.title || ''} ${x.tierLabel || x.tier || ''}${x.rarityLabel || ''}`.trim()).filter(Boolean).join(' + ') || 'אין במלאי';
   const loadouts = [
     ['פסיבי (כרגע / יציאה)', ar.setPassiveHome],
     ['פרסטיז׳ פעיל', ar.setActivePrestige],
     ['לונאר (Away)', ar.setLunar],
     ['רחפנים (GE)', ar.setDrones]
-  ].map(([lbl, items]) => `<div class="row-kv"><span>${lbl}</span><b>${esc(formatSet(items))}</b></div>`).join('');
+  ].map(([lbl, items]) => `<div class="row-kv" style="flex-wrap:wrap;"><span>${lbl}</span><span>${renderArtChips(items, 'אין במלאי')}</span></div>`).join('');
 
   const missingArts = (ar.missingKeyArts || []).filter(x => x.isMissing).map(x => `${x.n} (${x.ship})`).join(' • ');
   const ha = plan.homeArtCheck;
-  const eqN = (ha?.equipped || []).map(x => x.name).join(' + ') || 'לא מורכב כלום';
-  const recN = (ha?.recommended || []).map(x => x.name).join(' + ');
+  const eqShipsChips = renderArtChips(ha?.equipped, 'לא מורכב כלום');
+  const recShipsChips = (ha?.recommended || []).length ? renderArtChips(ha.recommended, '') : '';
 
   const optLines = [];
   if (ar.canSocketNow) optLines.push(`סלוטים ריקים לשבץ אבנים: ${(ar.emptyEquippedDetails || []).join(', ')}`);
@@ -468,8 +542,11 @@ export function renderTabShipsArt(plan) {
     <div class="card">
       <h3>סטים מומלצים לארטיפקטים</h3>
       ${ha ? `<div class="banner ${ha.needsChange ? 'warn' : 'do'}" style="margin-bottom:8px; padding:7px 9px;">
-        <b>מורכב כרגע בחווה: ${ha.needsChange ? 'מומלץ להחליף' : 'סט תקין ✓'}</b>
-        <small>${esc(eqN)}${ha.needsChange && recN ? `<br>מומלץ (${esc(ha.modeLabel)}): <b>${esc(recN)}</b>` : ''}</small>
+        <b style="margin-bottom:4px;">מורכב כרגע בחווה: ${ha.needsChange ? 'מומלץ להחליף' : 'סט תקין ✓'}</b>
+        <div style="display:flex;flex-direction:column;gap:4px;font-size:.77rem;color:var(--mut);">
+          <div>${eqShipsChips}</div>
+          ${ha.needsChange && recShipsChips ? `<div>מומלץ (${esc(ha.modeLabel)}): ${recShipsChips}</div>` : ''}
+        </div>
       </div>` : ''}
       ${loadouts}
       ${ar.prestigeStoneAdvice ? `<div class="sub" style="margin-top:6px"><b>אבנים:</b> ${esc(ar.prestigeStoneAdvice)}</div>` : ''}
@@ -574,19 +651,23 @@ function renderAll(state) {
         : '<span class="pill" style="border-color:rgba(74,222,128,.4); color:var(--ok)">✓ ארטיפקטים</span>')
     : '';
   const pillsHtml = `
-    <div class="pills">
-      ${evPills}
-      <span class="pill">💰 <b>${fmt(p.cash)}</b></span>
-      <span class="pill">🥚 ${esc(ep.nextName || ep.curName)} <b>${ep.pct.toFixed(0)}%</b>${miniBar(ep.pct)}</span>
-      <span class="pill">${p.fuelDivertFrac > 0 ? '⛽' : '🚚'} <b>${p.rawShipUtilPct.toFixed(0)}%</b>${miniBar(p.rawShipUtilPct, shipCls)}</span>
-      <span class="pill">🏠 <b>${p.habPct.toFixed(0)}%</b>${miniBar(p.habPct, habCls)}</span>
-      <span class="pill">✨ Prestige: <b>+${fmt(pr.unclaimedSE)}</b> (${pr.gainPct.toFixed(0)}%)</span>
-      ${artPill}
-      <span class="pill"><b>${esc(p.farmerRole)}</b> (${fmt(p.ebPercent)}%)</span>
-      <span class="pill">SE: <b>${fmt(se)}</b></span>
-      <span class="pill">PE: <b>${pe}</b></span>
-      <span class="pill">EoT: <b>${v.totalEoT}/490</b></span>
-      <span class="pill">GE: <b>${fmt(plan.epicGE.availGE)}</b></span>
+    <div class="pills-stack">
+      <div class="pills">
+        <span class="pill">💰 <b>${fmt(p.cash)}</b></span>
+        <span class="pill">🥚 ${esc(ep.nextName || ep.curName)} <b>${ep.pct.toFixed(0)}%</b>${miniBar(ep.pct)}</span>
+        <span class="pill">${p.fuelDivertFrac > 0 ? '⛽' : '🚚'} <b>${p.rawShipUtilPct.toFixed(0)}%</b>${miniBar(p.rawShipUtilPct, shipCls)}</span>
+        <span class="pill">🏠 <b>${p.habPct.toFixed(0)}%</b>${miniBar(p.habPct, habCls)}</span>
+        <span class="pill">✨ Prestige: <b>+${fmt(pr.unclaimedSE)}</b> (${pr.gainPct.toFixed(0)}%)</span>
+        ${artPill}
+      </div>
+      <div class="pills">
+        ${evPills}
+        <span class="pill"><b>${esc(p.farmerRole)}</b> (${fmt(p.ebPercent)}%)</span>
+        <span class="pill">SE: <b>${fmt(se)}</b></span>
+        <span class="pill">PE: <b>${pe}</b></span>
+        <span class="pill">EoT: <b>${v.totalEoT}/490</b></span>
+        <span class="pill">GE: <b>${fmt(plan.epicGE.availGE)}</b></span>
+      </div>
     </div>
   `;
 
@@ -622,6 +703,7 @@ function renderAll(state) {
     btn.onclick = () => {
       const prevWasContracts = activeTab === 'contracts';
       activeTab = btn.dataset.tab;
+      setSavedTab(activeTab);
       const nowIsContracts = activeTab === 'contracts';
       if (lastState && prevWasContracts !== nowIsContracts) {
         renderAll(lastState);
@@ -737,6 +819,37 @@ function updateBackupBar() {
   }
 }
 
+function updateLiveCountdowns() {
+  if (typeof document === 'undefined') return;
+  const now = Date.now();
+  const notifOn = getNotifEnabled() && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+  for (const el of document.querySelectorAll('.cd-timer[data-cd-end]')) {
+    const endMs = Number(el.dataset.cdEnd || 0);
+    const remSec = (endMs - now) / 1000;
+    if (remSec <= 0) {
+      el.textContent = el.dataset.cdDone || 'מוכן!';
+      el.classList.add('badge', 'ok');
+      const nMsg = el.dataset.cdNotify;
+      const nKey = el.dataset.cdKey || nMsg;
+      if (notifOn && nMsg && !notifiedKeys.has(nKey)) {
+        notifiedKeys.add(nKey);
+        try { new Notification('Egg Inc V2', { body: nMsg }); } catch (_) {}
+      }
+    } else {
+      el.textContent = fmtClock(remSec);
+    }
+  }
+}
+
+function syncNotifBtn() {
+  const btn = $('btn-notif');
+  if (!btn) return;
+  const ok = getNotifEnabled() && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+  btn.textContent = ok ? '🔔 התראות פעילות' : '🔔 התראות';
+  btn.style.borderColor = ok ? 'var(--ok)' : '';
+  btn.style.color = ok ? 'var(--ok)' : '';
+}
+
 async function runLoad(silent = false) {
   const eid = $('eid').value.trim();
   if (!eid || isBusy) return;
@@ -747,12 +860,15 @@ async function runLoad(silent = false) {
   if (!silent) $('app').innerHTML = '<div class="card">טוען נתונים מהשרת ומחשב המלצות...</div>';
   try {
     const state = await loadAccountState(eid);
+    stateLoadedAtMs = Date.now();
     nextPollAt = Date.now() + 20000;
     renderAll(state);
+    updateLiveCountdowns();
     if (!pollTimer) {
       pollTimer = setInterval(() => {
         if (document.hidden) return;
         updateBackupBar();
+        updateLiveCountdowns();
         const ae = document.activeElement;
         const editing = ae && $('app')?.contains(ae) && /INPUT|SELECT/.test(ae.tagName);
         if (!editing && nextPollAt && Date.now() >= nextPollAt) runLoad(true);
@@ -776,6 +892,18 @@ if (typeof document !== 'undefined') {
     bar.style.display = open ? 'flex' : 'none';
     if (open) $('eid')?.focus();
   };
+  syncNotifBtn();
+  $('btn-notif')?.addEventListener('click', async () => {
+    if (typeof Notification === 'undefined') return;
+    if (getNotifEnabled() && Notification.permission === 'granted') {
+      setNotifEnabled(false);
+      syncNotifBtn();
+      return;
+    }
+    const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    setNotifEnabled(perm === 'granted');
+    syncNotifBtn();
+  });
   $('btn-eid')?.addEventListener('click', toggleEidBar);
   $('btn-ref')?.addEventListener('click', () => runLoad(false));
   $('go').onclick = () => { hideEidBar(); runLoad(false); };
