@@ -287,6 +287,9 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
         lastNext.to = best.L + 1;
         lastNext.count++;
         lastNext.cost += best.price;
+        const needed = Math.max(0, lastNext.cost - remCash);
+        lastNext.activeWaitMins = physics.activeIncomePerSec > 0 ? needed / (physics.activeIncomePerSec * 60) : Infinity;
+        lastNext.idleWaitMins = physics.idleIncomePerSec > 0 ? needed / (physics.idleIncomePerSec * 60) : Infinity;
       } else {
         if (nextOutOfBudget.length >= 5) break;
         const needed = Math.max(0, best.price - remCash);
