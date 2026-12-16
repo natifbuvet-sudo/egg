@@ -467,7 +467,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       if (!c.coopIdentifier) nextStep = 'הצטרף לקו-אופ דרך קוד קבוצה פעילה (Discord / Reddit)';
       else if (boostPlan.stage === 'ACTIVE_HATCHERY_BOOST' || boostPlan.stage === 'ACTIVE_EARNINGS_BOOST') nextStep = boostPlan.summary;
       else if (boostPlan.unclaimedTokens > 0) nextStep = `אסוף ${boostPlan.unclaimedTokens} טוקנים בחווה ואז: ${boostPlan.summary}`;
-      else if (cPhys.shipBottleneck) nextStep = `שחרר משלוחים (${cPhys.rawShipUtilPct.toFixed(0)}%) — ${describeVehUpgrade(cFarm, cPhys, backup)}`;
+      else if (cPhys.shipBottleneck) nextStep = `שחרר משלוחים (${cPhys.rawShipUtilPct.toFixed(0)}%) — ${describeVehUpgrade(cFarm, cPhys, b)}`;
       else if (cResPlan.affordableList.length > 0) nextStep = `שדרג ${cResPlan.totalLevelsBought} רמות מחקר בחוזה (${cResPlan.affordableList[0].r.name}...)`;
       else nextStep = boostPlan.summary;
     } else if (waitingCoop) {
