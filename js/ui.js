@@ -203,7 +203,9 @@ export function renderTabContracts(plan) {
 
   const activeHtml = cData.activeList.length
     ? cData.activeList.map(c => {
-        const manShip = getManualContractMods()[c.id]?.SHIPPING_CAPACITY ?? 1;
+        const manMods = getManualContractMods()[c.id] || {};
+        const manShip = manMods.SHIPPING_CAPACITY ?? 1;
+        const manRes = manMods.RESEARCH_COST ?? 1;
         const coopPctTxt = c.liveCoop
           ? (c.liveCoop.pctDone >= 10 ? c.liveCoop.pctDone.toFixed(0) : c.liveCoop.pctDone >= 1 ? c.liveCoop.pctDone.toFixed(1) : c.liveCoop.pctDone > 0 ? (c.liveCoop.pctDone < 0.01 ? '<0.01' : c.liveCoop.pctDone.toFixed(2)) : '0')
           : '0';
@@ -258,13 +260,23 @@ export function renderTabContracts(plan) {
               ${cResHtml}
               <details style="margin-top:6px">
                 <summary style="cursor:pointer; color:var(--mut); font-size:.75rem;">הגדרות מתקדמות לחוזה</summary>
-                <div class="sub" style="margin-top:4px; display:flex; align-items:center; gap:6px;">
+                <div class="sub" style="margin-top:4px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                   <span>מודיפייר משלוח ידני:</span>
-                  <select class="cmod-ship" data-cid="${esc(c.id)}" style="padding:2px 6px; font-size:.76rem;">
+                  <select class="cmod-ship cmod-sel" data-cid="${esc(c.id)}" data-dim="SHIPPING_CAPACITY" style="padding:2px 6px; font-size:.76rem;">
                     <option value="1" ${manShip === 1 ? 'selected' : ''}>רגיל (1x)</option>
                     <option value="0.5" ${manShip === 0.5 ? 'selected' : ''}>חצי (0.5x)</option>
                     <option value="0.25" ${manShip === 0.25 ? 'selected' : ''}>רבע (0.25x)</option>
                     <option value="2" ${manShip === 2 ? 'selected' : ''}>כפול (2x)</option>
+                  </select>
+                </div>
+                <div class="sub" style="margin-top:4px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <span>מודיפייר עלות מחקר ידני:</span>
+                  <select class="cmod-res cmod-sel" data-cid="${esc(c.id)}" data-dim="RESEARCH_COST" style="padding:2px 6px; font-size:.76rem;">
+                    <option value="1" ${manRes === 1 ? 'selected' : ''}>רגיל (1x)</option>
+                    <option value="0.5" ${manRes === 0.5 ? 'selected' : ''}>הנחה 50% (0.5x)</option>
+                    <option value="2" ${manRes === 2 ? 'selected' : ''}>כפול (2x)</option>
+                    <option value="3" ${manRes === 3 ? 'selected' : ''}>פי 3 (3x)</option>
+                    <option value="4" ${manRes === 4 ? 'selected' : ''}>פי 4 (4x)</option>
                   </select>
                 </div>
               </details>
@@ -590,12 +602,17 @@ function renderAll(state) {
     };
   }
 
-  for (const sel of $('app').querySelectorAll('.cmod-ship')) {
+  for (const sel of $('app').querySelectorAll('.cmod-sel')) {
     sel.onchange = () => {
       const cur = getManualContractMods();
+      const cid = sel.dataset.cid;
+      const dim = sel.dataset.dim || 'SHIPPING_CAPACITY';
       const val = Number(sel.value);
-      cur[sel.dataset.cid] = val === 1 ? undefined : { SHIPPING_CAPACITY: val };
-      if (!cur[sel.dataset.cid]) delete cur[sel.dataset.cid];
+      const entry = { ...(cur[cid] || {}) };
+      if (val === 1) delete entry[dim];
+      else entry[dim] = val;
+      if (Object.keys(entry).length) cur[cid] = entry;
+      else delete cur[cid];
       localStorage.setItem('egg_v2_cmods', JSON.stringify(cur));
       if (lastState) renderAll(lastState);
     };
