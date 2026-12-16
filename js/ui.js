@@ -100,6 +100,17 @@ function setHomeOffline(val) {
   try { localStorage.setItem('egg_v2_home_offline', val ? '1' : '0'); } catch (_) {}
 }
 
+function getPinnedContract() {
+  try { return localStorage.getItem('egg_v2_pinned_contract') || ''; } catch (_) { return ''; }
+}
+
+function setPinnedContract(cid) {
+  try {
+    if (cid) localStorage.setItem('egg_v2_pinned_contract', cid);
+    else localStorage.removeItem('egg_v2_pinned_contract');
+  } catch (_) {}
+}
+
 let lastState = null;
 let activeTab = 'home';
 
@@ -201,8 +212,16 @@ export function renderTabContracts(plan) {
   const seasTarget = seas.earnedCS >= seas.peTargetCS ? seas.maxTargetCS : seas.peTargetCS;
   const seasPct = Math.min(100, (seas.earnedCS / Math.max(1, seasTarget)) * 100);
 
-  const activeHtml = cData.activeList.length
-    ? cData.activeList.map(c => {
+  const pinnedCid = getPinnedContract();
+  const orderedActive = [...cData.activeList].sort((a, b) => {
+    if (a.id === pinnedCid && b.id !== pinnedCid) return -1;
+    if (b.id === pinnedCid && a.id !== pinnedCid) return 1;
+    return 0;
+  });
+
+  const activeHtml = orderedActive.length
+    ? orderedActive.map(c => {
+        const isPinned = c.id === pinnedCid;
         const manMods = getManualContractMods()[c.id] || {};
         const manShip = manMods.SHIPPING_CAPACITY ?? 1;
         const manRes = manMods.RESEARCH_COST ?? 1;
@@ -218,6 +237,15 @@ export function renderTabContracts(plan) {
           : (c.coop ? `<div class="sub">קו-אופ: <b>${esc(c.coop)}</b></div>` : '<div class="sub">עדיין ללא קו-אופ</div>');
 
         const cp = c.physics;
+        const modLabels = {
+          EGG_VALUE: 'ערך ביצה', EARNINGS: 'הכנסות', EGG_LAYING_RATE: 'קצב הטלה',
+          SHIPPING_CAPACITY: 'משלוח', HAB_CAPACITY: 'קיבולת לולים', INTERNAL_HATCHERY_RATE: 'IHR',
+          AWAY_EARNINGS: 'אופליין', RESEARCH_COST: 'עלות מחקר', VEHICLE_COST: 'עלות רכבים', HAB_COST: 'עלות לולים'
+        };
+        const isBadMod = (dim, val) => (dim.endsWith('_COST') ? val > 1 : val < 1);
+        const modsBadges = (cp?.contractModifiers || []).length
+          ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin:4px 0;">${cp.contractModifiers.map(m => `<span class="badge ${isBadMod(m.dimension, m.value) ? 'y' : 'ok'}">${esc(modLabels[m.dimension] || m.dimension)} ×${m.value}</span>`).join('')}</div>`
+          : '';
         const physLine = cp
           ? `<div class="sub">כסף: <b>${fmt(cp.cash)}</b> • הטלה/משלוח: <b>${fmt(cp.layRatePerHour)}/${fmt(cp.shipCapPerHour)}</b> (${cp.rawShipUtilPct.toFixed(0)}%) • לולים: <b>${cp.habPct.toFixed(0)}%</b></div>`
           : '';
@@ -244,12 +272,19 @@ export function renderTabContracts(plan) {
           ? `<div style="margin-top:6px"><div class="sub" style="margin-bottom:2px"><b>מחקרים מומלצים בחוזה:</b></div>${renderResearchRows(cRes, 'אין כרגע מחקר משתלם בתקציב החוזה.', cNext, c.researchPlan?.totalSpent || 0)}</div>`
           : '';
 
+        const pinBtn = orderedActive.length > 1
+          ? `<button type="button" class="btn btn-sm btn-ghost btn-pin-contract" data-cid="${esc(c.id)}" style="${isPinned ? 'border-color:var(--acc);color:#b8cbff;background:#1e2a4a;' : ''}">${isPinned ? '📌 עובד עליו עכשיו' : '📌 הצמד לראש'}</button>`
+          : '';
         return `
-          <div class="item-box">
+          <div class="item-box" style="${isPinned ? 'border-color:var(--acc);' : ''}">
             <div class="item-top">
               <b>${esc(c.name)} <span class="badge">${esc(c.grade || '?')}</span></b>
-              <span class="badge ${c.waitingCoop ? 'ok' : c.hasPE ? 'y' : ''}">${c.waitingCoop ? 'ממתין לסגירה' : `${c.achieved}/${c.totGoals} יעדים`}</span>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                ${pinBtn}
+                <span class="badge ${c.waitingCoop ? 'ok' : c.hasPE ? 'y' : ''}">${c.waitingCoop ? 'ממתין לסגירה' : `${c.achieved}/${c.totGoals} יעדים`}</span>
+              </div>
             </div>
+            ${modsBadges}
             ${coopLine}
             <div class="sub" style="color:var(--ink); margin-top:4px;"><b>הבא:</b> ${esc(c.nextStep)}</div>
             ${!c.waitingCoop ? `
@@ -582,6 +617,14 @@ function renderAll(state) {
       }
       for (const b2 of $('app').querySelectorAll('.tab')) b2.classList.toggle('active', b2 === btn);
       for (const pn of $('app').querySelectorAll('.pane')) pn.classList.toggle('active', pn.id === `pane-${activeTab}`);
+    };
+  }
+
+  for (const btn of $('app').querySelectorAll('.btn-pin-contract')) {
+    btn.onclick = () => {
+      const cid = btn.dataset.cid;
+      setPinnedContract(getPinnedContract() === cid ? '' : cid);
+      if (lastState) renderAll(lastState);
     };
   }
 
