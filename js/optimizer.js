@@ -553,6 +553,14 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     actions.push({ prio: 99, sec: 'home', title: 'המשך לצבור מזומן ו-SE', detail: prestige.reason });
   }
 
+  const curSE = Number(b.game?.soulEggsD || b.game?.soulEggs || 0);
+  const hasPro = (b.game?.permitLevel || 0) >= 1;
+  const prestigeStrategy = (() => {
+    if (!hasPro || curSE < 1e14) return { id: 'single', label: 'Preload / Single-stige', reason: 'מתאים ל-EB התחלתי-בינוני או Standard Permit — עדיף למלא לולים עם טקיון ואז לבצע בוסט רווחים אחד.' };
+    if (curSE >= 1e16 && eggProg.curIdx >= 17) return { id: 'multistige', label: 'Multistige', reason: 'ב-SE גבוה (≥10q) על Universe עם Pro Permit, עדיף לבצע 2–4 ריצות קצרות בתוך בוסט 10 דק׳.' };
+    return { id: 'preload', label: 'Preload (מוכן למעבר ל-Multistige בקרוב)', reason: 'בנה אוכלוסייה גבוהה ב-Universe ואז הפעל סט רווחים + נוצה.' };
+  })();
+
   const lifetimeGESpent = Number(b.game?.goldenEggsSpent || b.stats?.goldenEggsSpent || b.stats?.lifetimeGeSpent || 0);
   const droneGeThreshold = {
     spent: lifetimeGESpent,
@@ -564,6 +572,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   return {
     homePhys,
     droneGeThreshold,
+    prestigeStrategy,
     art,
     homeArtCheck,
     homeResPlan,

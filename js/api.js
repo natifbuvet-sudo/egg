@@ -20,9 +20,24 @@ export async function getProtoRoot() {
 
 export async function getResearches() {
   if (researchesCache) return researchesCache;
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('egg_v2_researches_cache') : null;
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.data) && Date.now() - (parsed.ts || 0) < 3600 * 1000) {
+        researchesCache = parsed.data;
+        return researchesCache;
+      }
+    }
+  } catch (_) {}
   const res = await fetch(RESEARCHES_URL);
   if (!res.ok) throw new Error(`שגיאה בטעינת researches.json (${res.status})`);
   researchesCache = await res.json();
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('egg_v2_researches_cache', JSON.stringify({ ts: Date.now(), data: researchesCache }));
+    }
+  } catch (_) {}
   return researchesCache;
 }
 
@@ -402,12 +417,18 @@ export async function loadAccountState(eid) {
     }
   }
 
+  const staleFlags = {
+    periodicals: !(periodicals?.serverContracts?.length || Object.keys(periodicals?.events || {}).length),
+    coopStatuses: activeContracts.some(c => c.coopIdentifier) && Object.keys(coopStatuses || {}).length === 0
+  };
+
   return {
     fetchedAt: Math.floor(Date.now() / 1000),
     backup,
     researches,
     periodicals,
     archive,
-    coopStatuses
+    coopStatuses,
+    staleFlags
   };
 }

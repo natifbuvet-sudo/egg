@@ -164,7 +164,10 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
   const curShipLaunches = launchCounts[curShipKey] || 0;
   const missingLaunches = nextMeta ? Math.max(0, nextMeta.reqPrevLaunches - curShipLaunches) : 0;
   const missingSE = nextMeta ? Math.max(0, nextMeta.reqSE - curSE) : 0;
-  const estUnlockSec = missingLaunches * (SHIP_META[curShipKey]?.shortSecs || 0);
+  const ftlLv = Math.min(60, Number((g.epicResearch || []).find(e => e.id === 'afx_mission_time')?.level || 0));
+  const ftlMult = Math.max(0.4, 1 - 0.01 * ftlLv);
+  const effShortSec = Math.round((SHIP_META[curShipKey]?.shortSecs || 0) * ftlMult);
+  const estUnlockSec = missingLaunches * effShortSec;
 
   // Fuel breakdown for target ship
   const costMap = tMeta.fuels[durKey] || {};
@@ -187,6 +190,9 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
   const minLaunchesInTank = hasFuelTank && fuelBreakdown.length
     ? Math.min(...fuelBreakdown.map(fb => fb.launches))
     : 0;
+  const bottleneckFuel = hasFuelTank && fuelBreakdown.length
+    ? [...fuelBreakdown].sort((a, b) => a.launches - b.launches)[0]
+    : null;
   const totalMissingFuel = fuelBreakdown.reduce((s, fb) => s + fb.missingAmt, 0);
   const tankBlockedFull = hasFuelTank && totalMissingFuel > 0 && tankFreeSpace < totalMissingFuel;
 
@@ -456,6 +462,9 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
       freeSpace: tankFreeSpace,
       unrelatedFuel,
       minLaunchesInTank,
+    bottleneckFuel,
+    ftlMult,
+    effShortSec,
       maxEqualLaunches,
       tankBlockedFull,
       fuelBreakdown,

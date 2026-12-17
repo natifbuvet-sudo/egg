@@ -630,6 +630,13 @@ export function renderTabEconomy(plan, state) {
 }
 
 function renderAll(state) {
+  const openDetailsKeys = new Set();
+  if (typeof document !== 'undefined') {
+    for (const d of document.querySelectorAll('#app details[open]')) {
+      const k = d.querySelector('summary')?.textContent?.trim();
+      if (k) openDetailsKeys.add(k);
+    }
+  }
   lastState = state;
   const collegg = computeColleggtibles(state.backup, state.periodicals, getManualCollegg());
   const plan = buildOptimalNextSteps(state, { collegg, activeTab, homeOffline: getHomeOffline() });
@@ -695,6 +702,12 @@ function renderAll(state) {
   const stickyDot = $('tabs-backup-dot');
   if (stickyDot) {
     stickyDot.onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  if (openDetailsKeys.size && typeof document !== 'undefined') {
+    for (const d of document.querySelectorAll('#app details')) {
+      const k = d.querySelector('summary')?.textContent?.trim();
+      if (k && openDetailsKeys.has(k)) d.open = true;
+    }
   }
   syncStickyTabsState();
   updateBackupBar();
