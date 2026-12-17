@@ -396,6 +396,11 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
     else tokenStatus = `חסרים ${tokensNeeded - wTok - unclaimedTokens} טוקנים (יש ${wTok} בארנק${unclaimedTokens ? ` + ${unclaimedTokens} לאיסוף` : ''})`;
   }
 
+  const hasDili = (art?.setDilithium || []).length > 0 && !cPhys?.isEnl;
+  const hasTachCombo = combo.some(x => x.cat === 'tachyon' || x.cat === 'beacon');
+  if (hasDili && hasTachCombo && stage !== 'ACTIVE_HATCHERY_BOOST' && !detail.includes('Dilithium')) {
+    detail += ' | 1. הרכב סט Dilithium והפעל בוסט → 2. החלף ל-Chalice/Monocle/Life וצא.';
+  }
   return { stage, activeBoosts, combo, tokensNeeded, walletTokens: wTok, unclaimedTokens, tokenStatus, summary, detail };
 }
 
@@ -518,6 +523,12 @@ export function analyzeContracts(state, art, collegg, homePhys) {
         const sid = String(c.contract?.seasonId || k?.seasonId || '').toLowerCase();
         const isNewCS = sid.includes('2026') || sid.includes('fall_2025') || sid.includes('winter_2025') || sid.includes('winter_2026');
         return isNewCS ? 'חוקי Fall 2025+: ניקוד Teamwork של Deflector/SIAB מוגבל ל-T3C ושיתוף טוקנים לא משפיע על CS.' : '';
+      })(),
+      stoneBalanceAdvice: (() => {
+        if (!cPhys || cPhys.habPct < 80) return '';
+        if (cPhys.rawShipUtilPct >= 98) return 'איזון אבנים: המשלוחים חנוקים — החלף אבן Tachyon ל-Quantum.';
+        if (cPhys.rawShipUtilPct > 0 && cPhys.rawShipUtilPct < 80) return 'איזון אבנים: יש עודף משלוח — החלף אבן Quantum ל-Tachyon.';
+        return '';
       })(),
       nextStep
     };

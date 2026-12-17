@@ -277,7 +277,7 @@ export function getEquippedArtifactEffects(backup, farmIdx = 0, isVirt = false, 
       if (st.name === 'LIFE_STONE') eff.lifeStoneMult *= 1 + ((LIFE_M[slv] || 1) - 1) * mult;
       if (st.name === 'LUNAR_STONE') eff.lunarStoneMult *= 1 + ((LUNAR_M[slv] || 1) - 1) * mult;
       if (st.name === 'SHELL_STONE') eff.artifactEarningsMult *= 1 + ((SHELL_M[slv] || 1) - 1) * mult;
-      if (st.name === 'DILITHIUM_STONE') eff.dilithiumMult *= DILI_M[slv] || 1;
+      if (st.name === 'DILITHIUM_STONE' && !isEnl) eff.dilithiumMult *= DILI_M[slv] || 1;
       if (st.name === 'SOUL_STONE') eff.soulStonePts += (SOUL_P[slv] || 0) * mult;
       if (st.name === 'PROPHECY_STONE') eff.prophStonePts += (PROPH_P[slv] || 0) * mult;
       if (st.name === 'TERRA_STONE') eff.terraAdd += (TERRA_A[slv] || 0) * mult;
@@ -296,6 +296,16 @@ export function getEquippedArtifactEffects(backup, farmIdx = 0, isVirt = false, 
     if (sp.name === 'MERCURYS_LENS') eff.mercurysLensMult = Math.max(eff.mercurysLensMult, 1 + (lensVal(l, r) - 1) * mult);
     if (sp.name === 'PUZZLE_CUBE') eff.puzzleCubeMult = Math.min(eff.puzzleCubeMult, 1 - (1 - cubeVal(l, r)) * mult);
     if (sp.name === 'AURELIAN_BROOCH') eff.broochMult = Math.max(eff.broochMult, 1 + (broochVal(l, r) - 1) * mult);
+    if (sp.name === 'NEODYMIUM_MEDALLION') {
+      const medV = l === 'GREATER' ? (r === 'LEGENDARY' ? 2.3 : r === 'EPIC' ? 2.2 : r === 'RARE' ? 2.1 : 2.0) : l === 'NORMAL' ? (r === 'EPIC' ? 1.7 : r === 'RARE' ? 1.6 : 1.5) : l === 'LESSER' ? 1.25 : 1.1;
+      eff.medallionMult = Math.max(eff.medallionMult, 1 + (medV - 1) * mult);
+    }
+    if (sp.name === 'CARVED_RAINSTICK') {
+      // Wiki: base 70% bocks / 30% GE; rainstick modifier with Clarity scales additively as 1 - 0.3 / (1 + mod * mult)
+      const rainV = l === 'GREATER' ? ((r === 'EPIC' || r === 'LEGENDARY') ? 10 : 5) : l === 'NORMAL' ? 2 : l === 'LESSER' ? 1.5 : 1.2;
+      const effCashProb = isEnl ? (1 - 0.3 / (1 + (rainV - 1) * mult)) : Math.min(1, 0.7 * rainV);
+      eff.rainstickMult = Math.max(eff.rainstickMult, effCashProb / 0.7);
+    }
   }
 
   return eff;

@@ -732,6 +732,9 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     emptyEquippedDetails,
     socketableStones,
     canSocketNow: equippedEmptySlots > 0 && socketableStones.length > 0,
+    stoneSocketCostNote: (equippedEmptySlots > 0 && socketableStones.length > 0)
+      ? 'שים לב: עלות שיבוץ אבן = 5% מעלות הייצור של הארטיפקט + 10% מעלות הייצור של האבן.'
+      : '',
     setDilithium,
     potentialDilithiumMult,
     setPassiveHome,
