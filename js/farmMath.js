@@ -155,6 +155,8 @@ export function getEquippedArtifactEffects(backup, farmIdx = 0, isVirt = false, 
     gussetMult: 1, metronomeMult: 1, compassMult: 1, chaliceMult: 1,
     featherMult: 1, necklaceMult: 1, ankhMult: 1, lunarTotemMult: 1,
     mercurysLensMult: 1, puzzleCubeMult: 1, enlightenmentMult: 1, broochMult: 1,
+    medallionMult: 1,
+    rainstickMult: 1,
     bookBonus: 0, vialAdd: 0,
     tachyonStoneMult: 1, quantumStoneMult: 1, lifeStoneMult: 1,
     lunarStoneMult: 1, shellStoneMult: 1, soulStonePts: 0, prophStonePts: 0,
@@ -519,7 +521,7 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   const fvCoeff = isVirt ? 6 : (isContract && !isEnl ? 10 : (EGG_FV_COEFF[eggType] || 2));
   const accTricksMult = 1 + 0.05 * (elv.accounting_tricks || 0);
   const rcbFVTerm = Math.pow(Math.max(1, baseMaxRCB - 4), 0.25);
-  const hAwayFV = resIhrPerHab * silosOwned * (60 + 6 * siloCapLv);
+  const hAwayFV = resIhrPerHab * sharingEffHabs * silosOwned * (60 + 6 * siloCapLv);
 
   function calcFVForPop(p) {
     const pEff = Math.floor(0.8 * Math.min(p, shipPopCap) + 0.2 * p);
@@ -532,11 +534,51 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
 
   const baseIncomePerSec = baseIncomePerMin / 60;
   const eggActivePerSec = (baseIncomePerMin * maxRCB) / 60;
-  // Average active-play cash from drones (~0.33%-0.63% FV/min) + cash boxes & video ads (~1.0% FV/min)
+  const eggActiveBasePerSec = (effectiveShippedPerMin * baseEggVal * valMult * fvEbMult * evCashMult * videoDoublerMult * baseMaxRCB) / 60;
+  // Exact Wiki Drone Cash Model (egg-inc.fandom.com/wiki/Drones)
+  const farmValueBase = farmValue / Math.max(1, art.mercurysLensMult || 1);
   const droneRewardsLv = Math.min(20, elv.drone_rewards || 0);
-  const droneCashFactor = (0.000055 + 0.0000025 * droneRewardsLv) * (events.droneMultiplier || 1) * art.broochMult;
+  const droneM = 1 + 0.1 * droneRewardsLv;
+  const commonBandAvgFV = ((100 - 10 * droneM) * 0.0004 + (7 * droneM) * 0.002 + (3 * droneM) * 0.01) / 100;
+  const struggleS = (() => {
+    if (isVirt || estPopNow <= 100) return 0.1;
+    const pts = [
+      [100, 278], [200, 613], [500, 2.02e3], [1e3, 6.41e3], [2e3, 30.79e3], [5e3, 650.47e3],
+      [1e4, 14.59e6], [2e4, 561.84e6], [5e4, 116.19e9], [1e5, 7.98e12], [2e5, 591.05e12],
+      [5e5, 183.33e15], [1e6, 14.19e18], [2e6, 1.10e21], [5e6, 341.03e21], [1e7, 26.04e24],
+      [2e7, 1.95e27], [5e7, 542.62e27], [1e8, 38.16e30], [2e8, 2.68e33], [5e8, 732.89e33],
+      [1e9, 44.55e36], [2e9, 2.22e39], [5e9, 316.34e39], [11.34e9, 32.60e42]
+    ];
+    let expFV = pts[pts.length - 1][1];
+    if (estPopNow <= pts[0][0]) {
+      expFV = pts[0][1];
+    } else {
+      for (let i = 1; i < pts.length; i++) {
+        if (estPopNow <= pts[i][0]) {
+          const t = (Math.log(estPopNow) - Math.log(pts[i - 1][0])) / (Math.log(pts[i][0]) - Math.log(pts[i - 1][0]));
+          expFV = Math.exp(Math.log(pts[i - 1][1]) + t * (Math.log(pts[i][1]) - Math.log(pts[i - 1][1])));
+          break;
+        }
+      }
+    }
+    const R = expFV > 0 ? farmValueBase / expFV : 1e6;
+    if (R < 0.03) return 30;
+    if (R < 0.15) return 15;
+    if (R < 0.30) return 8;
+    if (R < 1) return 5;
+    if (R < 2) return 2;
+    if (R < 10) return 1;
+    if (R < 500) return 0.75;
+    if (R < 10000) return 0.5;
+    return 0.25;
+  })();
+  const dronesPerSecBase = (isVirt ? 102.7 : 154) / 3600;
+  const avgSharePerDrone = 0.92 * struggleS * commonBandAvgFV + 0.08 * Math.min(struggleS, 10) * 0.20;
+  const droneCashBasePerSec = dronesPerSecBase * 0.70 * avgSharePerDrone * farmValueBase * Math.sqrt(Math.max(1, baseMaxRCB)) * (events.droneMultiplier || 1);
+  const rainCashChanceMult = Math.min(1 / 0.70, art.rainstickMult || 1);
+  const droneCashPerSec = droneCashBasePerSec * (art.broochMult || 1) * (art.medallionMult || 1) * rainCashChanceMult * (art.mercurysLensMult || 1) * (Math.sqrt(Math.max(1, maxRCB)) / Math.sqrt(Math.max(1, baseMaxRCB)));
   const giftVideoCashFactor = 0.000055 * (events.giftMultiplier || 1) + 0.00011;
-  const activeBonusIncomePerSec = farmValue * (droneCashFactor + giftVideoCashFactor);
+  const activeBonusIncomePerSec = droneCashPerSec + farmValue * giftVideoCashFactor;
   const activeIncomePerSec = eggActivePerSec + activeBonusIncomePerSec;
   const idleIncomePerSec = (baseIncomePerMin * lunarMult) / 60;
   const eggIdx = isContract ? -1 : EGG_ORDER.indexOf(eggType);
@@ -594,6 +636,11 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
     activeIncomePerSec,
     idleIncomePerSec,
     farmValue,
+    eggActivePerSec,
+    eggActiveBasePerSec,
+    droneCashPerSec,
+    droneCashBasePerSec,
+    droneStruggleS: struggleS,
     nextEgg,
     nextEggName: nextEgg ? (EGG_NAMES[nextEgg] || nextEgg) : null,
     reqDiscoverFV,

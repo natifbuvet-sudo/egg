@@ -459,7 +459,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
             ? 'research'
             : 'prod';
       const equipped = art?.getEquippedForFarmIndex ? art.getEquippedForFarmIndex(fIdx) : [];
-      const recommended = art?.getContractSetFor ? art.getContractSetFor(cid, artStage, cPhys.baseMaxRCB) : [];
+      const recommended = art?.getContractSetFor ? art.getContractSetFor(cid, artStage, cPhys.baseMaxRCB, { eggBasePerSec: cPhys.eggActiveBasePerSec || 0, droneBasePerSec: cPhys.droneCashBasePerSec || 0 }) : [];
       const eqSig = equipped.map(x => `${x.rawName}:${x.score}`).sort().join('|');
       const recSig = recommended.map(x => `${x.rawName}:${x.score}`).sort().join('|');
       artSet = { stage: artStage, equipped, recommended, needsChange: !!(recommended.length && eqSig !== recSig) };
@@ -513,6 +513,12 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       boostPlan,
       artSet,
       liveCoop,
+      runCap: Math.min(Math.max(0, Number(k?.maxCoopSize || c.contract?.maxCoopSize || 0) - 1), 20),
+      csRulesNote: (() => {
+        const sid = String(c.contract?.seasonId || k?.seasonId || '').toLowerCase();
+        const isNewCS = sid.includes('2026') || sid.includes('fall_2025') || sid.includes('winter_2025') || sid.includes('winter_2026');
+        return isNewCS ? 'חוקי Fall 2025+: ניקוד Teamwork של Deflector/SIAB מוגבל ל-T3C ושיתוף טוקנים לא משפיע על CS.' : '';
+      })(),
       nextStep
     };
   });

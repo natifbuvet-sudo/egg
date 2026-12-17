@@ -151,6 +151,20 @@ function getMedallionMult(l, r) {
   if (l === 'LESSER') return 1.25;
   return 1.1;
 }
+function getRainstickCashMult(l, r) {
+  // Base cash drop chance is 70% (30% GE). Rainstick multiplies cash chance, capped at 100% (max 1.4286x).
+  let mult = 1.2;
+  if (l === 'GREATER') mult = (r === 'EPIC' || r === 'LEGENDARY') ? 10 : 5;
+  else if (l === 'NORMAL') mult = 2;
+  else if (l === 'LESSER') mult = 1.5;
+  return Math.min(1 / 0.70, mult);
+}
+function getLensMult(l, r) {
+  if (l === 'GREATER') return r === 'LEGENDARY' ? 3.0 : r === 'EPIC' ? 2.5 : r === 'RARE' ? 2.25 : 2.0;
+  if (l === 'NORMAL') return r === 'RARE' ? 1.55 : 1.5;
+  if (l === 'LESSER') return r === 'RARE' ? 1.22 : 1.2;
+  return 1.1;
+}
 
 function getMonocleMult(l, r) {
   if (l === 'GREATER') return r === 'LEGENDARY' ? 1.30 : r === 'EPIC' ? 1.25 : 1.20;
@@ -346,9 +360,12 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     else if (sp.name === 'LUNAR_TOTEM') mult = getTotemMult(lvl, rar);
 
     let droneGeMult = 1;
+    let droneCashMult = 1;
     if (sp.name === 'BEAK_OF_MIDAS') droneGeMult = getBeakGeMult(lvl, rar);
-    else if (sp.name === 'AURELIAN_BROOCH') droneGeMult = getBroochMult(lvl, rar);
-    else if (sp.name === 'NEODYMIUM_MEDALLION') droneGeMult = getMedallionMult(lvl, rar);
+    else if (sp.name === 'AURELIAN_BROOCH') { droneGeMult = getBroochMult(lvl, rar); droneCashMult = droneGeMult; }
+    else if (sp.name === 'NEODYMIUM_MEDALLION') { droneGeMult = getMedallionMult(lvl, rar); droneCashMult = droneGeMult; }
+    else if (sp.name === 'CARVED_RAINSTICK') droneCashMult = getRainstickCashMult(lvl, rar);
+    else if (sp.name === 'MERCURYS_LENS') droneCashMult = getLensMult(lvl, rar);
 
     const evA = evalPrestigeItem(sp, stones, 'active');
     const evP = evalPrestigeItem(sp, stones, 'passive');
@@ -369,6 +386,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
       terraAdd: evA.terraAdd,
       awayMult: evA.awayMult,
       droneGeMult,
+      droneCashMult,
       seGainMultActive: evA.seGainMult,
       seGainMultPassive: evP.seGainMult,
       seGainMultLunar: evL.seGainMult
@@ -434,10 +452,24 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     .filter(k => (itemsByName[k] || []).length)
     .sort((a, b) => Math.max(...itemsByName[b].map(x => x.droneGeMult || 1)) - Math.max(...itemsByName[a].map(x => x.droneGeMult || 1)));
   const droneKeys = [...droneCoreKeys, 'PUZZLE_CUBE', 'DEMETERS_NECKLACE'];
-  const setDrones = pickSet(droneKeys);
+  const setDrones = pickSet(droneKeys.filter(k => k !== 'CARVED_RAINSTICK'));
 
   // Contract set (excluding items equipped in other active contracts)
-  function getContractSetFor(contractId, stage = 'prod', contractBaseMaxRCB = baseMaxRCB) {
+  function activeCashRoiMult(it, rcbVal, eggBasePerSec = 0, droneBasePerSec = 0) {
+    if (!it) return 1;
+    const rcb = Math.max(3, rcbVal || 5);
+    const rcbMult = (rcb + (it.vialAdd || 0) + (it.terraAdd || 0)) / rcb;
+    const eggMult = (it.earnMultBase || 1) * rcbMult;
+    const dBase = Math.max(0, Number(droneBasePerSec) || 0);
+    const eBase = Math.max(0, Number(eggBasePerSec) || 0);
+    if (eBase <= 0 && dBase <= 0) return eggMult;
+    const droneRcbMult = Math.sqrt(rcb + (it.vialAdd || 0) + (it.terraAdd || 0)) / Math.sqrt(rcb);
+    const droneMult = (it.droneCashMult || 1) * droneRcbMult;
+    const totalBase = eBase + dBase;
+    return (eBase * eggMult + dBase * droneMult) / totalBase;
+  }
+
+  function getContractSetFor(contractId, stage = 'prod', contractBaseMaxRCB = baseMaxRCB, cashCtx = null) {
     const used = {};
     const farms = backup.farms || [];
     const closed = new Set();
@@ -473,24 +505,25 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
       }
     }
 
+    const eggBase = cashCtx?.eggBasePerSec || 0;
+    const droneBase = cashCtx?.droneBasePerSec || 0;
     const rankCashFor = (names, rcbVal, isAct = true) => {
-      const rcb = Math.max(3, rcbVal || 5);
       return [...names].sort((a, b) => {
         const itA = (itemsByName[a] || []).find(x => x.score === avail[a]?.score) || (itemsByName[a] || [])[0];
         const itB = (itemsByName[b] || []).find(x => x.score === avail[b]?.score) || (itemsByName[b] || [])[0];
-        const mA = itA ? itA.earnMultBase * (isAct ? (rcb + itA.vialAdd + itA.terraAdd) / rcb : 1) : 0;
-        const mB = itB ? itB.earnMultBase * (isAct ? (rcb + itB.vialAdd + itB.terraAdd) / rcb : 1) : 0;
+        const mA = itA ? (isAct ? activeCashRoiMult(itA, rcbVal, eggBase, droneBase) : itA.earnMultBase) : 0;
+        const mB = itB ? (isAct ? activeCashRoiMult(itB, rcbVal, eggBase, droneBase) : itB.earnMultBase) : 0;
         return mB - mA;
       });
     };
     const cashCandsRes = Object.keys(avail).filter(k =>
       k !== 'TACHYON_DEFLECTOR' && k !== 'PUZZLE_CUBE' && k !== 'SHIP_IN_A_BOTTLE' &&
-      k !== 'DILITHIUM_MONOCLE' && k !== 'LIGHT_OF_EGGENDIL' && k !== 'LUNAR_TOTEM'
+      k !== 'DILITHIUM_MONOCLE' && k !== 'LIGHT_OF_EGGENDIL' && k !== 'LUNAR_TOTEM' &&
+      k !== 'BEAK_OF_MIDAS'
     );
     const earnOrderRes = rankCashFor(cashCandsRes, contractBaseMaxRCB, true).filter(k => {
       const it = (itemsByName[k] || []).find(x => x.score === avail[k]?.score) || (itemsByName[k] || [])[0];
-      const rcb = Math.max(3, contractBaseMaxRCB || 5);
-      return it && (it.earnMultBase * ((rcb + it.vialAdd + it.terraAdd) / rcb)) > 1.001;
+      return it && activeCashRoiMult(it, contractBaseMaxRCB, eggBase, droneBase) > 1.001;
     });
     const cashCandsAway = Object.keys(avail).filter(k =>
       k !== 'TACHYON_DEFLECTOR' && k !== 'PUZZLE_CUBE' && k !== 'SHIP_IN_A_BOTTLE' &&
@@ -623,17 +656,19 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
 
     const getDynEarnCore = (c, isAway = false) => {
       const cRcb = Math.max(3, c.baseMaxRCB || 5);
+      const eBase = c.eggBasePerSec || 0;
+      const dBase = c.droneBasePerSec || 0;
       const bestAvailCashMult = (rawName) => {
         const cands = (itemsByName[rawName] || []).filter(it => (remQty[it.itemId] || 0) > 0);
         if (!cands.length) return 0;
         return Math.max(...cands.map(it =>
-          isAway ? (it.earnMultBase * it.awayMult) : (it.earnMultBase * ((cRcb + it.vialAdd + it.terraAdd) / cRcb))
+          isAway ? (it.earnMultBase * it.awayMult) : activeCashRoiMult(it, cRcb, eBase, dBase)
         ));
       };
       return Object.keys(itemsByName)
         .filter(k => k !== 'TACHYON_DEFLECTOR' && k !== 'PUZZLE_CUBE' && k !== 'SHIP_IN_A_BOTTLE' &&
                      k !== 'DILITHIUM_MONOCLE' && k !== 'LIGHT_OF_EGGENDIL' && k !== 'PHOENIX_FEATHER' &&
-                     (isAway || k !== 'LUNAR_TOTEM') &&
+                     (isAway || (k !== 'LUNAR_TOTEM' && k !== 'BEAK_OF_MIDAS')) &&
                      bestAvailCashMult(k) > 1.001)
         .sort((a, b) => bestAvailCashMult(b) - bestAvailCashMult(a));
     };
@@ -707,6 +742,11 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     getEquippedForFarmIndex,
     getContractSetFor,
     allocateGlobalSets,
+    beakEnlNote: isEnl && bestOwned.BEAK_OF_MIDAS && bestOwned.BEAK_OF_MIDAS.level === 'GREATER'
+      ? (bestOwned.BEAK_OF_MIDAS.rarity === 'COMMON'
+          ? 'ב-Enlightenment: מספיק לשבץ אבן Clarity T3 אחת (50%) ב-Beak T4C כדי להגיע ל-100% GE מרחפנים.'
+          : 'ב-Enlightenment: מספיק לשבץ אבן Clarity T2 אחת (25%) ב-Beak T4R/E/L כדי להגיע ל-100% GE מרחפנים.')
+      : '',
     prestigeStoneAdvice,
     demoteList,
     craftTargets,

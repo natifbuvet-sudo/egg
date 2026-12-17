@@ -76,8 +76,15 @@ function getEpicWeight(id, peCount, L, ctx = {}) {
   if (id === 'silo_capacity') return (perm === 1 ? 75 : 12) / (60 + 6 * lvl);
   if (id === 'epic_multiplier') return (2 / (50 + 2 * lvl)) * (se < 1e14 ? 38 : 16);
   if (id === 'drone_rewards') {
-    const stepB = (lvl === 9 || lvl === 19) ? 1.8 : 0.45;
-    return ((se < 1e10 ? 0.9 : 0.25) * stepB) / (1 + 0.1 * lvl);
+    // Exact wiki curve: bocks scale linearly (1.0x -> 2.0x over 20 lvls); GE drops sharply after lvl 6 (avg 5.70 -> 7.92)
+    const geAvg = (l) => {
+      if (l <= 4) return 5.70 + 0.27 * l;
+      if (l === 5) return 6.90;
+      return 7.08 + 0.06 * Math.min(14, Math.max(0, l - 6));
+    };
+    const geRelGain = Math.max(0, (geAvg(lvl + 1) - geAvg(lvl)) / geAvg(lvl));
+    const bocksRelGain = 0.05 / (1 + 0.05 * lvl);
+    return (se < 1e10 ? 12 : 4) * (geRelGain + 0.5 * bocksRelGain);
   }
   if (id === 'int_hatch_sharing') return (se >= 1e6 ? 0.05 : 0.45) / (1 + 0.15 * lvl);
   if (id === 'hold_to_research') return se >= 1e11 ? 0.45 / (1 + 0.08 * lvl) : 0.06;

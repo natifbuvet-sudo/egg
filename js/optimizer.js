@@ -441,7 +441,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
         homeMode,
         contracts: contracts.activeList
           .filter(c => !c.waitingCoop && c.artSet)
-          .map(c => ({ id: c.id, stage: c.artSet.stage, hasPE: c.hasPE, pointsOnly: c.pointsOnly, baseMaxRCB: c.physics?.baseMaxRCB || 5 }))
+          .map(c => ({ id: c.id, stage: c.artSet.stage, hasPE: c.hasPE, pointsOnly: c.pointsOnly, baseMaxRCB: c.physics?.baseMaxRCB || 5, eggBasePerSec: c.physics?.eggActiveBasePerSec || 0, droneBasePerSec: c.physics?.droneCashBasePerSec || 0 }))
       })
     : null;
 
@@ -553,8 +553,17 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     actions.push({ prio: 99, sec: 'home', title: 'המשך לצבור מזומן ו-SE', detail: prestige.reason });
   }
 
+  const lifetimeGESpent = Number(b.game?.goldenEggsSpent || b.stats?.goldenEggsSpent || b.stats?.lifetimeGeSpent || 0);
+  const droneGeThreshold = {
+    spent: lifetimeGESpent,
+    target: 152500,
+    unlocked: lifetimeGESpent >= 152500,
+    remaining: Math.max(0, 152500 - lifetimeGESpent)
+  };
+
   return {
     homePhys,
+    droneGeThreshold,
     art,
     homeArtCheck,
     homeResPlan,
