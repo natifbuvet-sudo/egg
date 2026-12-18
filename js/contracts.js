@@ -574,7 +574,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       }) : [];
       const eqSig = equipped.map(x => `${x.rawName}:${x.score}`).sort().join('|');
       const recSig = recommended.map(x => `${x.rawName}:${x.score}`).sort().join('|');
-      artSet = { stage: artStage, equipped, recommended, needsChange: !!(recommended.length && eqSig !== recSig) };
+      artSet = { stage: artStage, isEarnBoost, equipped, recommended, needsChange: !!(recommended.length && eqSig !== recSig) };
 
       if (!c.coopIdentifier) nextStep = 'הצטרף לקו-אופ דרך קוד קבוצה פעילה (Discord / Reddit)';
       else if (boostPlan.stage === 'ACTIVE_HATCHERY_BOOST' || boostPlan.stage === 'ACTIVE_EARNINGS_BOOST') nextStep = boostPlan.summary;

@@ -655,10 +655,11 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
       return true;
     };
 
+    const DRONE_ONLY_GLOBAL = new Set(['AURELIAN_BROOCH', 'NEODYMIUM_MEDALLION', 'CARVED_RAINSTICK', 'MERCURYS_LENS']);
     const getDynEarnCore = (c, isAway = false) => {
       const cRcb = Math.max(3, c.baseMaxRCB || 5);
       const eBase = c.eggBasePerSec || 0;
-      const dBase = c.droneBasePerSec || 0;
+      const dBase = (!isAway && c.isEarnBoost) ? 0 : (c.droneBasePerSec || 0);
       const bestAvailCashMult = (rawName) => {
         const cands = (itemsByName[rawName] || []).filter(it => (remQty[it.itemId] || 0) > 0);
         if (!cands.length) return 0;
@@ -670,6 +671,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
         .filter(k => k !== 'TACHYON_DEFLECTOR' && k !== 'PUZZLE_CUBE' && k !== 'SHIP_IN_A_BOTTLE' &&
                      k !== 'DILITHIUM_MONOCLE' && k !== 'LIGHT_OF_EGGENDIL' && k !== 'PHOENIX_FEATHER' &&
                      (isAway || (k !== 'LUNAR_TOTEM' && k !== 'BEAK_OF_MIDAS')) &&
+                     (isAway || !c.isEarnBoost || !DRONE_ONLY_GLOBAL.has(k)) &&
                      bestAvailCashMult(k) > 1.001)
         .sort((a, b) => bestAvailCashMult(b) - bestAvailCashMult(a));
     };
