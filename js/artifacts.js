@@ -506,7 +506,8 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     }
 
     const eggBase = cashCtx?.eggBasePerSec || 0;
-    const droneBase = cashCtx?.droneBasePerSec || 0;
+    const droneBase = cashCtx?.isEarnBoost ? 0 : (cashCtx?.droneBasePerSec || 0);
+    const DRONE_ONLY = new Set(['AURELIAN_BROOCH', 'NEODYMIUM_MEDALLION', 'CARVED_RAINSTICK', 'MERCURYS_LENS']);
     const rankCashFor = (names, rcbVal, isAct = true) => {
       return [...names].sort((a, b) => {
         const itA = (itemsByName[a] || []).find(x => x.score === avail[a]?.score) || (itemsByName[a] || [])[0];
@@ -519,7 +520,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     const cashCandsRes = Object.keys(avail).filter(k =>
       k !== 'TACHYON_DEFLECTOR' && k !== 'PUZZLE_CUBE' && k !== 'SHIP_IN_A_BOTTLE' &&
       k !== 'DILITHIUM_MONOCLE' && k !== 'LIGHT_OF_EGGENDIL' && k !== 'LUNAR_TOTEM' &&
-      k !== 'BEAK_OF_MIDAS'
+      k !== 'BEAK_OF_MIDAS' && !(cashCtx?.isEarnBoost && DRONE_ONLY.has(k))
     );
     const earnOrderRes = rankCashFor(cashCandsRes, contractBaseMaxRCB, true).filter(k => {
       const it = (itemsByName[k] || []).find(x => x.score === avail[k]?.score) || (itemsByName[k] || [])[0];

@@ -372,7 +372,7 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
       summary = `שלב מחקר (ממה שיש במלאי, ${combo.length}/${maxBoostSlots}): ${combo.map(x => x.name).join(' + ')}`;
       const mirrorNote = mirrorPick ? ` (Soul Mirror נותן ~×${fmt(mirrorMult)})` : '';
       detail = (best10xFree && (mirrorPick || (!cResPlan?.affordableList?.length && feedPick)))
-        ? `הישאר 10 דק׳ להרצת תרנגולות וקניית מחקרים עם Puzzle Cube${mirrorNote}, ואז צא מהחווה לשאר זמן ה-Tachyon (Calm).`
+        ? `1. בזמן ה-Soul Mirror/Feed: הרץ תרנגולות עם ארטיפקטי הכנסות פעילה (Vial/Necklace/Ankh + Puzzle Cube)${mirrorNote}. 2. כשהבוסט נגמר, צא מהחווה לשאר זמן ה-Tachyon (Calm).`
         : (best10xFree && !mirrorPick && !feedPick)
           ? `${calmNote} (אל תבזבז Soul Mirror כשההפרש בקו-אופ קטן מ-5x).`
           : `הרכב Puzzle Cube וקנה קודם את המחקרים הזמינים${mirrorNote} — אל תקנה בוסטים ב-GE.`;
@@ -499,7 +499,7 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
 
   const hasDili = (art?.setDilithium || []).length > 0 && !cPhys?.isEnl;
   const hasTachCombo = combo.some(x => x.cat === 'tachyon' || x.cat === 'beacon');
-  if (hasDili && hasTachCombo && stage !== 'ACTIVE_HATCHERY_BOOST' && !detail.includes('Dilithium')) {
+  if (hasDili && hasTachCombo && stage !== 'ACTIVE_HATCHERY_BOOST' && !combo.some(x => x.cat === 'mirror' || x.cat === 'feed') && !detail.includes('Dilithium')) {
     detail += ' | 1. הרכב סט Dilithium והפעל בוסט → 2. החלף ל-Chalice/Monocle/Life וצא.';
   }
   return { stage, activeBoosts, combo, tokensNeeded, walletTokens: wTok, unclaimedTokens, tokenStatus, summary, detail };
@@ -565,7 +565,13 @@ export function analyzeContracts(state, art, collegg, homePhys) {
             ? 'research'
             : 'prod';
       const equipped = art?.getEquippedForFarmIndex ? art.getEquippedForFarmIndex(fIdx) : [];
-      const recommended = art?.getContractSetFor ? art.getContractSetFor(cid, artStage, cPhys.baseMaxRCB, { eggBasePerSec: cPhys.eggActiveBasePerSec || 0, droneBasePerSec: cPhys.droneCashBasePerSec || 0 }) : [];
+      const isEarnBoost = boostPlan?.stage === 'ACTIVE_EARNINGS_BOOST' ||
+        (boostPlan?.stage === 'RESEARCH' && (boostPlan?.combo || []).some(x => x.cat === 'mirror' || x.cat === 'feed'));
+      const recommended = art?.getContractSetFor ? art.getContractSetFor(cid, artStage, cPhys.baseMaxRCB, {
+        eggBasePerSec: cPhys.eggActiveBasePerSec || 0,
+        droneBasePerSec: cPhys.droneCashBasePerSec || 0,
+        isEarnBoost
+      }) : [];
       const eqSig = equipped.map(x => `${x.rawName}:${x.score}`).sort().join('|');
       const recSig = recommended.map(x => `${x.rawName}:${x.score}`).sort().join('|');
       artSet = { stage: artStage, equipped, recommended, needsChange: !!(recommended.length && eqSig !== recSig) };
