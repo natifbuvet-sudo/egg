@@ -84,6 +84,29 @@ export const HAB_BASE = [
   500000, 1000000, 2000000, 5000000, 10000000, 25000000, 50000000, 100000000, 600000000
 ];
 
+// Exact Egg, Inc. Wiki base prices (copies 1..4) before Cheaper Contractors / events / colleggtibles
+export const HAB_BASE_PRICES = [
+  [11.27, 29.12, 56.37, 96.57],                  // 0 Coop
+  [466.67, 803.90, 1257.27, 1862.80],            // 1 Shack
+  [12267, 23533, 40899, 66812],                  // 2 Super Shack
+  [340831, 733775, 1418851, 2551206],            // 3 Short House
+  [21440014, 68130184, 178.166e6, 408.981e6],    // 4 The Standard
+  [2.321e9, 5.958e9, 13.348e9, 27.195e9],        // 5 Long House
+  [148.268e9, 392.332e9, 900.473e9, 1.867e12],   // 6 Double Decker
+  [17.794e12, 66.090e12, 194.148e12, 485.869e12],// 7 Warehouse
+  [3.240e15, 8.753e15, 20.397e15, 42.895e15],    // 8 Center
+  [250.213e15, 676.641e15, 1.578e18, 3.319e18],  // 9 Bunker
+  [32.567e18, 122.013e18, 360.275e18, 904.175e18],// 10 Eggkea
+  [6.046e21, 16.322e21, 37.997e21, 79.802e21],   // 11 HAB 1000
+  [463.301e21, 1.249e24, 2.905e24, 6.095e24],    // 12 Hangar
+  [59.264e24, 220.221e24, 639.287e24, 1.577e27], // 13 Tower
+  [12.468e27, 37.869e27, 95.966e27, 214.604e27], // 14 HAB 10,000
+  [2.930e30, 12.853e30, 41.934e30, 112.893e30],  // 15 Eggtopia
+  [2.801e33, 15.620e33, 59.242e33, 175.352e33],  // 16 Monolith
+  [8.572e36, 58.682e36, 238.756e36, 718.323e36], // 17 Planet Portal
+  [321.637e39, 3.590e42, 19.423e42, 71.236e42]   // 18 Chicken Universe
+];
+
 export const VEHICLE_NAMES = [
   'Trike', 'Transit Van', 'Pickup', '10 Foot', '24 Foot',
   'Semi', 'Double Semi', 'Future Semi', 'Mega Semi',
@@ -93,6 +116,12 @@ export const VEHICLE_NAMES = [
 export const VEH_BASE = [
   5000, 15000, 50000, 100000, 250000, 500000,
   1000000, 5000000, 15000000, 30000000, 50000000, 50000000
+];
+
+// Exact Egg, Inc. Wiki 1st-copy base prices before Bust Unions / events / colleggtibles
+export const VEHICLE_BASE_PRICES = [
+  0, 544.54, 52870, 14962367, 4.359e9, 58.163e12,
+  593.971e15, 5.083e21, 33.473e24, 1.617e30, 5.575e33, 21.125e36
 ];
 
 export const SHIP_NAMES = {
