@@ -331,8 +331,8 @@ export function renderTabContracts(plan) {
           : '';
 
         const bp = c.boostPlan;
-        const boostBlock = bp
-          ? `<div class="banner" style="margin:6px 0; padding:6px 8px;"><b>בוסטים: ${esc(bp.summary)}</b><small>${esc(bp.detail)}${bp.tokenStatus ? ` • ${esc(bp.tokenStatus)}` : ''}</small></div>`
+        const boostBlock = (bp && (bp.summary || bp.tokenStatus))
+          ? `<div class="banner" style="margin:6px 0; padding:6px 8px;"><b>בוסטים: ${esc(bp.summary)}</b>${(bp.detail || bp.tokenStatus) ? `<small>${esc(bp.detail)}${bp.detail && bp.tokenStatus ? ' • ' : ''}${esc(bp.tokenStatus || '')}</small>` : ''}</div>`
           : '';
 
         const as = c.artSet;

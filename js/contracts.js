@@ -368,16 +368,25 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
         }
         detail = notes.join(' ');
       } else {
-        const invItems = backup?.artifactsDb?.inventoryItems || [];
-        const hasDeflector = invItems.some(it => it?.quantity > 0 && it?.artifact?.spec?.name === 'TACHYON_DEFLECTOR');
-        const hasSiab = invItems.some(it => it?.quantity > 0 && it?.artifact?.spec?.name === 'SHIP_IN_A_BOTTLE');
-        const coopArts = [hasDeflector ? 'Tachyon Deflector' : null, hasSiab ? 'SIAB' : null].filter(Boolean);
-        const needInfra = (cPhys?.rawShipUtilPct || 0) >= 75 || (canUpgradeHabs && isFinite(emptyHabs) && emptyHabs < 5e7);
-        summary = needInfra
-          ? 'מצב תמיכה (אין בוסטי Tachyon מתאימים): הרחב לולים/רכבים או שלח טוקנים'
-          : 'מצב תמיכה (אין בוסטי Tachyon מתאימים): שלח טוקנים ובצע ריצות לחברים';
-        const artTxt = coopArts.length ? `הרכב ${coopArts.join(' / ')}, ` : '';
-        detail = `${artTxt}שלח טוקנים מיותרים ובצע ריצות תרנגולות לחברים${cResPlan?.affordableList?.length ? ' (וקנה מחקרים זמינים)' : ''}.`;
+        const needVeh = (cPhys?.rawShipUtilPct || 0) >= 75;
+        const needHab = !!(canUpgradeHabs && isFinite(emptyHabs) && emptyHabs < 5e7);
+        if (needVeh || needHab) {
+          const actions = [];
+          const notes = [];
+          if (needVeh) {
+            actions.push(describeVehUpgrade(cFarm, cPhys, backup));
+            notes.push(`משלוחים ב-${cPhys.rawShipUtilPct.toFixed(0)}%`);
+          }
+          if (needHab) {
+            actions.push(describeHabUpgrade(cFarm, cPhys, Math.max(5e7, 5e7 - emptyHabs)));
+            notes.push(`נותרו ${fmt(emptyHabs)} מקומות פנויים בלולים`);
+          }
+          summary = actions.join(' • ');
+          detail = notes.join(' • ');
+        } else {
+          summary = '';
+          detail = '';
+        }
       }
     }
   } else {
@@ -471,10 +480,10 @@ export function analyzeContracts(state, art, collegg, homePhys) {
 
       if (!c.coopIdentifier) nextStep = 'הצטרף לקו-אופ דרך קוד קבוצה פעילה (Discord / Reddit)';
       else if (boostPlan.stage === 'ACTIVE_HATCHERY_BOOST' || boostPlan.stage === 'ACTIVE_EARNINGS_BOOST') nextStep = boostPlan.summary;
-      else if (boostPlan.unclaimedTokens > 0) nextStep = `אסוף ${boostPlan.unclaimedTokens} טוקנים בחווה ואז: ${boostPlan.summary}`;
+      else if (boostPlan.unclaimedTokens > 0) nextStep = boostPlan.summary ? `אסוף ${boostPlan.unclaimedTokens} טוקנים בחווה ואז: ${boostPlan.summary}` : `אסוף ${boostPlan.unclaimedTokens} טוקנים בחווה`;
       else if (cPhys.shipBottleneck) nextStep = `שחרר משלוחים (${cPhys.rawShipUtilPct.toFixed(0)}%) — ${describeVehUpgrade(cFarm, cPhys, b)}`;
       else if (cResPlan.affordableList.length > 0) nextStep = `שדרג ${cResPlan.totalLevelsBought} רמות מחקר בחוזה (${cResPlan.affordableList[0].r.name}...)`;
-      else nextStep = boostPlan.summary;
+      else nextStep = boostPlan.summary || 'ממתין לצבירת כסף או טוקנים לבוסט';
     } else if (waitingCoop) {
       nextStep = 'כל היעדים הושלמו — ממתין לסגירת הקבוצה במשחק.';
     } else {
