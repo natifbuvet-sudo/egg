@@ -362,11 +362,16 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
     }
   } else if (cPhys && cPhys.estPopNow < 5e7 && ((cResPlan?.affordableList?.length > 0) || cPhys.habPct < 15)) {
     stage = 'RESEARCH';
+    // Optimal Soul Mirror / Feed gate: avoid burning mirrors at tiny population without a Tachyon boost
+    const popCapTarget = Math.max(1e6, Math.min(2.5e7, (cPhys.maxCap || 0) * 0.10));
+    const popTooLowForMirror = !!(cPhys.habPct < 10 && cPhys.estPopNow < 2.5e7 && !best10xFree);
     if (best10xFree) combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
-    if (mirrorPick && combo.length < maxBoostSlots) {
-      combo.push({ ...mirrorPick, useQty: 1, tokens: getBoostTokenCost(mirrorPick.id) });
-    } else if (!cResPlan?.affordableList?.length && feedPick && combo.length < maxBoostSlots) {
-      combo.push({ ...feedPick, useQty: 1, tokens: getBoostTokenCost(feedPick.id) });
+    if (!popTooLowForMirror) {
+      if (mirrorPick && combo.length < maxBoostSlots) {
+        combo.push({ ...mirrorPick, useQty: 1, tokens: getBoostTokenCost(mirrorPick.id) });
+      } else if (!cResPlan?.affordableList?.length && feedPick && combo.length < maxBoostSlots) {
+        combo.push({ ...feedPick, useQty: 1, tokens: getBoostTokenCost(feedPick.id) });
+      }
     }
     if (combo.length) {
       summary = `שלב מחקר (ממה שיש במלאי, ${combo.length}/${maxBoostSlots}): ${combo.map(x => x.name).join(' + ')}`;
@@ -376,6 +381,10 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
         : (best10xFree && !mirrorPick && !feedPick)
           ? `${calmNote} (אל תבזבז Soul Mirror כשההפרש בקו-אופ קטן מ-5x).`
           : `הרכב Puzzle Cube וקנה קודם את המחקרים הזמינים${mirrorNote} — אל תקנה בוסטים ב-GE.`;
+    } else if (popTooLowForMirror && (mirrorPick || feedPick)) {
+      stage = 'WAIT_POP';
+      summary = `המתן לגדילת לולים לפני Soul Mirror נוסף (${cPhys.habPct.toFixed(1)}% / יעד ~${fmt(popCapTarget)})`;
+      detail = `בלי Tachyon Prism, האוכלוסייה נמוכה מדי (${fmt(cPhys.estPopNow)}) — צא מהחווה עם Chalice + Life Stones (Calm ×${(1 + 0.1 * calmLv).toFixed(1)}) ואסוף Chicken Boxes לפני שתפעיל עוד בוסט הכנסות.`;
     } else {
       summary = 'שלב מחקר: קנה מחקרים זמינים והרץ תרנגולות ידנית עם Puzzle Cube';
       detail = !c.coopIdentifier || (csRaw && csRaw.memberCount <= 1)
@@ -554,6 +563,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       const hasIhrArt = (art?.setIHR || []).some(x => x.rawName === 'THE_CHALICE' || x.rawName === 'TACHYON_DEFLECTOR' || x.rawName === 'DILITHIUM_MONOCLE');
       const offlineBeatsActive = !!(cPhys && cPhys.lunarMult > cPhys.maxRCB && !(cResPlan?.affordableList?.length > 0));
       const isLeavingWithTachyon = boostPlan?.stage === 'ACTIVE_HATCHERY_BOOST' ||
+        boostPlan?.stage === 'WAIT_POP' ||
         (boostPlan?.stage === 'FILL_HABS' && (boostPlan?.combo?.length || 0) > 0) ||
         (boostPlan?.stage === 'RESEARCH' && (boostPlan?.combo?.length || 0) > 0 && !boostPlan.combo.some(x => x.cat === 'mirror' || x.cat === 'feed') && !(cResPlan?.affordableList?.length > 0)) ||
         offlineBeatsActive;
