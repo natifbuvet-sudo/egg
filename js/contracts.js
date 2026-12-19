@@ -361,169 +361,153 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
         ? `צא מחוות החוזה עכשיו כדי ש-Calm יכפיל בקיעה פי ×${(1 + 0.1 * calmLv).toFixed(1)} (חזור רק כשהבוסט נגמר).`
         : 'צא מחוות החוזה עד לסיום הבוסט וחזור כשהוא נגמר.';
     }
-  } else if (cPhys && cPhys.estPopNow < 5e7 && ((cResPlan?.affordableList?.length > 0) || cPhys.habPct < 15)) {
-    stage = 'RESEARCH';
-    // Optimal Soul Mirror / Feed gate: avoid burning mirrors at tiny population without a Tachyon boost
+  } else if (cPhys && cPhys.habPct < 80) {
+    // Dynamic state-driven strategy (no hardcoded 50M cutoff)
+    const isPrioContract = !!(pointsOnly || c.contract?.seasonId);
+    const canSpend1000xEarly = !!(best1000x && (isPrioContract ? best1000x.count > 1 : best1000x.count > 2));
+    const canSpend100xEarly = !!(best100x && (isPrioContract || best100x.count > 1));
     const popCapTarget = Math.max(1e6, Math.min(2.5e7, (cPhys.maxCap || 0) * 0.10));
-    const popTooLowForMirror = !!(cPhys.habPct < 10 && cPhys.estPopNow < 2.5e7 && !best10xFree);
-    if (best10xFree) combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
-    if (!popTooLowForMirror) {
-      if (mirrorPick && combo.length < maxBoostSlots) {
-        combo.push({ ...mirrorPick, useQty: 1, tokens: getBoostTokenCost(mirrorPick.id) });
-      } else if (!cResPlan?.affordableList?.length && feedPick && combo.length < maxBoostSlots) {
-        combo.push({ ...feedPick, useQty: 1, tokens: getBoostTokenCost(feedPick.id) });
-      }
-    }
-    if (combo.length) {
+    const popTooLowForMirror = !!(cPhys.habPct < 10 && cPhys.estPopNow < 2.5e7);
+    const needsResearchCash = !!(cResPlan?.nextList?.length > 0 && !(cResPlan?.affordableList?.length > 0));
+    const hasAffordableRes = (cResPlan?.affordableList?.length || 0) > 0;
+    const shipSatNow = !!(cPhys.shipBottleneck || cPhys.rawShipUtilPct >= 90);
+    const freeCapNow = (cPhys.maxCap > 0) ? Math.max(0, cPhys.maxCap - (cPhys.estPopNow || 0)) : Infinity;
+    const ihrOffNow = cPhys.ihrOfflinePerMin || 0;
+    const resFirst = hasAffordableRes ? 'קנה קודם מחקרי IHR/ערך זמינים, ' : '';
+
+    if (popTooLowForMirror && best10xFree && mirrorPick) {
+      // Classic early opener: free 10x Tachyon + Soul Mirror together
+      stage = 'RESEARCH';
+      combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
+      if (combo.length < maxBoostSlots) combo.push({ ...mirrorPick, useQty: 1, tokens: getBoostTokenCost(mirrorPick.id) });
       summary = `שלב מחקר (ממה שיש במלאי, ${combo.length}/${maxBoostSlots}): ${combo.map(x => x.name).join(' + ')}`;
-      const mirrorNote = mirrorPick ? ` (Soul Mirror נותן ~×${fmt(mirrorMult)})` : '';
-      detail = (best10xFree && (mirrorPick || (!cResPlan?.affordableList?.length && feedPick)))
-        ? `1. בזמן ה-Soul Mirror/Feed: הרץ תרנגולות עם ארטיפקטי הכנסות פעילה (Vial/Necklace/Ankh + Puzzle Cube)${mirrorNote}. 2. כשהבוסט נגמר, צא מהחווה לשאר זמן ה-Tachyon (Calm).`
-        : (best10xFree && !mirrorPick && !feedPick)
-          ? `${calmNote} (אל תבזבז Soul Mirror כשההפרש בקו-אופ קטן מ-5x).`
-          : `הרכב Puzzle Cube וקנה קודם את המחקרים הזמינים${mirrorNote} — אל תקנה בוסטים ב-GE.`;
-    } else if (popTooLowForMirror && (mirrorPick || feedPick)) {
+      detail = `1. בזמן ה-Soul Mirror (נותן ~×${fmt(mirrorMult)}): הרץ תרנגולות עם ארטיפקטי הכנסות פעילה (Vial/Necklace/Ankh + Puzzle Cube). 2. כשהבוסט נגמר, צא מהחווה לשאר זמן ה-Tachyon (Calm).`;
+    } else if (!popTooLowForMirror && mirrorPick && needsResearchCash) {
+      // Population is already big enough (>=25M or >=10%) and research is stuck -> Soul Mirror shines!
+      stage = 'RESEARCH';
+      combo.push({ ...mirrorPick, useQty: 1, tokens: getBoostTokenCost(mirrorPick.id) });
+      summary = `הפעל ${mirrorPick.name} לשדרוג מחקרים (×${fmt(mirrorMult)})`;
+      detail = `באוכלוסייה של ${fmt(cPhys.estPopNow)}, הרץ תרנגולות עם ארטיפקטי הכנסות פעילה (Vial/Necklace/Ankh) והחלף ל-Puzzle Cube כשקונים מחקרים.`;
+    } else if (!popTooLowForMirror && feedPick && needsResearchCash && !canSpend100xEarly && !canSpend1000xEarly && !best10xFree) {
+      // No mirror available, research stuck, good pop -> Bird Feed
+      stage = 'RESEARCH';
+      combo.push({ ...feedPick, useQty: 1, tokens: getBoostTokenCost(feedPick.id) });
+      summary = `הפעל ${feedPick.name} להשלמת מחקרים`;
+      detail = `באוכלוסייה של ${fmt(cPhys.estPopNow)}, הרץ תרנגולות עם סט הכנסות פעילה וקנה מחקרים עם Puzzle Cube.`;
+    } else if (popTooLowForMirror && !best10xFree && canSpend100xEarly) {
+      // Low pop, no free 10x, spare 100x -> boost population BEFORE another Soul Mirror
       stage = 'WAIT_POP';
-      const isPrioEarly = !!(pointsOnly || c.contract?.seasonId);
-      const canSpend100xEarly = !!(best100x && (isPrioEarly || best100x.count > 1));
-      if (canSpend100xEarly) {
-        const emptyEarly = (cPhys && cPhys.maxCap > 0) ? Math.max(0, cPhys.maxCap - (cPhys.estPopNow || 0)) : Infinity;
-        const ihrOffEarly = cPhys.ihrOfflinePerMin || 0;
-        const estHatchEarly = ihrOffEarly * (best100x.realPower || best100x.power || 100) * (best100x.durMin || 20);
-        const shipSatEarly = !!(cPhys.shipBottleneck || cPhys.rawShipUtilPct >= 90);
-        const fitsEarly = !isFinite(emptyEarly) || ihrOffEarly <= 0 || estHatchEarly <= emptyEarly * 1.25;
-        const resFirst = cResPlan?.affordableList?.length ? 'קנה קודם מחקרי IHR זמינים, ' : '';
-        if (shipSatEarly) {
-          const vAdv = describeVehUpgrade(cFarm, cPhys, backup, elv);
-          summary = vAdv ? `${vAdv} ← ואז הפעל ${best100x.name}` : `שדרג משלוחים לפני ${best100x.name}`;
-          detail = `${resFirst}המשלוחים ב-${cPhys.rawShipUtilPct.toFixed(0)}% — הרחב משלוחים כדי שלא תאבד תפוקה ואז הפעל ${best100x.name} וצא (${calmNote}).`;
-        } else if (!fitsEarly) {
-          const hAdv = describeHabUpgrade(cFarm, cPhys, Math.max(5e7, estHatchEarly - emptyEarly), elv);
-          if (hAdv) {
-            summary = `${hAdv} ← ואז הפעל ${best100x.name}`;
-            detail = `${resFirst}${best100x.name} יבקיע ~${fmt(estHatchEarly)} ויש ${fmt(emptyEarly)} פנויים — הרחב קודם כדי למנוע גלישה.`;
-          } else {
-            // Habs are already maxed (or next tier out of reach): filling them IS the goal!
-            const realPowEarly = best100x.realPower || best100x.power || 100;
-            const minsToFill = (ihrOffEarly > 0 && isFinite(emptyEarly))
-              ? Math.max(1, Math.round(emptyEarly / (ihrOffEarly * realPowEarly)))
-              : 0;
-            combo.push({ ...best100x, useQty: 1, tokens: getBoostTokenCost(best100x.id) });
-            summary = `מילוי לולים מוקדם: ${best100x.name}`;
-            detail = `${resFirst}${minsToFill > 0 ? `הלולים יתמלאו לגמרי תוך כ-${minsToFill} דק׳ (מתוך ${best100x.durMin || 20} דק׳) — ` : ''}${calmNote}.`;
-          }
+      const estHatchEarly = ihrOffNow * (best100x.realPower || best100x.power || 100) * (best100x.durMin || 20);
+      const fitsEarly = !isFinite(freeCapNow) || ihrOffNow <= 0 || estHatchEarly <= freeCapNow * 1.25;
+      if (shipSatNow) {
+        const vAdv = describeVehUpgrade(cFarm, cPhys, backup, elv);
+        summary = vAdv ? `${vAdv} ← ואז הפעל ${best100x.name}` : `שדרג משלוחים לפני ${best100x.name}`;
+        detail = `${resFirst}המשלוחים ב-${cPhys.rawShipUtilPct.toFixed(0)}% — הרחב קודם ואז הפעל ${best100x.name} וצא (${calmNote}).`;
+      } else if (!fitsEarly) {
+        const hAdv = describeHabUpgrade(cFarm, cPhys, Math.max(5e7, estHatchEarly - freeCapNow), elv);
+        if (hAdv) {
+          summary = `${hAdv} ← ואז הפעל ${best100x.name}`;
+          detail = `${resFirst}${best100x.name} יבקיע ~${fmt(estHatchEarly)} ויש ${fmt(freeCapNow)} פנויים — הרחב קודם כדי למנוע גלישה.`;
         } else {
+          const realPowEarly = best100x.realPower || best100x.power || 100;
+          const minsToFill = (ihrOffNow > 0 && isFinite(freeCapNow)) ? Math.max(1, Math.round(freeCapNow / (ihrOffNow * realPowEarly))) : 0;
           combo.push({ ...best100x, useQty: 1, tokens: getBoostTokenCost(best100x.id) });
           summary = `מילוי לולים מוקדם: ${best100x.name}`;
-          detail = `${resFirst}עדיף להקפיץ אוכלוסייה (~${fmt(estHatchEarly)} תרנגולות) לפני Soul Mirror נוסף — ${calmNote}.`;
+          detail = `${resFirst}${minsToFill > 0 ? `הלולים יתמלאו לגמרי תוך כ-${minsToFill} דק׳ (מתוך ${best100x.durMin || 20} דק׳) — ` : ''}${calmNote}.`;
         }
       } else {
-        summary = `המתן לגדילת לולים לפני Soul Mirror נוסף (${cPhys.habPct.toFixed(1)}% / יעד ~${fmt(popCapTarget)})`;
-        detail = `בלי Tachyon Prism, האוכלוסייה נמוכה מדי (${fmt(cPhys.estPopNow)}) — צא מהחווה עם Chalice + Life Stones (Calm ×${(1 + 0.1 * calmLv).toFixed(1)}) ואסוף Chicken Boxes לפני שתפעיל עוד בוסט הכנסות.`;
+        combo.push({ ...best100x, useQty: 1, tokens: getBoostTokenCost(best100x.id) });
+        summary = `מילוי לולים מוקדם: ${best100x.name}`;
+        detail = `${resFirst}עדיף להקפיץ אוכלוסייה (~${fmt(estHatchEarly)} תרנגולות) לפני Soul Mirror נוסף — ${calmNote}.`;
       }
+    } else if (popTooLowForMirror && !best10xFree && (mirrorPick || feedPick)) {
+      stage = 'WAIT_POP';
+      summary = `המתן לגדילת לולים לפני Soul Mirror נוסף (${cPhys.habPct.toFixed(1)}% / יעד ~${fmt(popCapTarget)})`;
+      detail = `בלי Tachyon Prism, האוכלוסייה נמוכה מדי (${fmt(cPhys.estPopNow)}) — צא מהחווה עם Chalice + Life Stones (Calm ×${(1 + 0.1 * calmLv).toFixed(1)}) ואסוף Chicken Boxes לפני שתפעיל עוד בוסט הכנסות.`;
+    } else if (popTooLowForMirror && best10xFree) {
+      stage = 'RESEARCH';
+      combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
+      summary = `שלב מחקר (ממה שיש במלאי, 1/${maxBoostSlots}): ${best10xFree.name}`;
+      detail = `${calmNote} (אל תבזבז Soul Mirror כשההפרש בקו-אופ קטן מ-5x).`;
     } else {
-      summary = 'שלב מחקר: קנה מחקרים זמינים והרץ תרנגולות ידנית עם Puzzle Cube';
-      detail = !c.coopIdentifier || (csRaw && csRaw.memberCount <= 1)
-        ? 'המתן שעוד שחקנים יצטרפו לקו-אופ לפני שימוש ב-Soul Mirror.'
-        : 'השתמש רק בבוסטים שכבר יש במלאי — אל תקנה בוסטים ב-GE.';
-    }
-  } else if (!cPhys || cPhys.habPct < 80) {
-    stage = 'FILL_HABS';
-    const isPrioContract = !!(pointsOnly || c.contract?.seasonId);
-    const canSpend1000x = best1000x && (isPrioContract ? best1000x.count > 1 : best1000x.count > 2);
-    const canSpend1000xCombo = canSpend1000x && bestBeacon10x && maxBoostSlots >= 2;
-    const canSpend100x = best100x && (isPrioContract || best100x.count > 1);
+      // Fall through to normal FILL_HABS boost & upgrade logic
+      stage = 'FILL_HABS';
+      const canSpend1000x = canSpend1000xEarly;
+      const canSpend1000xCombo = canSpend1000x && bestBeacon10x && maxBoostSlots >= 2;
+      const canSpend100x = canSpend100xEarly;
+      const ihrOff = ihrOffNow;
+      const emptyHabs = freeCapNow;
+      const estHatched = (tach, beac) => {
+        if (!tach || ihrOff <= 0) return 0;
+        const tPow = tach.realPower || tach.power || 1;
+        const tDur = tach.durMin || 10;
+        const bDur = beac ? Math.min(tDur, beac.durMin || 10) : 0;
+        const bPow = beac ? beac.power : 1;
+        return ihrOff * tPow * (bPow * bDur + (tDur - bDur));
+      };
+      const fitsHabs = (tach, beac) => !isFinite(emptyHabs) || ihrOff <= 0 || estHatched(tach, beac) <= emptyHabs * 1.25;
+      const smallestBigTach = canSpend100x ? best100x : (canSpend1000x ? best1000x : null);
+      const canUpgradeHabs = Array.isArray(cFarm?.habs) && cFarm.habs.some(t => t < HAB_NAMES.length - 1);
+      const tinyHabsForBigBoost = !!(isFinite(emptyHabs) && smallestBigTach && canUpgradeHabs && !fitsHabs(smallestBigTach, null));
 
-    const ihrOff = cPhys?.ihrOfflinePerMin || 0;
-    const emptyHabs = (cPhys && cPhys.maxCap > 0) ? Math.max(0, cPhys.maxCap - (cPhys.estPopNow || 0)) : Infinity;
-    const estHatched = (tach, beac) => {
-      if (!tach || ihrOff <= 0) return 0;
-      const tPow = tach.realPower || tach.power || 1;
-      const tDur = tach.durMin || 10;
-      const bDur = beac ? Math.min(tDur, beac.durMin || 10) : 0;
-      const bPow = beac ? beac.power : 1;
-      return ihrOff * tPow * (bPow * bDur + (tDur - bDur));
-    };
-    const fitsHabs = (tach, beac) => !isFinite(emptyHabs) || ihrOff <= 0 || estHatched(tach, beac) <= emptyHabs * 1.25;
-
-    const shipSaturatedNow = !!(cPhys && (cPhys.shipBottleneck || cPhys.rawShipUtilPct >= 90));
-    const smallestBigTach = canSpend100x ? best100x : (canSpend1000x ? best1000x : null);
-    const canUpgradeHabs = Array.isArray(cFarm?.habs) && cFarm.habs.some(t => t < HAB_NAMES.length - 1);
-    const tinyHabsForBigBoost = !!(cPhys && isFinite(emptyHabs) && smallestBigTach && canUpgradeHabs && !fitsHabs(smallestBigTach, null));
-
-    if (shipSaturatedNow || tinyHabsForBigBoost) {
-      // Do not burn 100x/1000x when trucks are already full or habs are tiny — expand first!
-      if (best10xFree && !shipSaturatedNow) combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
-      const habAdvice = describeHabUpgrade(cFarm, cPhys, 1e8, elv);
-      const vehAdvice = describeVehUpgrade(cFarm, cPhys, backup, elv);
-      const estBig = smallestBigTach ? Math.round(estHatched(smallestBigTach, null)) : 0;
-      if (shipSaturatedNow) {
-        summary = vehAdvice || '';
-        detail = vehAdvice
-          ? `משלוחים ב-${cPhys.rawShipUtilPct.toFixed(0)}% — שדרג לפני 100x/1000x כדי שביצים לא יתבזבזו.`
-          : '';
+      if (shipSatNow || tinyHabsForBigBoost) {
+        if (best10xFree && !shipSatNow) combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
+        const habAdvice = describeHabUpgrade(cFarm, cPhys, 1e8, elv);
+        const vehAdvice = describeVehUpgrade(cFarm, cPhys, backup, elv);
+        const estBig = smallestBigTach ? Math.round(estHatched(smallestBigTach, null)) : 0;
+        if (shipSatNow) {
+          summary = vehAdvice || '';
+          detail = vehAdvice ? `משלוחים ב-${cPhys.rawShipUtilPct.toFixed(0)}% — שדרג לפני 100x/1000x כדי שביצים לא יתבזבזו.` : '';
+        } else {
+          summary = habAdvice || '';
+          detail = habAdvice ? `נותרו ${fmt(emptyHabs)} מקומות פנויים בלולים והבוסט יבקיע ~${fmt(estBig)}.` : '';
+        }
       } else {
-        summary = habAdvice || '';
-        detail = habAdvice
-          ? `נותרו ${fmt(emptyHabs)} מקומות פנויים בלולים והבוסט יבקיע ~${fmt(estBig)}.`
-          : '';
-      }
-    } else {
-      // Pick strongest Tachyon combo that fits available hab capacity without overflowing
-      const candidates = [];
-      if (canSpend1000xCombo) candidates.push([best1000x, bestBeacon10x]);
-      if (canSpend1000x) candidates.push([best1000x, null]);
-      if (canSpend100x && bestBeacon2x && bestBeacon2x.count > 1 && maxBoostSlots >= 2) candidates.push([best100x, bestBeacon2x]);
-      if (canSpend100x) candidates.push([best100x, null]);
-      if (best10xFree) candidates.push([best10xFree, null]);
-
-      const chosen = candidates.find(([t, b]) => fitsHabs(t, b));
-      if (chosen) {
-        combo.push({ ...chosen[0], useQty: 1, tokens: chosen[0].power >= 100 ? getBoostTokenCost(chosen[0].id) : 0 });
-        if (chosen[1]) combo.push({ ...chosen[1], useQty: 1, tokens: getBoostTokenCost(chosen[1].id) });
-      } else if (best10xFree) {
-        combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
-      }
-
-      const topTach = combo.find(x => x.cat === 'tachyon');
-      const topBeac = combo.find(x => x.cat === 'beacon');
-      const hatched = estHatched(topTach, topBeac);
-      const popAfter = (cPhys?.estPopNow || 0) + Math.min(emptyHabs, hatched);
-      const popGrowth = (cPhys?.estPopNow || 0) > 0 ? popAfter / cPhys.estPopNow : 1;
-      const projShipPct = (cPhys?.rawShipUtilPct || 0) * popGrowth;
-
-      if (combo.length) {
-        const downgraded = (canSpend1000xCombo || canSpend100x) && topTach && topTach.power < 100 && !fitsHabs(best100x, null);
-        summary = `מילוי לולים: ${combo.map(x => x.name).join(' + ')}`;
-        const notes = [`${calmNote}.`];
-        if (downgraded) notes.push('נבחר בוסט קטן יותר כדי שלא יגלוש מעבר למקום הפנוי בלולים.');
-        if (projShipPct > 115) {
-          const vehAdvice = describeVehUpgrade(cFarm, cPhys, backup, elv);
-          notes.push(`שים לב: אחרי הבקיעה המשלוחים יגיעו ל-${Math.round(projShipPct)}% — לפני היציאה מהחווה: ${vehAdvice}.`);
+        const candidates = [];
+        if (canSpend1000xCombo) candidates.push([best1000x, bestBeacon10x]);
+        if (canSpend1000x) candidates.push([best1000x, null]);
+        if (canSpend100x && bestBeacon2x && bestBeacon2x.count > 1 && maxBoostSlots >= 2) candidates.push([best100x, bestBeacon2x]);
+        if (canSpend100x) candidates.push([best100x, null]);
+        if (best10xFree) candidates.push([best10xFree, null]);
+        const chosen = candidates.find(([t, b]) => fitsHabs(t, b));
+        if (chosen) {
+          combo.push({ ...chosen[0], useQty: 1, tokens: chosen[0].power >= 100 ? getBoostTokenCost(chosen[0].id) : 0 });
+          if (chosen[1]) combo.push({ ...chosen[1], useQty: 1, tokens: getBoostTokenCost(chosen[1].id) });
+        } else if (best10xFree) {
+          combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
         }
-        detail = notes.join(' ');
-      } else {
-        // Recommend only when actually urgent overall (not when 2 habs are full and 2 still have plenty of room at ~72%)
-        const needVeh = !!(cPhys && (cPhys.shipBottleneck || cPhys.rawShipUtilPct >= 85));
-        const needHab = !!(canUpgradeHabs && cPhys && (cPhys.habPct >= 78 || (cPhys.minsToFullHabs > 0 && cPhys.minsToFullHabs < 60)));
-        const actions = [];
-        const notes = [];
-        if (needVeh) {
-          const vAdv = describeVehUpgrade(cFarm, cPhys, backup, elv);
-          if (vAdv) {
-            actions.push(vAdv);
-            notes.push(`משלוחים ב-${cPhys.rawShipUtilPct.toFixed(0)}%`);
+        const topTach = combo.find(x => x.cat === 'tachyon');
+        const topBeac = combo.find(x => x.cat === 'beacon');
+        const hatched = estHatched(topTach, topBeac);
+        const popAfter = (cPhys?.estPopNow || 0) + Math.min(emptyHabs, hatched);
+        const popGrowth = (cPhys?.estPopNow || 0) > 0 ? popAfter / cPhys.estPopNow : 1;
+        const projShipPct = (cPhys?.rawShipUtilPct || 0) * popGrowth;
+        if (combo.length) {
+          const downgraded = (canSpend1000xCombo || canSpend100x) && topTach && topTach.power < 100 && !fitsHabs(best100x, null);
+          summary = `מילוי לולים: ${combo.map(x => x.name).join(' + ')}`;
+          const notes = [`${calmNote}.`];
+          if (downgraded) notes.push('נבחר בוסט קטן יותר כדי שלא יגלוש מעבר למקום הפנוי בלולים.');
+          if (projShipPct > 115) {
+            const vehAdvice = describeVehUpgrade(cFarm, cPhys, backup, elv);
+            if (vehAdvice) notes.push(`שים לב: אחרי הבקיעה המשלוחים יגיעו ל-${Math.round(projShipPct)}% — לפני היציאה מהחווה: ${vehAdvice}.`);
           }
-        }
-        if (needHab) {
-          const hAdv = describeHabUpgrade(cFarm, cPhys, Math.max(5e7, (cPhys.maxCap || 0) * 0.25), elv);
-          if (hAdv) {
-            actions.push(hAdv);
-            notes.push(`לולים ב-${cPhys.habPct.toFixed(0)}%`);
+          detail = notes.join(' ');
+        } else {
+          const needVeh = !!(cPhys && (cPhys.shipBottleneck || cPhys.rawShipUtilPct >= 85));
+          const needHab = !!(canUpgradeHabs && cPhys && (cPhys.habPct >= 78 || (cPhys.minsToFullHabs > 0 && cPhys.minsToFullHabs < 60)));
+          const actions = [];
+          const notes = [];
+          if (needVeh) {
+            const vAdv = describeVehUpgrade(cFarm, cPhys, backup, elv);
+            if (vAdv) { actions.push(vAdv); notes.push(`משלוחים ב-${cPhys.rawShipUtilPct.toFixed(0)}%`); }
           }
+          if (needHab) {
+            const hAdv = describeHabUpgrade(cFarm, cPhys, Math.max(5e7, (cPhys.maxCap || 0) * 0.25), elv);
+            if (hAdv) { actions.push(hAdv); notes.push(`לולים ב-${cPhys.habPct.toFixed(0)}%`); }
+          }
+          summary = actions.join(' • ');
+          detail = notes.join(' • ');
         }
-        summary = actions.join(' • ');
-        detail = notes.join(' • ');
       }
     }
   } else {

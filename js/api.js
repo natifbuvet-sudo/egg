@@ -313,6 +313,10 @@ export async function fetchCoopStatuses(eid, backup) {
         let myTokens = null;
         let mySP = -Infinity;
         let maxOtherSP = -Infinity;
+        let teamLayBuff = 0;
+        let teamEarnBuff = 0;
+        let deflectorCount = 0;
+        let siabCount = 0;
         for (const m of dec.contributors || []) {
           rate += Number(m.contributionRate || 0);
           sumAmount += Number(m.contributionAmount || 0);
@@ -321,8 +325,19 @@ export async function fetchCoopStatuses(eid, backup) {
           if (isMe) {
             myTokens = Number(m.boostTokens || 0);
             if (isFinite(sp)) mySP = sp;
-          } else if (isFinite(sp) && sp > maxOtherSP) {
-            maxOtherSP = sp;
+          } else {
+            if (isFinite(sp) && sp > maxOtherSP) maxOtherSP = sp;
+            const eq = m.farmInfo?.equippedArtifacts || [];
+            if (eq.some(x => String(x?.spec?.name || '').includes('TACHYON_DEFLECTOR') || x?.spec?.name === 29)) deflectorCount++;
+            if (eq.some(x => String(x?.spec?.name || '').includes('SHIP_IN_A_BOTTLE') || x?.spec?.name === 28)) siabCount++;
+            const bh = Array.isArray(m.buffHistory) ? m.buffHistory : [];
+            if (bh.length) {
+              const lastB = bh[bh.length - 1];
+              const lVal = Number(lastB?.eggLayingRate ?? 1);
+              const eVal = Number(lastB?.earnings ?? 1);
+              if (isFinite(lVal) && lVal > 1) teamLayBuff += (lVal - 1);
+              if (isFinite(eVal) && eVal > 1) teamEarnBuff += (eVal - 1);
+            }
           }
         }
         const memberCount = (dec.contributors || []).length;
@@ -332,6 +347,10 @@ export async function fetchCoopStatuses(eid, backup) {
           memberCount,
           mySoulPower: isFinite(mySP) ? mySP : null,
           maxOtherSoulPower: isFinite(maxOtherSP) ? maxOtherSP : null,
+          teamLayBuffPct: Math.round(teamLayBuff * 100),
+          teamEarnBuffPct: Math.round(teamEarnBuff * 100),
+          deflectorCount,
+          siabCount,
           secondsRemaining: Number(dec.secondsRemaining || 0),
           allGoalsAchieved: !!dec.allGoalsAchieved,
           clearedForExit: !!dec.clearedForExit,

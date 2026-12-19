@@ -323,6 +323,15 @@ export function renderTabContracts(plan) {
           AWAY_EARNINGS: 'אופליין', RESEARCH_COST: 'עלות מחקר', VEHICLE_COST: 'עלות רכבים', HAB_COST: 'עלות לולים'
         };
         const isBadMod = (dim, val) => (dim.endsWith('_COST') ? val > 1 : val < 1);
+        const lc = c.liveCoop;
+        const tbParts = [];
+        if ((lc?.teamLayBuffPct || 0) > 0) tbParts.push(`הטלה +${lc.teamLayBuffPct}% (Deflector)`);
+        else if ((lc?.deflectorCount || 0) > 0) tbParts.push(`${lc.deflectorCount}× Deflector`);
+        if ((lc?.teamEarnBuffPct || 0) > 0) tbParts.push(`הכנסות +${lc.teamEarnBuffPct}% (SIAB)`);
+        else if ((lc?.siabCount || 0) > 0) tbParts.push(`${lc.siabCount}× SIAB`);
+        const teamBuffLine = tbParts.length
+          ? `<div class="sub" style="color:var(--ok);margin-top:2px;"><b>באפים מהקבוצה:</b> ${esc(tbParts.join(' • '))}</div>`
+          : '';
         const modsBadges = (cp?.contractModifiers || []).length
           ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin:4px 0;">${cp.contractModifiers.map(m => `<span class="badge ${isBadMod(m.dimension, m.value) ? 'y' : 'ok'}">${esc(modLabels[m.dimension] || m.dimension)} ×${m.value}</span>`).join('')}</div>`
           : '';
@@ -370,6 +379,7 @@ export function renderTabContracts(plan) {
             </div>
             ${modsBadges}
             ${coopLine}
+            ${teamBuffLine}
             <div class="sub" style="color:var(--ink); margin-top:4px;"><b>הבא:</b> ${esc(c.nextStep)}</div>
             ${!c.waitingCoop ? `
               ${physLine}
