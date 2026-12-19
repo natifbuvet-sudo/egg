@@ -398,10 +398,19 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
           detail = `${resFirst}המשלוחים ב-${cPhys.rawShipUtilPct.toFixed(0)}% — הרחב משלוחים כדי שלא תאבד תפוקה ואז הפעל ${best100x.name} וצא (${calmNote}).`;
         } else if (!fitsEarly) {
           const hAdv = describeHabUpgrade(cFarm, cPhys, Math.max(5e7, estHatchEarly - emptyEarly), elv);
-          summary = hAdv ? `${hAdv} ← ואז הפעל ${best100x.name}` : `המתן לגדילת לולים לפני ${best100x.name}`;
-          detail = hAdv
-            ? `${resFirst}${best100x.name} יבקיע ~${fmt(estHatchEarly)} ויש ${fmt(emptyEarly)} פנויים — הרחב קודם כדי למנוע גלישה.`
-            : `${best100x.name} יגלוש מעל הלולים הפנויים (${fmt(emptyEarly)}) — צא עם Chalice + Life Stones ואסוף Chicken Boxes.`;
+          if (hAdv) {
+            summary = `${hAdv} ← ואז הפעל ${best100x.name}`;
+            detail = `${resFirst}${best100x.name} יבקיע ~${fmt(estHatchEarly)} ויש ${fmt(emptyEarly)} פנויים — הרחב קודם כדי למנוע גלישה.`;
+          } else {
+            // Habs are already maxed (or next tier out of reach): filling them IS the goal!
+            const realPowEarly = best100x.realPower || best100x.power || 100;
+            const minsToFill = (ihrOffEarly > 0 && isFinite(emptyEarly))
+              ? Math.max(1, Math.round(emptyEarly / (ihrOffEarly * realPowEarly)))
+              : 0;
+            combo.push({ ...best100x, useQty: 1, tokens: getBoostTokenCost(best100x.id) });
+            summary = `מילוי לולים מוקדם: ${best100x.name}`;
+            detail = `${resFirst}${minsToFill > 0 ? `הלולים יתמלאו לגמרי תוך כ-${minsToFill} דק׳ (מתוך ${best100x.durMin || 20} דק׳) — ` : ''}${calmNote}.`;
+          }
         } else {
           combo.push({ ...best100x, useQty: 1, tokens: getBoostTokenCost(best100x.id) });
           summary = `מילוי לולים מוקדם: ${best100x.name}`;
