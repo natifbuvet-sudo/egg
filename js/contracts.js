@@ -187,7 +187,7 @@ function getVehUnitCost(vehs, tier, disc) {
 }
 
 function getBestIncomePerSec(cPhys) {
-  return Math.max(cPhys?.activeIncomePerSec || 0, cPhys?.offlineIncomePerSec || 0, 0);
+  return Math.max(cPhys?.activeIncomePerSec || 0, cPhys?.idleIncomePerSec || 0, 0);
 }
 
 function describeHabUpgrade(cFarm, cPhys, neededSlots = 5e7, elv = {}, maxWaitMin = 60) {
@@ -383,8 +383,34 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
           : `הרכב Puzzle Cube וקנה קודם את המחקרים הזמינים${mirrorNote} — אל תקנה בוסטים ב-GE.`;
     } else if (popTooLowForMirror && (mirrorPick || feedPick)) {
       stage = 'WAIT_POP';
-      summary = `המתן לגדילת לולים לפני Soul Mirror נוסף (${cPhys.habPct.toFixed(1)}% / יעד ~${fmt(popCapTarget)})`;
-      detail = `בלי Tachyon Prism, האוכלוסייה נמוכה מדי (${fmt(cPhys.estPopNow)}) — צא מהחווה עם Chalice + Life Stones (Calm ×${(1 + 0.1 * calmLv).toFixed(1)}) ואסוף Chicken Boxes לפני שתפעיל עוד בוסט הכנסות.`;
+      const isPrioEarly = !!(pointsOnly || c.contract?.seasonId);
+      const canSpend100xEarly = !!(best100x && (isPrioEarly || best100x.count > 1));
+      if (canSpend100xEarly) {
+        const emptyEarly = cPhys.emptyHabSlots ?? Infinity;
+        const ihrOffEarly = cPhys.ihrOfflinePerMin || 0;
+        const estHatchEarly = ihrOffEarly * (best100x.realPower || best100x.power || 100) * (best100x.durMin || 20);
+        const shipSatEarly = !!(cPhys.shipBottleneck || cPhys.rawShipUtilPct >= 90);
+        const fitsEarly = !isFinite(emptyEarly) || ihrOffEarly <= 0 || estHatchEarly <= emptyEarly * 1.25;
+        const resFirst = cResPlan?.affordableList?.length ? 'קנה קודם מחקרי IHR זמינים, ' : '';
+        if (shipSatEarly) {
+          const vAdv = describeVehUpgrade(cFarm, cPhys, backup, elv);
+          summary = vAdv ? `${vAdv} ← ואז הפעל ${best100x.name}` : `שדרג משלוחים לפני ${best100x.name}`;
+          detail = `${resFirst}המשלוחים ב-${cPhys.rawShipUtilPct.toFixed(0)}% — הרחב משלוחים כדי שלא תאבד תפוקה ואז הפעל ${best100x.name} וצא (${calmNote}).`;
+        } else if (!fitsEarly) {
+          const hAdv = describeHabUpgrade(cFarm, cPhys, Math.max(5e7, estHatchEarly - emptyEarly), elv);
+          summary = hAdv ? `${hAdv} ← ואז הפעל ${best100x.name}` : `המתן לגדילת לולים לפני ${best100x.name}`;
+          detail = hAdv
+            ? `${resFirst}${best100x.name} יבקיע ~${fmt(estHatchEarly)} ויש ${fmt(emptyEarly)} פנויים — הרחב קודם כדי למנוע גלישה.`
+            : `${best100x.name} יגלוש מעל הלולים הפנויים (${fmt(emptyEarly)}) — צא עם Chalice + Life Stones ואסוף Chicken Boxes.`;
+        } else {
+          combo.push({ ...best100x, useQty: 1, tokens: getBoostTokenCost(best100x.id) });
+          summary = `מילוי לולים מוקדם: ${best100x.name}`;
+          detail = `${resFirst}עדיף להקפיץ אוכלוסייה (~${fmt(estHatchEarly)} תרנגולות) לפני Soul Mirror נוסף — ${calmNote}.`;
+        }
+      } else {
+        summary = `המתן לגדילת לולים לפני Soul Mirror נוסף (${cPhys.habPct.toFixed(1)}% / יעד ~${fmt(popCapTarget)})`;
+        detail = `בלי Tachyon Prism, האוכלוסייה נמוכה מדי (${fmt(cPhys.estPopNow)}) — צא מהחווה עם Chalice + Life Stones (Calm ×${(1 + 0.1 * calmLv).toFixed(1)}) ואסוף Chicken Boxes לפני שתפעיל עוד בוסט הכנסות.`;
+      }
     } else {
       summary = 'שלב מחקר: קנה מחקרים זמינים והרץ תרנגולות ידנית עם Puzzle Cube';
       detail = !c.coopIdentifier || (csRaw && csRaw.memberCount <= 1)
@@ -638,7 +664,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       runCap: Math.min(Math.max(0, Number(k?.maxCoopSize || c.contract?.maxCoopSize || 0) - 1), 20),
       csRulesNote: (() => {
         const sid = String(c.contract?.seasonId || k?.seasonId || '').toLowerCase();
-        const isNewCS = sid.includes('2026') || sid.includes('fall_2025') || sid.includes('winter_2025') || sid.includes('winter_2026');
+        const isNewCS = /fall_2025|winter_2025|202[6-9]/.test(sid);
         return isNewCS ? 'חוקי Fall 2025+: ניקוד Teamwork של Deflector/SIAB מוגבל ל-T3C ושיתוף טוקנים לא משפיע על CS.' : '';
       })(),
       stoneBalanceAdvice: (() => {
