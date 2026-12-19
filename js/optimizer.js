@@ -416,13 +416,17 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   const readyToAdvanceEgg = !!(eggProg.canUpgradeEgg && !eggProg.stopForFuel);
   const prestigeBoosts = planHomePrestigeBoosts(b, homeFarm, homePhys, prestige, art, events, homeResPlan.affordableList.length > 0);
 
-  if (prestigeBoosts.active || (prestigeBoosts.readyToBoost && !readyToAdvanceEgg)) {
-    actions.push({ prio: prestigeBoosts.active ? 10 : 13, sec: 'prestige', title: prestigeBoosts.summary, detail: prestigeBoosts.detail });
+  const boostBeforePrestige = !!(prestigeBoosts.active || (prestigeBoosts.readyToBoost && !readyToAdvanceEgg));
+  if (boostBeforePrestige) {
+    actions.push({ prio: prestigeBoosts.active ? 10 : 11, sec: 'prestige', title: prestigeBoosts.summary, detail: prestigeBoosts.detail });
   }
 
-  // Prestige milestone / wall
+  // Prestige milestone / wall (always after active/recommended boosts)
   if (prestige.status === 'ready') {
-    actions.push({ prio: 12, sec: 'prestige', title: prestige.title, detail: prestige.reason });
+    const pTitle = boostBeforePrestige
+      ? `אחרי סיום הבוסטים: בצע Prestige (+${fmt(prestige.unclaimedSE)} SE • +${prestige.gainPct.toFixed(0)}%)`
+      : prestige.title;
+    actions.push({ prio: 12, sec: 'prestige', title: pTitle, detail: prestige.reason });
   }
 
   // Returned ships or ready launches
