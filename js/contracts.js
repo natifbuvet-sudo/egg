@@ -348,8 +348,9 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
     const actTachMult = activeBoosts.filter(x => x.cat === 'tachyon').reduce((s, x) => s + x.power, 0) || 1;
     const actBeacMult = activeBoosts.filter(x => x.cat === 'beacon').reduce((m, x) => m * x.power, 1);
     const maxActMin = Math.max(...activeBoosts.filter(x => x.cat === 'tachyon' || x.cat === 'beacon').map(x => x.timeRemaining / 60));
-    const estMinsToFill = (cPhys && cPhys.ihrOfflinePerMin > 0 && cPhys.emptyHabSlots > 0)
-      ? cPhys.emptyHabSlots / (cPhys.ihrOfflinePerMin * actTachMult * actBeacMult)
+    const freeCapAct = (cPhys && cPhys.maxCap > 0) ? Math.max(0, cPhys.maxCap - (cPhys.estPopNow || 0)) : 0;
+    const estMinsToFill = (cPhys && cPhys.ihrOfflinePerMin > 0 && freeCapAct > 0)
+      ? freeCapAct / (cPhys.ihrOfflinePerMin * actTachMult * actBeacMult)
       : Infinity;
     summary = `בוסט בקיעה פעיל (${activeDesc}) — צא מחוות החוזה!`;
     if (estMinsToFill < maxActMin * 0.95) {
@@ -386,7 +387,7 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
       const isPrioEarly = !!(pointsOnly || c.contract?.seasonId);
       const canSpend100xEarly = !!(best100x && (isPrioEarly || best100x.count > 1));
       if (canSpend100xEarly) {
-        const emptyEarly = cPhys.emptyHabSlots ?? Infinity;
+        const emptyEarly = (cPhys && cPhys.maxCap > 0) ? Math.max(0, cPhys.maxCap - (cPhys.estPopNow || 0)) : Infinity;
         const ihrOffEarly = cPhys.ihrOfflinePerMin || 0;
         const estHatchEarly = ihrOffEarly * (best100x.realPower || best100x.power || 100) * (best100x.durMin || 20);
         const shipSatEarly = !!(cPhys.shipBottleneck || cPhys.rawShipUtilPct >= 90);
@@ -434,7 +435,7 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
     const canSpend100x = best100x && (isPrioContract || best100x.count > 1);
 
     const ihrOff = cPhys?.ihrOfflinePerMin || 0;
-    const emptyHabs = cPhys?.emptyHabSlots ?? Infinity;
+    const emptyHabs = (cPhys && cPhys.maxCap > 0) ? Math.max(0, cPhys.maxCap - (cPhys.estPopNow || 0)) : Infinity;
     const estHatched = (tach, beac) => {
       if (!tach || ihrOff <= 0) return 0;
       const tPow = tach.realPower || tach.power || 1;
