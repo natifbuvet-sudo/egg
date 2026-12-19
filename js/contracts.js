@@ -576,7 +576,13 @@ export function analyzeContracts(state, art, collegg, homePhys) {
     let cPhys = null, cResPlan = null, cInfra = [], boostPlan = null, artSet = null, nextStep = '';
 
     if (cFarm && !waitingCoop) {
-      cPhys = calcFarmPhysics(b, cFarm, fIdx, state.researches, collegg, events, { localContract: c, customEggs, serverContracts });
+      cPhys = calcFarmPhysics(b, cFarm, fIdx, state.researches, collegg, events, {
+        localContract: c,
+        customEggs,
+        serverContracts,
+        teamLayBuffPct: csRaw?.teamLayBuffPct || 0,
+        teamEarnBuffPct: csRaw?.teamEarnBuffPct || 0
+      });
       cResPlan = planCommonResearch(state.researches, cFarm, elv, cPhys, events, { keepOneWD: cPhys.habPct < 95 });
       cInfra = planInfrastructure(cPhys);
       boostPlan = planContractBoosts(b, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, csRaw, boostPool, homePhys);
