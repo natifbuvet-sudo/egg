@@ -195,9 +195,13 @@ export function renderTabHome(plan, state) {
     : '';
 
   const pb = plan.prestigeBoosts;
+  const prBlock = plan.prestige;
+  const prestigeWaitNote = (!pb?.active && !pb?.readyToBoost && prBlock?.status !== 'ready' && prBlock?.blockingNext && prBlock.gainPct >= 20 && !readyToAdvanceEgg && !(plan.homeResPlan?.affordableList?.length > 0))
+    ? `<div class="sub" style="margin:-2px 0 8px;color:var(--mut);font-size:.77rem;">לפני Prestige (+${prBlock.gainPct.toFixed(0)}% SE): ממתין ל-<b>${esc(prBlock.blockingNext.name)}</b> (~${Math.max(1, Math.round(prBlock.blockingNext.activeWaitMins))} דק׳).</div>`
+    : '';
   const pbBanner = pb && (pb.active || pb.readyToBoost)
     ? `<div class="banner ${pb.active ? 'do' : 'warn'}" style="margin-bottom:8px; padding:7px 9px;"><b>${esc(pb.summary)}</b><small>${esc(pb.detail)}</small></div>`
-    : '';
+    : prestigeWaitNote;
 
   const ha = plan.homeArtCheck;
   const haBanner = ha
@@ -228,7 +232,7 @@ export function renderTabHome(plan, state) {
 
   const readyToAdvanceEgg = !!(ep.canUpgradeEgg && !ep.stopForFuel);
   const resTop = readyToAdvanceEgg ? [] : (plan.homeResPlan?.affordableList || []);
-  const resNext = readyToAdvanceEgg ? [] : (plan.homeResPlan?.nextList || []).slice(0, 3);
+  const resNext = readyToAdvanceEgg ? [] : (plan.homeResPlan?.nextList || []);
   const resHtml = readyToAdvanceEgg
     ? `<div class="sub">אין טעם לשדרג מחקרים בחווה הנוכחית — מומלץ לעבור ישר לביצה הבאה (${esc(ep.nextName)}).</div>`
     : renderResearchRows(resTop, 'אין כרגע מחקר משתלם שזמין בתקציב המזומן הנוכחי.', resNext, plan.homeResPlan?.totalSpent || 0);

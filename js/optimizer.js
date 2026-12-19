@@ -155,8 +155,12 @@ function analyzePrestige(backup, homeFarm, homePhys, homeResPlan, eggProg, ships
   const wallActMin = homePhys.habPct < 35 ? 20 : 10;
   const wallIdleMin = homePhys.habPct < 35 ? 120 : 60;
   const hitTimeWall = homePhys.estPopNow >= 1000 && !hasAffordable && !withinReach && cheapestNext && eggProg.pct < 88 && (activeMinsToCheapest >= wallActMin || idleMinsToCheapest >= wallIdleMin);
-  const bigGainThreshold = (events.prestigeMultiplier || 1) > 1 ? 25 : 35;
-  const bigGainReady = homePhys.estPopNow >= 1000 && !hasAffordable && !withinReach && eggProg.pct < 88 && activeMinsToCheapest >= 8 && gainPct >= bigGainThreshold;
+  const pMult = events.prestigeMultiplier || 1;
+  const bigGainThreshold = pMult > 1 ? 25 : 35;
+  const evBigReady = pMult > 1 && homePhys.estPopNow >= 1000 && !hasAffordable && eggProg.pct < 80 && (
+    (pMult >= 3 && gainPct >= 50) || (gainPct >= 40 && activeMinsToCheapest >= 3)
+  );
+  const bigGainReady = evBigReady || (homePhys.estPopNow >= 1000 && !hasAffordable && !withinReach && eggProg.pct < 88 && activeMinsToCheapest >= 8 && gainPct >= bigGainThreshold);
 
   const isLate = homePhys.ebPercent >= 1e19;
   const minGainPct = isLate ? 10 : (curSE < 1000 ? 50 : (curSE < 1e6 ? 20 : 12));
@@ -180,8 +184,12 @@ function analyzePrestige(backup, homeFarm, homePhys, homeResPlan, eggProg, ships
     reason = `ביצוע Prestige יחצה את רף 10K SE ויפתח שיגור ספינות.`;
   } else if ((hitTimeWall && gainPct >= minGainPct) || bigGainReady) {
     status = 'ready';
-    title = `הגעת לקיר — בצע Prestige עכשיו (+${fmt(unclaimedSE)} SE • +${gainPct.toFixed(0)}%)`;
-    reason = `אפילו השדרוג הזול הקרוב (${cheapestNext.r.name}) רחוק (~${fmtWait(activeMinsToCheapest)} אקטיבי), וכבר צברת תוספת יפה של SE.`;
+    title = evBigReady && !(hitTimeWall && gainPct >= minGainPct)
+      ? `אירוע ×${pMult} Prestige — בצע Prestige עכשיו (+${fmt(unclaimedSE)} SE • +${gainPct.toFixed(0)}%)`
+      : `הגעת לקיר — בצע Prestige עכשיו (+${fmt(unclaimedSE)} SE • +${gainPct.toFixed(0)}%)`;
+    reason = cheapestNext
+      ? `השדרוג הזול הקרוב (${cheapestNext.r.name}) בעוד ~${fmtWait(activeMinsToCheapest)} אקטיבי — ${pMult > 1 ? `עדיף כבר לנצל ×${pMult} SE` : `וכבר צברת תוספת יפה של SE (+${gainPct.toFixed(0)}%)`}.`
+      : `צברת תוספת יפה של SE (+${gainPct.toFixed(0)}%).`;
   } else if (withinReach) {
     title = `המשך בריצה — שדרוג בהישג יד (${cheapestNext.r.name})`;
     reason = `השדרוג הקרוב במרחק ~${fmtWait(activeMinsToCheapest)} אקטיבי • צבור בריצה: +${fmt(unclaimedSE)} SE (+${gainPct.toFixed(1)}%).`;
@@ -189,7 +197,10 @@ function analyzePrestige(backup, homeFarm, homePhys, homeResPlan, eggProg, ships
     reason = `צבור בריצה: +${fmt(unclaimedSE)} SE (+${gainPct.toFixed(1)}%)${cheapestNext && isFinite(activeMinsToCheapest) ? ` • שדרוג קרוב בעוד ~${fmtWait(activeMinsToCheapest)}` : ''}.`;
   }
 
-  return { curSE, unclaimedSE, totalAfter, gainPct, status, title, reason, unlocksNextShip, hitTimeWall, withinReach };
+  const blockingNext = cheapestNext && isFinite(activeMinsToCheapest)
+    ? { name: cheapestNext.r.name, activeWaitMins: activeMinsToCheapest, cost: cheapestNext.cost }
+    : null;
+  return { curSE, unclaimedSE, totalAfter, gainPct, status, title, reason, unlocksNextShip, hitTimeWall, withinReach, evBigReady, blockingNext };
 }
 
 function analyzeEndgameAndVirtue(backup, homePhys, art, collegg) {
@@ -321,7 +332,7 @@ function planHomePrestigeBoosts(backup, homeFarm, homePhys, prestige, art, event
   if (feed && combo.length < maxSlots) combo.push(feed);
   if (beacon && combo.length < maxSlots) combo.push(beacon);
 
-  const readyToBoost = !homePhys.isVirt && !homePhys.isEnl && prestige.status === 'ready' && !hasAffordable && !prestige.withinReach;
+  const readyToBoost = !homePhys.isVirt && !homePhys.isEnl && prestige.status === 'ready' && !hasAffordable && (!prestige.withinReach || !!prestige.evBigReady);
   if (!readyToBoost || !combo.length) {
     return {
       active: false,
