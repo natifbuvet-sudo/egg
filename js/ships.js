@@ -165,7 +165,10 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
   const missingLaunches = nextMeta ? Math.max(0, nextMeta.reqPrevLaunches - curShipLaunches) : 0;
   const missingSE = nextMeta ? Math.max(0, nextMeta.reqSE - curSE) : 0;
   const ftlLv = Math.min(60, Number((g.epicResearch || []).find(e => e.id === 'afx_mission_time')?.level || 0));
-  const ftlMult = Math.max(0.4, 1 - 0.01 * ftlLv);
+  const FTL_START_IDX = SHIP_ORDER.indexOf('QUINTILLION_CHICKEN');
+  const curShipIdx = SHIP_ORDER.indexOf(curShipKey);
+  const isFtlShip = FTL_START_IDX >= 0 && curShipIdx >= FTL_START_IDX;
+  const ftlMult = isFtlShip ? Math.max(0.4, 1 - 0.01 * ftlLv) : 1;
   const effShortSec = Math.round((SHIP_META[curShipKey]?.shortSecs || 0) * ftlMult);
   const estUnlockSec = missingLaunches * effShortSec;
 
@@ -408,7 +411,11 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
     const hasPartialSitLaunches = curEgg === sitEggKey && (tankFillPlan.tankOnlyLaunches || 0) >= 1;
     if (needPreFuelSitOnPad && tankFillPlan.sitEggName) {
       recommendedAction.title = `לפני קפיצה למעלה: תדלק ${fmt(sitNeedAmt)} ${tankFillPlan.sitEggName} על כן השיגור`;
-      recommendedAction.detail = `התחל ספינת ${tMeta.name} על כן השיגור ומלא רק את ה-${tankFillPlan.sitEggName} שלה — ואז עלה ל-${tankFillPlan.targets.map(t => t.name).join(' + ')} כדי להשלים את הדלק ולשגר!`;
+      const tankCapTxt = tankCapacity > 0 ? ` (ישירות לספינה — לא למיכל של ${fmt(tankCapacity)})` : '';
+      const preloadTip = (freeSlots >= 2 && tankCapacity > 0 && sitNeedAmt > tankCapacity)
+        ? ` | טריק מיכל: לפני המעבר מלא גם את המיכל ב-${fmt(tankCapacity)} ${tankFillPlan.sitEggName} — אחרי השיגור למעלה רוקן אותו לספינה #2 + מלא בה ${tankFillPlan.targets.map(t => t.name).join(' + ')} מייצור, ורק אז מלא את המיכל ב-${tankFillPlan.targets.map(t => t.name).join(' + ')}.`
+        : '';
+      recommendedAction.detail = `התחל ספינת ${tMeta.name} על כן השיגור ומלא בה ${fmt(sitNeedAmt)} ${tankFillPlan.sitEggName}${tankCapTxt} — ואז עלה ל-${tankFillPlan.targets.map(t => t.name).join(' + ')}, השלם את הדלק, שגר ומלא את המיכל (עד ${fmt(tankCapacity)})!${preloadTip}`;
     } else if ((tankPlanDone || hasPartialSitLaunches) && tankFillPlan.sitEggName) {
       recommendedAction.tankReady = true;
       const sitIdx = EGG_ORDER.indexOf(tankFillPlan.sitEgg);

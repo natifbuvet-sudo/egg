@@ -72,7 +72,14 @@ function analyzeEggProgression(backup, homePhys, ships) {
         isCurrentEgg: true,
         holdForPreFuel: true,
         highestName: targetName,
-        reason: `התחל ספינת ${ships.targetName} על כן השיגור ומלא בה רק ${ships.tankFillPlan.sitEggName} לפני קפיצה ל-${targetName} (שם תשלים את הדלק ותשגר!).`
+        reason: (() => {
+          const tCap = ships.tank?.capacity || 2e9;
+          const tNames = (ships.tankFillPlan.targets || []).map(t => t.name).join(' + ');
+          const extra = (ships.freeSlots >= 2 && tNames)
+            ? ` (טריק מיכל: מלא גם את המיכל ב-${fmt(tCap)} ${ships.tankFillPlan.sitEggName} לפני הקפיצה; אחרי השיגור למעלה רוקן אותו לספינה #2 עם ${tNames} מייצור, ורק אז מלא את המיכל ב-${tNames}.)`
+            : '';
+          return `התחל ספינת ${ships.targetName} על כן השיגור ומלא בה את ה-${ships.tankFillPlan.sitEggName} (ישירות לספינה, לא למיכל של ${fmt(tCap)}) לפני קפיצה ל-${targetName} — שם תשלים את הדלק, תשגר ותמלא את המיכל.${extra}`;
+        })()
       };
     } else if (sitLaunches >= 1 && sitIdx === curIdx) {
       const targetName = EGG_NAMES[EGG_ORDER[highestIdx]] || EGG_ORDER[highestIdx];
