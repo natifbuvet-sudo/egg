@@ -173,6 +173,7 @@ function setNotifEnabled(v) {
 }
 
 let lastState = null;
+let lastPlan = null;
 let stateLoadedAtMs = Date.now();
 let activeTab = getSavedTab();
 const notifiedKeys = new Set();
@@ -654,6 +655,7 @@ function renderAll(state) {
   lastState = state;
   const collegg = computeColleggtibles(state.backup, state.periodicals, getManualCollegg());
   const plan = buildOptimalNextSteps(state, { collegg, activeTab, homeOffline: getHomeOffline() });
+  lastPlan = plan;
   const p = plan.homePhys;
   const v = plan.endgame.virtue;
   const se = Number(state.backup?.game?.soulEggsD || state.backup?.game?.soulEggs || 0);
@@ -877,6 +879,119 @@ function syncNotifBtn() {
   btn.style.color = ok ? 'var(--ok)' : '';
 }
 
+
+function buildDiagnosticsSnapshot(state, plan) {
+  if (!state || !plan) return null;
+  const b = state.backup || {};
+  const g = b.game || {};
+  const home = (b.farms || []).find(f => f.farmType === 'HOME') || b.sim || {};
+  const p = plan.homePhys || {};
+  const nowSec = Date.now() / 1000;
+  const refTime = Number(home.lastStepTime || b.approxTime || 0);
+  const backupAgeSec = refTime > 1e9 ? Math.round(Math.max(0, nowSec - refTime)) : null;
+  return {
+    ts: new Date().toISOString(),
+    backupAgeSec,
+    events: state.periodicals?.events || {},
+    game: {
+      se: Number(g.soulEggsD || g.soulEggs || 0),
+      pe: Number(g.eggsOfProphecy || 0),
+      ebPercent: p.ebPercent,
+      permitLevel: g.permitLevel,
+      hyperloopStation: !!g.hyperloopStation,
+      videoDoublerTimeRemaining: Number(g.videoDoublerTimeRemaining || 0),
+      boosts: (g.boosts || []).filter(x => (x.count || 0) > 0).map(x => ({ id: x.boostId || x.id, count: x.count }))
+    },
+    home: {
+      eggType: p.eggType,
+      cash: p.cash,
+      farmValue: p.farmValue,
+      rawPop: (home.habPopulation || []).reduce((s, x) => s + (Number(x) || 0), 0),
+      estPopNow: p.estPopNow,
+      habPct: p.habPct,
+      maxCap: p.maxCap,
+      habs: home.habs,
+      silosOwned: home.silosOwned,
+      vehicles: home.vehicles,
+      rawShipUtilPct: p.rawShipUtilPct,
+      ihrOnlinePerMin: p.ihrOnlinePerMin,
+      ihrOfflinePerMin: p.ihrOfflinePerMin,
+      layRatePerMin: p.layRatePerMin,
+      baseMaxRCB: p.baseMaxRCB,
+      maxRCB: p.maxRCB,
+      eggActivePerSec: p.eggActivePerSec,
+      droneCashWaitPerSec: p.droneCashWaitPerSec,
+      giftCashWaitPerSec: p.giftCashWaitPerSec,
+      videoCashWaitPerSec: p.videoCashWaitPerSec,
+      activeIncomePerSec: p.activeIncomePerSec,
+      idleIncomePerSec: p.idleIncomePerSec,
+      droneStruggleS: p.droneStruggleS,
+      activeBoosts: home.activeBoosts || [],
+      equippedArts: (plan.homeArtCheck?.equipped || []).map(x => x.rawName || x.name),
+      recommendedArts: (plan.homeArtCheck?.recommended || []).map(x => x.rawName || x.name),
+      nextEgg: plan.eggProg?.nextEgg,
+      nextEggPct: plan.eggProg?.pct,
+      canUpgradeEgg: plan.eggProg?.canUpgradeEgg,
+      stopForFuel: plan.eggProg?.stopForFuel
+    },
+    research: {
+      affordableCount: plan.homeResPlan?.affordableList?.length || 0,
+      nextList: (plan.homeResPlan?.nextList || []).map(x => ({ name: x.r?.name, cost: x.cost, activeWaitMins: x.activeWaitMins, idleWaitMins: x.idleWaitMins }))
+    },
+    prestige: {
+      curSE: plan.prestige?.curSE,
+      unclaimedSE: plan.prestige?.unclaimedSE,
+      gainPct: plan.prestige?.gainPct,
+      status: plan.prestige?.status,
+      hitTimeWall: plan.prestige?.hitTimeWall,
+      withinReach: plan.prestige?.withinReach,
+      evBigReady: plan.prestige?.evBigReady,
+      blockingNext: plan.prestige?.blockingNext,
+      boostsActive: plan.prestigeBoosts?.active,
+      boostsReady: plan.prestigeBoosts?.readyToBoost,
+      boostsSummary: plan.prestigeBoosts?.summary
+    },
+    ships: {
+      targetName: plan.ships?.targetName,
+      freeSlots: plan.ships?.freeSlots,
+      readyCount: plan.ships?.readyCount,
+      activePadNeedsCurEgg: plan.ships?.activePadNeedsCurEgg,
+      activePadShipName: plan.ships?.activePadShipName,
+      padMissingCurEgg: plan.ships?.padMissingCurEgg,
+      tank: plan.ships?.tank ? {
+        level: plan.ships.tank.level,
+        total: plan.ships.tank.total,
+        capacity: plan.ships.tank.capacity,
+        freeSpace: plan.ships.tank.freeSpace,
+        allStoredEggs: plan.ships.tank.allStoredEggs
+      } : null,
+      recommendedAction: plan.ships?.recommendedAction
+    },
+    contracts: (plan.contracts?.activeList || []).filter(c => !c.waitingCoop).map(c => ({
+      id: c.id,
+      name: c.name,
+      pointsOnly: c.pointsOnly,
+      hasPE: c.hasPE,
+      habPct: c.physics?.habPct,
+      estPopNow: c.physics?.estPopNow,
+      maxCap: c.physics?.maxCap,
+      rawShipUtilPct: c.physics?.rawShipUtilPct,
+      cash: c.physics?.cash,
+      affordableCount: c.researchPlan?.affordableList?.length || 0,
+      nextTop: c.researchPlan?.nextList?.[0] ? { name: c.researchPlan.nextList[0].r?.name, cost: c.researchPlan.nextList[0].cost, waitMin: c.researchPlan.nextList[0].activeWaitMins } : null,
+      boostStage: c.boostPlan?.stage,
+      boostSummary: c.boostPlan?.summary,
+      tokens: c.boostPlan?.walletTokens,
+      artStage: c.artSet?.stage,
+      isEarnBoost: c.artSet?.isEarnBoost,
+      teamLayBuffPct: c.liveCoop?.teamLayBuffPct || 0,
+      teamEarnBuffPct: c.liveCoop?.teamEarnBuffPct || 0,
+      nextStep: c.nextStep
+    })),
+    topActions: (plan.actions || []).slice(0, 6).map(a => ({ prio: a.prio, sec: a.sec, title: a.title }))
+  };
+}
+
 async function runLoad(silent = false) {
   const eid = $('eid').value.trim();
   if (!eid || isBusy) return;
@@ -933,6 +1048,23 @@ if (typeof document !== 'undefined') {
   });
   $('btn-eid')?.addEventListener('click', toggleEidBar);
   $('btn-ref')?.addEventListener('click', () => runLoad(false));
+  $('btn-diag')?.addEventListener('click', async () => {
+    const btn = $('btn-diag');
+    const snap = buildDiagnosticsSnapshot(lastState, lastPlan);
+    if (!snap) { if (btn) { const t = btn.textContent; btn.textContent = 'אין נתונים'; setTimeout(() => { btn.textContent = t; }, 1500); } return; }
+    const txt = JSON.stringify(snap, null, 2);
+    try {
+      await navigator.clipboard.writeText(txt);
+    } catch (_) {
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (__) {}
+      document.body.removeChild(ta);
+    }
+    if (btn) { const t = btn.textContent; btn.textContent = '✓ הועתק'; setTimeout(() => { btn.textContent = t; }, 1800); }
+  });
   $('go').onclick = () => { hideEidBar(); runLoad(false); };
   $('eid').onkeydown = e => { if (e.key === 'Enter') { hideEidBar(); runLoad(false); } };
   const urlEid = new URLSearchParams(location.search).get('eid');
