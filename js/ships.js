@@ -446,9 +446,11 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
       : ((fuelingPadMission.durationType === 'LONG' || fuelingPadMission.durationType === 'STANDARD' || fuelingPadMission.durationType === 1) ? 'STANDARD' : 'SHORT'))
     : '';
   const padReqFuels = (padShipKey && SHIP_META[padShipKey]?.fuels?.[padDurKey]) || {};
+  const normEggKey = e => typeof e === 'number' ? (EGG_ORDER[e - 1] || '') : String(e || '').toUpperCase();
   const padLoadedMap = {};
   for (const f of (fuelingPadMission?.fuel || [])) {
-    if (f?.egg) padLoadedMap[f.egg] = (padLoadedMap[f.egg] || 0) + Number(f.amount || 0);
+    const ek = normEggKey(f?.egg);
+    if (ek) padLoadedMap[ek] = (padLoadedMap[ek] || 0) + Number(f.amount || 0);
   }
   const padMissingCurEgg = fuelingPadMission && (padReqFuels[curEgg] || 0) > 0
     ? Math.max(0, (padReqFuels[curEgg] || 0) - (padLoadedMap[curEgg] || 0))
@@ -501,6 +503,7 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
     nextFuelAdvice,
     recommendedAction,
     tankFillPlan,
+    missionsSummary: mInfos.map(m => ({ ship: m.ship, status: m.status, dur: m.durationType, fuel: (m.fuel || []).map(f => ({ egg: f.egg, amt: f.amount })) })),
     activePadNeedsCurEgg,
     activePadShipName,
     padMissingCurEgg,

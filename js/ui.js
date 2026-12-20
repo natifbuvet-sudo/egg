@@ -958,6 +958,7 @@ function buildDiagnosticsSnapshot(state, plan) {
       activePadNeedsCurEgg: plan.ships?.activePadNeedsCurEgg,
       activePadShipName: plan.ships?.activePadShipName,
       padMissingCurEgg: plan.ships?.padMissingCurEgg,
+      missionsSummary: plan.ships?.missionsSummary || [],
       tank: plan.ships?.tank ? {
         level: plan.ships.tank.level,
         total: plan.ships.tank.total,

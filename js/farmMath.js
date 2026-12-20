@@ -534,7 +534,7 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   const fvCoeff = isVirt ? 6 : (isContract && !isEnl ? 10 : (EGG_FV_COEFF[eggType] || 2));
   const accTricksMult = 1 + 0.05 * (elv.accounting_tricks || 0);
   const rcbFVTerm = Math.pow(Math.max(1, baseMaxRCB - 4), 0.25);
-  const hAwayFV = resIhrPerHab * sharingEffHabs * silosOwned * (60 + 6 * siloCapLv);
+  const hAwayFV = resIhrPerHab * silosOwned * (60 + 6 * siloCapLv);
 
   function calcFVForPop(p) {
     const pEff = Math.floor(0.8 * Math.min(p, shipPopCap) + 0.2 * p);
