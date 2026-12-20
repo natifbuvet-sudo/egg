@@ -521,7 +521,8 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   const effectiveShippedPerMin = Math.min(shippedLayRatePerMin, totalShipCap);
   const evCashMult = (events.earningsMultiplier || 1) > 1 ? events.earningsMultiplier : 1;
 
-  const videoDoublerMult = Number(g.videoDoublerTimeRemaining || farm.videoDoublerTimeRemaining || 0) > 0 ? 2 : 1;
+  const vdRem = Number(g.videoDoublerTimeRemaining || farm.videoDoublerTimeRemaining || 0) - backupAgeSec;
+  const videoDoublerMult = vdRem > 0 ? 2 : 1;
   const baseIncomePerMin = effectiveShippedPerMin * baseEggVal * valMult * fvEbMult * art.artifactEarningsMult * teamEarnMult * evCashMult * videoDoublerMult;
   const baseMaxRCB = calcBaseMaxRCB(clv, elv, researches);
   const maxRCB = Math.max(5, baseMaxRCB + art.vialAdd + art.terraAdd);
@@ -539,13 +540,16 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
     const pEff = Math.floor(0.8 * Math.min(p, shipPopCap) + 0.2 * p);
     const emptySpace = Math.max(0, resMaxCap - p);
     const popTerm = pEff + Math.pow(emptySpace, 0.6) + hAwayFV;
-    return 500 * fvCoeff * baseEggVal * (resValMult * cMods.eggVal) * resLayPerChicken * fvEbMult * accTricksMult * art.mercurysLensMult * popTerm * rcbFVTerm;
+    return 500 * fvCoeff * baseEggVal * resValMult * resLayPerChicken * fvEbMult * accTricksMult * art.mercurysLensMult * popTerm * rcbFVTerm;
   }
 
   const farmValue = calcFVForPop(estPopNow);
 
   const baseIncomePerSec = baseIncomePerMin / 60;
-  const eggActivePerSec = (baseIncomePerMin * maxRCB) / 60;
+  const hasActiveBulb = (farm.activeBoosts || []).some(ab => /bulb/i.test(ab.boostId || ab.id || '') && (Number(ab.timeRemaining || 0) - backupAgeSec) > 0);
+  // Factor in RCB ramp-up & hatchery refill pauses (unless a Warming Bulb is active)
+  const avgActiveRCB = Math.max(1, maxRCB * (hasActiveBulb ? 0.95 : 0.75));
+  const eggActivePerSec = (baseIncomePerMin * avgActiveRCB) / 60;
   const eggActiveBasePerSec = (effectiveShippedPerMin * baseEggVal * valMult * fvEbMult * teamEarnMult * evCashMult * videoDoublerMult * baseMaxRCB) / 60;
   // Exact Wiki Drone Cash Model (egg-inc.fandom.com/wiki/Drones)
   const farmValueBase = farmValue / Math.max(1, art.mercurysLensMult || 1);

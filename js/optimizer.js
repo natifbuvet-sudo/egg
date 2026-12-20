@@ -42,7 +42,18 @@ function analyzeEggProgression(backup, homePhys, ships) {
 
   // Check if curEgg or any intermediate egg up to highestIdx is needed by tankFillPlan ONLY when we can actually upgrade past curEgg!
   let stopForFuel = null;
-  if (highestIdx > curIdx && ships.hasFuelTank && ships.tank.freeSpace >= 1e7 && ships.tankFillPlan?.targets?.length) {
+  if (highestIdx > curIdx && ships.activePadNeedsCurEgg) {
+    const targetName = EGG_NAMES[EGG_ORDER[highestIdx]] || EGG_ORDER[highestIdx];
+    stopForFuel = {
+      egg: curEgg,
+      eggName: EGG_NAMES[curEgg] || curEgg,
+      isCurrentEgg: true,
+      holdForActivePad: true,
+      highestName: targetName,
+      reason: `יש ספינת ${ships.activePadShipName} באמצע תדלוק על כן השיגור שחסרים לה עוד ${fmt(ships.padMissingCurEgg)} ${EGG_NAMES[curEgg] || curEgg} — סיים לתדלק אותה לפני קפיצה ל-${targetName}.`
+    };
+  }
+  if (!stopForFuel && highestIdx > curIdx && ships.hasFuelTank && ships.tank.freeSpace >= 1e7 && ships.tankFillPlan?.targets?.length) {
     const neededEggs = ships.tankFillPlan.targets.filter(t => t.toAdd > 0).map(t => t.egg);
     for (let i = curIdx; i <= highestIdx; i++) {
       if (neededEggs.includes(EGG_ORDER[i])) {
@@ -402,7 +413,9 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     actions.push({
       prio: 9,
       sec: 'ships',
-      title: sf.holdForPreFuel
+      title: sf.holdForActivePad
+        ? `סיים תדלוק ${sf.eggName} לספינה על כן השיגור (לפני קפיצה ל-${sf.highestName})`
+        : sf.holdForPreFuel
         ? `לפני קפיצה ל-${sf.highestName}: תדלק ${sf.eggName} לספינה על כן השיגור`
         : sf.holdForLaunches
         ? `הישאר על ${sf.eggName} לשיגור ${ships.targetName} (${sf.holdForLaunches} שיגורים במיכל)`

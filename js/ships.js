@@ -440,6 +440,22 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
     }
   }
 
+  const padShipKey = fuelingPadMission ? normShipKey(fuelingPadMission.ship) : '';
+  const padDurKey = fuelingPadMission
+    ? ((fuelingPadMission.durationType === 'EPIC' || fuelingPadMission.durationType === 'EXTENDED' || fuelingPadMission.durationType === 2) ? 'EXTENDED'
+      : ((fuelingPadMission.durationType === 'LONG' || fuelingPadMission.durationType === 'STANDARD' || fuelingPadMission.durationType === 1) ? 'STANDARD' : 'SHORT'))
+    : '';
+  const padReqFuels = (padShipKey && SHIP_META[padShipKey]?.fuels?.[padDurKey]) || {};
+  const padLoadedMap = {};
+  for (const f of (fuelingPadMission?.fuel || [])) {
+    if (f?.egg) padLoadedMap[f.egg] = (padLoadedMap[f.egg] || 0) + Number(f.amount || 0);
+  }
+  const padMissingCurEgg = fuelingPadMission && (padReqFuels[curEgg] || 0) > 0
+    ? Math.max(0, (padReqFuels[curEgg] || 0) - (padLoadedMap[curEgg] || 0))
+    : 0;
+  const activePadNeedsCurEgg = !!(fuelingPadMission && padMissingCurEgg > 1e5);
+  const activePadShipName = padShipKey ? (SHIP_META[padShipKey]?.name || SHIP_NAMES[padShipKey] || padShipKey) : '';
+
   return {
     launchpadUnlocked,
     hasFuelTank,
@@ -485,6 +501,9 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
     nextFuelAdvice,
     recommendedAction,
     tankFillPlan,
+    activePadNeedsCurEgg,
+    activePadShipName,
+    padMissingCurEgg,
     activeMissions,
     readyCount,
     busyCount,
