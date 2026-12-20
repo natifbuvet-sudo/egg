@@ -644,7 +644,48 @@ export function renderTabEconomy(plan, state) {
   `;
 }
 
+function captureFocusKey() {
+  if (typeof document === 'undefined') return null;
+  const ae = document.activeElement;
+  const appEl = $('app');
+  if (!ae || !appEl || !appEl.contains(ae)) return null;
+  if (ae.id) return { type: 'id', val: ae.id };
+  if (ae.dataset?.tab) return { type: 'tab', val: ae.dataset.tab };
+  if (ae.dataset?.cid && ae.classList.contains('btn-pin-contract')) return { type: 'pin', val: ae.dataset.cid };
+  if (ae.dataset?.cid && ae.classList.contains('hide-replay')) return { type: 'hide', val: ae.dataset.cid };
+  if (ae.classList.contains('btn-home-offline')) return { type: 'offline', val: '1' };
+  if (ae.tagName === 'SUMMARY') return { type: 'summary', val: ae.textContent?.trim() || '' };
+  if (ae.dataset?.colid) return { type: 'col', val: ae.dataset.colid };
+  if (ae.dataset?.cid && ae.dataset?.dim) return { type: 'cmod', val: `${ae.dataset.cid}|${ae.dataset.dim}` };
+  return null;
+}
+
+function restoreFocusKey(fk) {
+  if (!fk || typeof document === 'undefined') return;
+  const appEl = $('app');
+  if (!appEl) return;
+  let target = null;
+  if (fk.type === 'id') target = $(fk.val);
+  else if (fk.type === 'tab') target = appEl.querySelector(`.tab[data-tab="${CSS.escape(fk.val)}"]`);
+  else if (fk.type === 'pin') target = appEl.querySelector(`.btn-pin-contract[data-cid="${CSS.escape(fk.val)}"]`);
+  else if (fk.type === 'hide') target = appEl.querySelector(`.hide-replay[data-cid="${CSS.escape(fk.val)}"]`);
+  else if (fk.type === 'offline') target = appEl.querySelector('.btn-home-offline');
+  else if (fk.type === 'col') target = appEl.querySelector(`.col-sel[data-colid="${CSS.escape(fk.val)}"]`);
+  else if (fk.type === 'cmod') {
+    const [cid, dim] = fk.val.split('|');
+    target = appEl.querySelector(`.cmod-sel[data-cid="${CSS.escape(cid)}"][data-dim="${CSS.escape(dim)}"]`);
+  } else if (fk.type === 'summary') {
+    for (const s of appEl.querySelectorAll('summary')) {
+      if ((s.textContent?.trim() || '') === fk.val) { target = s; break; }
+    }
+  }
+  if (target && target.offsetParent !== null) {
+    try { target.focus({ preventScroll: true }); } catch (_) { target.focus(); }
+  }
+}
+
 function renderAll(state) {
+  const focusKey = captureFocusKey();
   const openDetailsKeys = new Set();
   if (typeof document !== 'undefined') {
     for (const d of document.querySelectorAll('#app details[open]')) {
@@ -707,7 +748,7 @@ function renderAll(state) {
       <button class="tab ${activeTab === 'contracts' ? 'active' : ''}" data-tab="contracts">📜 חוזים (${plan.contracts.activeList.length})</button>
       <button class="tab ${activeTab === 'ships' ? 'active' : ''}" data-tab="ships">🚀 ספינות${hasShipAlert ? '<span class="tab-dot ok"></span>' : ''}</button>
       <button class="tab ${activeTab === 'econ' ? 'active' : ''}" data-tab="econ">💎 כלכלה</button>
-      <span id="tabs-backup-dot" class="tabs-backup-dot" title="גיבוי אחרון"><span class="live-dot"></span></span>
+      <span id="tabs-backup-dot" class="tabs-backup-dot" role="button" tabindex="0" aria-label="חזרה למעלה לגיבוי אחרון" title="גיבוי אחרון"><span class="live-dot"></span></span>
     </nav>
     <section id="pane-home" class="pane ${activeTab === 'home' ? 'active' : ''}">${renderTabHome(plan, state)}</section>
     <section id="pane-contracts" class="pane ${activeTab === 'contracts' ? 'active' : ''}">${renderTabContracts(plan)}</section>
@@ -793,6 +834,8 @@ function renderAll(state) {
       if (lastState) renderAll(lastState);
     };
   }
+
+  restoreFocusKey(focusKey);
 }
 
 let nextPollAt = 0;
@@ -874,7 +917,10 @@ function syncNotifBtn() {
   const btn = $('btn-notif');
   if (!btn) return;
   const ok = getNotifEnabled() && typeof Notification !== 'undefined' && Notification.permission === 'granted';
-  btn.textContent = ok ? '🔔 התראות פעילות' : '🔔 התראות';
+  btn.textContent = '🔔';
+  btn.title = ok ? 'התראות פעילות (לחץ לכיבוי)' : 'התראות דפדפן כשהספינות חוזרות';
+  btn.setAttribute('aria-label', ok ? 'התראות פעילות' : 'התראות');
+  btn.setAttribute('aria-pressed', ok ? 'true' : 'false');
   btn.style.borderColor = ok ? 'var(--ok)' : '';
   btn.style.color = ok ? 'var(--ok)' : '';
 }
@@ -1026,6 +1072,190 @@ async function runLoad(silent = false) {
   }
 }
 
+
+function isSmartTvUA() {
+  if (typeof navigator === 'undefined') return false;
+  return /SMART-TV|SmartTV|Tizen|Web0S|webOS|NetCast|BRAVIA|AppleTV|Roku|AFT|Android TV|GoogleTV|HbbTV|Viera|CrKey|Xbox|PlayStation/i.test(navigator.userAgent || '');
+}
+
+function getTvMode() {
+  if (typeof window === 'undefined') return false;
+  const q = new URLSearchParams(location.search).get('tv');
+  if (q === '1' || q === 'true') return true;
+  if (q === '0' || q === 'false') return false;
+  try {
+    const saved = localStorage.getItem('egg_v2_tv_mode');
+    if (saved === '1') return true;
+    if (saved === '0') return false;
+  } catch (_) {}
+  return isSmartTvUA();
+}
+
+function syncTvMode() {
+  if (typeof document === 'undefined') return;
+  const on = getTvMode();
+  document.body.classList.toggle('tv-mode', on);
+  const btn = $('btn-tv');
+  if (btn) {
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.textContent = on ? '📺 טלוויזיה פעיל' : '📺 טלוויזיה';
+  }
+}
+
+function getNavFocusable() {
+  const selector = 'button, a[href], input, select, textarea, summary, [tabindex="0"]';
+  const els = [];
+  for (const el of document.querySelectorAll(selector)) {
+    if (el.disabled) continue;
+    const st = getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden') continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) continue;
+    // Skip elements inside a hidden pane
+    const pane = el.closest('.pane');
+    if (pane && !pane.classList.contains('active')) continue;
+    // Skip elements inside a closed <details> except its own direct <summary>
+    const det = el.closest('details');
+    if (det && !det.open) {
+      const ownSum = el.tagName === 'SUMMARY' && el.parentElement === det;
+      if (!ownSum) continue;
+    }
+    els.push(el);
+  }
+  return els;
+}
+
+function findSpatialNext(cur, dir, list) {
+  const cr = cur.getBoundingClientRect();
+  const cx = cr.left + cr.width / 2;
+  const cy = cr.top + cr.height / 2;
+  let best = null;
+  let bestScore = Infinity;
+
+  for (const el of list) {
+    if (el === cur) continue;
+    const r = el.getBoundingClientRect();
+    const ex = r.left + r.width / 2;
+    const ey = r.top + r.height / 2;
+    const dx = ex - cx;
+    const dy = ey - cy;
+
+    let primary = 0;
+    let secondary = 0;
+    if (dir === 'right') {
+      if (dx <= 6) continue;
+      primary = dx;
+      secondary = Math.abs(dy);
+    } else if (dir === 'left') {
+      if (dx >= -6) continue;
+      primary = -dx;
+      secondary = Math.abs(dy);
+    } else if (dir === 'down') {
+      if (dy <= 6) continue;
+      primary = dy;
+      secondary = Math.abs(dx);
+    } else if (dir === 'up') {
+      if (dy >= -6) continue;
+      primary = -dy;
+      secondary = Math.abs(dx);
+    }
+    // Strongly prefer aligned neighbors in the same row/column
+    const score = primary + secondary * 2.6;
+    if (score < bestScore) {
+      bestScore = score;
+      best = el;
+    }
+  }
+  return best;
+}
+
+function focusNavElement(el) {
+  if (!el) return;
+  try { el.focus({ preventScroll: true }); } catch (_) { el.focus(); }
+  try { el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' }); } catch (_) { el.scrollIntoView(); }
+}
+
+function initRemoteNavigation() {
+  if (typeof document === 'undefined') return;
+  document.addEventListener('keydown', e => {
+    const key = e.key;
+    const ae = document.activeElement;
+    const tag = ae?.tagName || '';
+    const isTextInput = tag === 'INPUT' || tag === 'TEXTAREA';
+    const isSelect = tag === 'SELECT';
+
+    // Quick tab switching (1-4) and refresh (r) when not typing
+    if (!isTextInput && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const tabMap = { '1': 'home', '2': 'contracts', '3': 'ships', '4': 'econ' };
+      if (tabMap[key]) {
+        const t = document.querySelector(`.tab[data-tab="${tabMap[key]}"]`);
+        if (t) { e.preventDefault(); t.click(); focusNavElement(t); return; }
+      }
+      if ((key === 'r' || key === 'R' || key === 'ר') && $('btn-ref')) {
+        e.preventDefault();
+        runLoad(false);
+        return;
+      }
+    }
+
+    // Back / Escape / Backspace outside text inputs
+    if (key === 'Escape' || (key === 'Backspace' && !isTextInput) || key === 'GoBack' || key === 'BrowserBack') {
+      const openDet = ae?.closest('details[open]');
+      if (openDet) {
+        e.preventDefault();
+        openDet.open = false;
+        focusNavElement(openDet.querySelector('summary'));
+        return;
+      }
+      const eidBar = $('eid-bar');
+      if (eidBar && eidBar.style.display !== 'none' && eidBar.contains(ae)) {
+        e.preventDefault();
+        eidBar.style.display = 'none';
+        focusNavElement($('btn-eid'));
+        return;
+      }
+      const activeTabBtn = document.querySelector('.tab.active');
+      if (activeTabBtn && ae !== activeTabBtn) {
+        e.preventDefault();
+        focusNavElement(activeTabBtn);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      return;
+    }
+
+    // Enter/Space on custom focusable non-native buttons (e.g. sticky dot)
+    if ((key === 'Enter' || key === ' ') && ae?.id === 'tabs-backup-dot') {
+      e.preventDefault();
+      ae.click();
+      return;
+    }
+
+    // D-pad / Arrow keys spatial navigation
+    const dirMap = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
+    const dir = dirMap[key];
+    if (!dir) return;
+    if (isTextInput && (dir === 'left' || dir === 'right')) return;
+    if (isSelect && (dir === 'up' || dir === 'down')) return;
+
+    const list = getNavFocusable();
+    if (!list.length) return;
+    if (!ae || ae === document.body || !list.includes(ae)) {
+      e.preventDefault();
+      const first = document.querySelector('.tab.active') || list[0];
+      focusNavElement(first);
+      return;
+    }
+
+    const next = findSpatialNext(ae, dir, list);
+    if (next) {
+      e.preventDefault();
+      focusNavElement(next);
+    }
+  });
+}
+
 if (typeof document !== 'undefined') {
   const hideEidBar = () => { if ($('eid-bar')) $('eid-bar').style.display = 'none'; };
   const toggleEidBar = () => {
@@ -1035,6 +1265,17 @@ if (typeof document !== 'undefined') {
     bar.style.display = open ? 'flex' : 'none';
     if (open) $('eid')?.focus();
   };
+  syncTvMode();
+  initRemoteNavigation();
+  $('btn-tv')?.addEventListener('click', () => {
+    const next = !document.body.classList.contains('tv-mode');
+    try { localStorage.setItem('egg_v2_tv_mode', next ? '1' : '0'); } catch (_) {}
+    syncTvMode();
+    if (next) {
+      const first = document.querySelector('.tab.active') || $('btn-tv');
+      if (first) focusNavElement(first);
+    }
+  });
   syncNotifBtn();
   $('btn-notif')?.addEventListener('click', async () => {
     if (typeof Notification === 'undefined') return;
