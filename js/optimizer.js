@@ -556,16 +556,6 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
       title: `הצטרף לחוזה: ${topAvail.name}`,
       detail: `פרסים: ${topAvail.rewardsText || 'פרסים חדשים'} (מומלץ דרך קבוצה ב-Discord/Reddit).`
     });
-  } else {
-    const bestRep = contracts.availList.find(av => av.isBestReplay && !av.guardWarning);
-    if (bestRep && contracts.slots.slotsFree > contracts.slots.reserveNeeded) {
-      actions.push({
-        prio: 28,
-        sec: 'contracts',
-        title: `Points Replay מומלץ: ${bestRep.name}`,
-        detail: `ציון קודם: ${bestRep.prevCS ? bestRep.prevCS.toLocaleString() : '0'} CS • מעולה לקידום דרגה.`
-      });
-    }
   }
 
   // Epic / GE recommendation

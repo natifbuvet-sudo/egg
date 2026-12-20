@@ -212,7 +212,7 @@ export function renderTabHome(plan, state) {
         const recChips = (ha.recommended || []).length ? renderArtChips(ha.recommended, '') : '';
         const offChips = (ha.offlineSet || []).length ? renderArtChips(ha.offlineSet, '') : '';
         const ho = getHomeOffline();
-        const hoBtn = `<button type="button" class="btn btn-sm btn-ghost btn-home-offline" style="${ho ? 'border-color:var(--acc);color:#b8cbff;background:#1e2a4a;' : ''}">${ho ? '🌙 ראשית באופליין: פעיל' : '🌙 חווה ראשית באופליין'}</button>`;
+        const hoBtn = `<button type="button" class="btn-sm btn-ghost btn-icon btn-home-offline" aria-label="${ho ? 'חווה ראשית באופליין (לחץ למעבר לאונליין)' : 'חווה ראשית באונליין (לחץ למעבר לאופליין)'}" aria-pressed="${ho ? 'true' : 'false'}" title="${ho ? 'חווה ראשית באופליין — לחץ לחזור לאונליין' : 'חווה ראשית באונליין — לחץ למצב אופליין'}" style="${ho ? 'border-color:var(--acc);color:#b8cbff;background:#1e2a4a;' : ''}">${ho ? '🌙' : '☀️'}</button>`;
         return `<div class="banner ${ha.needsChange ? 'warn' : 'do'}" style="margin-bottom:8px; padding:7px 9px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
             <b>ארטיפקטים בחווה: ${ha.needsChange ? `מומלץ להחליף (${esc(ha.modeLabel)})` : 'סט תקין ✓'}</b>
@@ -420,8 +420,9 @@ export function renderTabContracts(plan) {
       }).join('')
     : '<div class="sub">אין כרגע חוזים פעילים.</div>';
 
-  const availHtml = cData.availList.length
-    ? cData.availList.map(av => {
+  const visibleAvail = cData.availList.filter(av => !av.isReplay);
+  const availHtml = visibleAvail.length
+    ? visibleAvail.map(av => {
         const tag = av.colNeed
           ? '<span class="badge y">Colleggtible</span>'
           : (av.hasPE && !av.isReplay)
@@ -469,7 +470,7 @@ export function renderTabContracts(plan) {
     </div>
 
     <div class="card">
-      <h3>חוזים זמינים להצטרפות (${cData.availList.length})</h3>
+      <h3>חוזים זמינים להצטרפות (${visibleAvail.length})</h3>
       ${availHtml}
     </div>
   `;
@@ -1099,7 +1100,9 @@ function syncTvMode() {
   if (btn) {
     btn.classList.toggle('active', on);
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    btn.textContent = on ? '📺 טלוויזיה פעיל' : '📺 טלוויזיה';
+    btn.textContent = '📺';
+    btn.title = on ? 'מצב טלוויזיה פעיל (לחץ לכיבוי)' : 'מצב טלוויזיה וניווט עם שלט';
+    btn.setAttribute('aria-label', on ? 'מצב טלוויזיה פעיל' : 'מצב טלוויזיה');
   }
 }
 
@@ -1293,7 +1296,7 @@ if (typeof document !== 'undefined') {
   $('btn-diag')?.addEventListener('click', async () => {
     const btn = $('btn-diag');
     const snap = buildDiagnosticsSnapshot(lastState, lastPlan);
-    if (!snap) { if (btn) { const t = btn.textContent; btn.textContent = 'אין נתונים'; setTimeout(() => { btn.textContent = t; }, 1500); } return; }
+    if (!snap) { if (btn) { const t = btn.textContent; btn.textContent = '!'; setTimeout(() => { btn.textContent = t; }, 1500); } return; }
     const txt = JSON.stringify(snap, null, 2);
     try {
       await navigator.clipboard.writeText(txt);
@@ -1305,7 +1308,7 @@ if (typeof document !== 'undefined') {
       try { document.execCommand('copy'); } catch (__) {}
       document.body.removeChild(ta);
     }
-    if (btn) { const t = btn.textContent; btn.textContent = '✓ הועתק'; setTimeout(() => { btn.textContent = t; }, 1800); }
+    if (btn) { const t = btn.textContent; btn.textContent = '✓'; setTimeout(() => { btn.textContent = t; }, 1800); }
   });
   $('go').onclick = () => { hideEidBar(); runLoad(false); };
   $('eid').onkeydown = e => { if (e.key === 'Enter') { hideEidBar(); runLoad(false); } };
