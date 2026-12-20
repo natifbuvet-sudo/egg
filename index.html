@@ -40,6 +40,19 @@
     .cd-timer { font-variant-numeric:tabular-nums; } .pill-bar { display:inline-block; width:36px; height:4px; background:var(--s2); border-radius:999px; overflow:hidden; vertical-align:middle; margin-inline-start:4px; } .pill-bar > i { display:block; height:100%; background:var(--ok); } .pill-bar > i.warn { background:var(--y); } .pill-bar > i.err { background:var(--err); }
     .pill { background:var(--s); border:1px solid var(--line); border-radius:999px; padding:3px 9px; font-size:.76rem; color:var(--mut); }
     .pill b { color:var(--ink); }
+    .pill.ev-pill { gap:5px; font-weight:600; color:var(--ink); }
+    .pill.ev-pill .ev-cd { font-size:.7rem; opacity:.88; padding:0 5px; border-radius:999px; background:rgba(0,0,0,.28); font-weight:600; }
+    .pill.ev-prestige { border-color:rgba(192,132,252,.65); background:rgba(147,51,234,.2); color:#e9d5ff; }
+    .pill.ev-research { border-color:rgba(56,189,248,.65); background:rgba(14,165,233,.18); color:#bae6fd; }
+    .pill.ev-epic { border-color:rgba(129,140,248,.65); background:rgba(99,102,241,.2); color:#c7d2fe; }
+    .pill.ev-craft { border-color:rgba(251,146,60,.65); background:rgba(234,88,12,.18); color:#fed7aa; }
+    .pill.ev-drone { border-color:rgba(45,212,191,.65); background:rgba(20,184,166,.18); color:#99f6e4; }
+    .pill.ev-ship { border-color:rgba(74,222,128,.65); background:rgba(34,197,94,.18); color:#bbf7d0; }
+    .pill.ev-earn { border-color:rgba(245,184,46,.7); background:rgba(234,179,8,.18); color:#fef08a; }
+    .pill.ev-boost { border-color:rgba(244,114,182,.65); background:rgba(236,72,153,.18); color:#fbcfe8; }
+    .pill.ev-gift { border-color:rgba(251,113,133,.65); background:rgba(244,63,94,.18); color:#fecdd3; }
+    .pill.ev-extra { border-color:rgba(148,163,184,.55); background:rgba(100,116,139,.18); color:#e2e8f0; }
+    body.tv-mode .pill.ev-pill .ev-cd { font-size:.82rem; padding:1px 7px; }
     .tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; margin-bottom:10px; position:sticky; top:0; background:rgba(13,17,26,.94); backdrop-filter:blur(6px); padding:5px 0; z-index:10; }
     .tabs.is-stuck { grid-template-columns:repeat(4,1fr) auto; align-items:center; }
     .tabs-backup-dot { display:none; align-items:center; justify-content:center; padding:6px 8px; cursor:pointer; background:var(--s); border:1px solid var(--line); border-radius:9px; }
