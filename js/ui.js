@@ -117,19 +117,32 @@ function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמ
   return html;
 }
 
-function getActiveEventLabels(ev) {
+function getActiveEventItems(ev) {
   if (!ev) return [];
+  const et = ev.endTimes || {};
   const out = [];
-  if (ev.commonResearchDiscount > 0) out.push(`-${Math.round(ev.commonResearchDiscount * 100)}% מחקר`);
-  if (ev.prestigeMultiplier > 1) out.push(`${ev.prestigeMultiplier}x Prestige`);
-  if (ev.epicResearchDiscount > 0) out.push(`-${Math.round(ev.epicResearchDiscount * 100)}% Epic`);
-  if (ev.craftingDiscount > 0) out.push(`-${Math.round(ev.craftingDiscount * 100)}% Crafting`);
-  if (ev.droneMultiplier > 1) out.push(`${ev.droneMultiplier}x רחפנים`);
-  if (ev.missionCapacityMultiplier > 1) out.push(`${ev.missionCapacityMultiplier}x קיבולת ספינות`);
-  if (ev.earningsMultiplier > 1) out.push(`${ev.earningsMultiplier}x רווחים`);
-  if (ev.boostDurationMultiplier > 1) out.push(`${ev.boostDurationMultiplier}x משך בוסטים`);
-  if (ev.giftMultiplier > 1) out.push(`${ev.giftMultiplier}x מתנות`);
-  for (const x of ev.extraLabels || []) if (x) out.push(x);
+  if (ev.prestigeMultiplier > 1) out.push({ icon: '✨', cls: 'ev-prestige', label: `${ev.prestigeMultiplier}x Prestige`, endMs: et.prestige || 0 });
+  if (ev.commonResearchDiscount > 0) out.push({ icon: '🧪', cls: 'ev-research', label: `-${Math.round(ev.commonResearchDiscount * 100)}% מחקר`, endMs: et.commonResearch || 0 });
+  if (ev.epicResearchDiscount > 0) out.push({ icon: '🔬', cls: 'ev-epic', label: `-${Math.round(ev.epicResearchDiscount * 100)}% Epic`, endMs: et.epicResearch || 0 });
+  if (ev.craftingDiscount > 0) out.push({ icon: '🔨', cls: 'ev-craft', label: `-${Math.round(ev.craftingDiscount * 100)}% Crafting`, endMs: et.crafting || 0 });
+  if (ev.droneMultiplier > 1) out.push({ icon: '🚁', cls: 'ev-drone', label: `${ev.droneMultiplier}x רחפנים`, endMs: et.drone || 0 });
+  if (ev.missionCapacityMultiplier > 1) out.push({ icon: '🚀', cls: 'ev-ship', label: `${ev.missionCapacityMultiplier}x קיבולת ספינות`, endMs: et.missionCapacity || 0 });
+  if (ev.earningsMultiplier > 1) out.push({ icon: '💵', cls: 'ev-earn', label: `${ev.earningsMultiplier}x רווחים`, endMs: et.earnings || 0 });
+  if (ev.boostDurationMultiplier > 1) out.push({ icon: '⏱️', cls: 'ev-boost', label: `${ev.boostDurationMultiplier}x משך בוסטים`, endMs: et.boostDuration || 0 });
+  if (ev.giftMultiplier > 1) out.push({ icon: '🎁', cls: 'ev-gift', label: `${ev.giftMultiplier}x מתנות`, endMs: et.gift || 0 });
+  const extras = Array.isArray(ev.extraItems) && ev.extraItems.length
+    ? ev.extraItems
+    : (ev.extraLabels || []).filter(Boolean).map(label => ({ kind: label, label, endMs: 0 }));
+  for (const x of extras) {
+    if (!x || !x.label) continue;
+    const k = String(x.kind || x.label).toLowerCase();
+    let icon = '⚡', cls = 'ev-extra';
+    if (k.includes('ship') || k.includes('ספינ')) { icon = '🚀'; cls = 'ev-ship'; }
+    else if (k.includes('fuel') || k.includes('תדלוק')) { icon = '⛽'; cls = 'ev-ship'; }
+    else if (k.includes('boost') || k.includes('בוסט')) { icon = '⏱️'; cls = 'ev-boost'; }
+    else if (k.includes('piggy')) { icon = '🐷'; cls = 'ev-gift'; }
+    out.push({ icon, cls, label: x.label, endMs: x.endMs || 0 });
+  }
   return out;
 }
 
@@ -703,8 +716,13 @@ function renderAll(state) {
   const se = Number(state.backup?.game?.soulEggsD || state.backup?.game?.soulEggs || 0);
   const pe = Number(state.backup?.game?.eggsOfProphecy || 0);
 
-  const evLabels = getActiveEventLabels(state.periodicals?.events);
-  const evPills = evLabels.map(lbl => `<span class="pill" style="border-color:rgba(245,184,46,.6); background:#241e12; color:var(--y);">⚡ <b>${esc(lbl)}</b></span>`).join('');
+  const evItems = getActiveEventItems(state.periodicals?.events);
+  const evPills = evItems.map(it => {
+    const cd = it.endMs > Date.now()
+      ? `<span class="cd-timer ev-cd" data-cd-end="${it.endMs}" data-cd-done="הסתיים">${fmtClock((it.endMs - Date.now()) / 1000)}</span>`
+      : '';
+    return `<span class="pill ev-pill ${it.cls}">${it.icon} <b>${esc(it.label)}</b>${cd}</span>`;
+  }).join('');
   const ep = plan.eggProg;
   const pr = plan.prestige;
   const miniBar = (pct, cls = '') => `<span class="pill-bar"><i class="${cls}" style="width:${Math.max(0, Math.min(100, Number(pct) || 0)).toFixed(0)}%"></i></span>`;

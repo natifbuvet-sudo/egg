@@ -131,6 +131,8 @@ function parseServerEvents(rawEvents) {
     boostDurationMultiplier: 1,
     giftMultiplier: 1,
     extraLabels: [],
+    extraItems: [],
+    endTimes: {},
     rawTypes: []
   };
 
@@ -145,26 +147,45 @@ function parseServerEvents(rawEvents) {
     if (remSec !== null && remSec <= 0 && !winOk) continue;
     if (remSec === null && st > 0 && dur > 0 && !winOk) continue;
 
+    const endSec = (remSec !== null && remSec > 0) ? (now + remSec) : (winOk ? st + dur : 0);
+    const endMs = endSec > 0 ? Math.round(endSec * 1000) : 0;
+    const setEnd = (k) => { if (endMs > 0) parsed.endTimes[k] = Math.max(parsed.endTimes[k] || 0, endMs); };
+
     const t = String(ev.type || '').toLowerCase().replace(/_/g, '-');
     const m = Number(ev.multiplier || 1);
     const discVal = m > 0 && m < 1 ? 1 - m : m > 1 && m < 100 ? m / 100 : 0;
 
-    if (t.includes('prestige')) parsed.prestigeMultiplier = Math.max(parsed.prestigeMultiplier, m > 1 ? m : 2.0);
-    else if (t.includes('research') && !t.includes('epic')) parsed.commonResearchDiscount = Math.max(parsed.commonResearchDiscount, discVal || 0.70);
-    else if (t.includes('epic')) parsed.epicResearchDiscount = Math.max(parsed.epicResearchDiscount, discVal || 0.35);
-    else if (t.includes('craft')) parsed.craftingDiscount = Math.max(parsed.craftingDiscount, discVal || 0.30);
-    else if (t.includes('drone')) parsed.droneMultiplier = Math.max(parsed.droneMultiplier, m > 1 ? m : 4.0);
-    else if (t.includes('capacity')) parsed.missionCapacityMultiplier = Math.max(parsed.missionCapacityMultiplier, m > 1 ? m : 2.0);
-    else if (t.includes('duration') && !t.includes('boost')) parsed.extraLabels.push(`-${Math.round((discVal || 0.5) * 100)}% זמן ספינות`);
-    else if (t.includes('fuel')) parsed.extraLabels.push(`${m}x תדלוק`);
-    else if (t.includes('boost-sale')) parsed.extraLabels.push(`-${Math.round((discVal || 0.2) * 100)}% בוסטים`);
-    else if (t.includes('boost-duration') || t.includes('boost-dur')) parsed.boostDurationMultiplier = Math.max(parsed.boostDurationMultiplier, m > 1 ? m : 2.0);
-    else if (t.includes('earnings') || ((t.includes('cash') || /cash|earnings/i.test(ev.message || '')) && !t.includes('piggy'))) {
+    if (t.includes('prestige')) { parsed.prestigeMultiplier = Math.max(parsed.prestigeMultiplier, m > 1 ? m : 2.0); setEnd('prestige'); }
+    else if (t.includes('research') && !t.includes('epic')) { parsed.commonResearchDiscount = Math.max(parsed.commonResearchDiscount, discVal || 0.70); setEnd('commonResearch'); }
+    else if (t.includes('epic')) { parsed.epicResearchDiscount = Math.max(parsed.epicResearchDiscount, discVal || 0.35); setEnd('epicResearch'); }
+    else if (t.includes('craft')) { parsed.craftingDiscount = Math.max(parsed.craftingDiscount, discVal || 0.30); setEnd('crafting'); }
+    else if (t.includes('drone')) { parsed.droneMultiplier = Math.max(parsed.droneMultiplier, m > 1 ? m : 4.0); setEnd('drone'); }
+    else if (t.includes('capacity')) { parsed.missionCapacityMultiplier = Math.max(parsed.missionCapacityMultiplier, m > 1 ? m : 2.0); setEnd('missionCapacity'); }
+    else if (t.includes('duration') && !t.includes('boost')) {
+      const lbl = `-${Math.round((discVal || 0.5) * 100)}% זמן ספינות`;
+      parsed.extraLabels.push(lbl);
+      parsed.extraItems.push({ kind: 'ship-duration', label: lbl, endMs });
+    } else if (t.includes('fuel')) {
+      const lbl = `${m}x תדלוק`;
+      parsed.extraLabels.push(lbl);
+      parsed.extraItems.push({ kind: 'fuel', label: lbl, endMs });
+    } else if (t.includes('boost-sale')) {
+      const lbl = `-${Math.round((discVal || 0.2) * 100)}% בוסטים`;
+      parsed.extraLabels.push(lbl);
+      parsed.extraItems.push({ kind: 'boost-sale', label: lbl, endMs });
+    } else if (t.includes('boost-duration') || t.includes('boost-dur')) {
+      parsed.boostDurationMultiplier = Math.max(parsed.boostDurationMultiplier, m > 1 ? m : 2.0);
+      setEnd('boostDuration');
+    } else if (t.includes('earnings') || ((t.includes('cash') || /cash|earnings/i.test(ev.message || '')) && !t.includes('piggy'))) {
       parsed.earningsMultiplier = Math.max(parsed.earningsMultiplier, m > 1 ? m : 2.0);
+      setEnd('earnings');
     } else if (t.includes('gift') || /generous\s*gifts|random\s*gifts|video\s*gifts/i.test(ev.message || '')) {
       parsed.giftMultiplier = Math.max(parsed.giftMultiplier, m > 1 ? m : 2.0);
+      setEnd('gift');
     } else if (t) {
-      parsed.extraLabels.push((m > 1 ? `${m}x ` : '') + t);
+      const lbl = (m > 1 ? `${m}x ` : '') + t;
+      parsed.extraLabels.push(lbl);
+      parsed.extraItems.push({ kind: t, label: lbl, endMs });
     }
     if (t) parsed.rawTypes.push(`${t}:${m}`);
   }
