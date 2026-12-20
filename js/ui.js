@@ -195,6 +195,7 @@ export function renderTabHome(plan, state) {
     : '';
 
   const pb = plan.prestigeBoosts;
+  const readyToAdvanceEgg = !!(ep.canUpgradeEgg && !ep.stopForFuel);
   const prBlock = plan.prestige;
   const prestigeWaitNote = (!pb?.active && !pb?.readyToBoost && prBlock?.status !== 'ready' && prBlock?.blockingNext && prBlock.gainPct >= 20 && !readyToAdvanceEgg && !(plan.homeResPlan?.affordableList?.length > 0))
     ? `<div class="sub" style="margin:-2px 0 8px;color:var(--mut);font-size:.77rem;">לפני Prestige (+${prBlock.gainPct.toFixed(0)}% SE): ממתין ל-<b>${esc(prBlock.blockingNext.name)}</b> (~${Math.max(1, Math.round(prBlock.blockingNext.activeWaitMins))} דק׳).</div>`
@@ -230,7 +231,6 @@ export function renderTabHome(plan, state) {
     ? `<div class="banner warn"><b>עצירת דלק מתוכננת: ${esc(ep.stopForFuel.eggName)}</b><small>${esc(ep.stopForFuel.reason)}</small></div>`
     : '';
 
-  const readyToAdvanceEgg = !!(ep.canUpgradeEgg && !ep.stopForFuel);
   const resTop = readyToAdvanceEgg ? [] : (plan.homeResPlan?.affordableList || []);
   const resNext = readyToAdvanceEgg ? [] : (plan.homeResPlan?.nextList || []);
   const resHtml = readyToAdvanceEgg
