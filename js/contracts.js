@@ -376,12 +376,23 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
     const resFirst = hasAffordableRes ? 'קנה קודם מחקרי IHR/ערך זמינים, ' : '';
 
     if (popTooLowForMirror && best10xFree && mirrorPick) {
-      // Classic early opener: free 10x Tachyon + Soul Mirror together
-      stage = 'RESEARCH';
-      combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
-      if (combo.length < maxBoostSlots) combo.push({ ...mirrorPick, useQty: 1, tokens: getBoostTokenCost(mirrorPick.id) });
-      summary = `שלב מחקר (ממה שיש במלאי, ${combo.length}/${maxBoostSlots}): ${combo.map(x => x.name).join(' + ')}`;
-      detail = `1. בזמן ה-Soul Mirror (נותן ~×${fmt(mirrorMult)}): הרץ תרנגולות עם ארטיפקטי הכנסות פעילה (Vial/Necklace/Ankh + Puzzle Cube). 2. כשהבוסט נגמר, צא מהחווה לשאר זמן ה-Tachyon (Calm).`;
+      const tachDur = best10xFree.durMin || 10;
+      const mirrorDur = mirrorPick.power || 10;
+      if (tachDur > mirrorDur) {
+        // Only pair them when Tachyon outlasts Soul Mirror so remaining time runs offline with Calm
+        stage = 'RESEARCH';
+        combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
+        if (combo.length < maxBoostSlots) combo.push({ ...mirrorPick, useQty: 1, tokens: getBoostTokenCost(mirrorPick.id) });
+        summary = `שלב מחקר (ממה שיש במלאי, ${combo.length}/${maxBoostSlots}): ${combo.map(x => x.name).join(' + ')}`;
+        detail = `1. בזמן ה-Soul Mirror (${mirrorDur} דק׳, נותן ~×${fmt(mirrorMult)}): הרץ תרנגולות עם ארטיפקטי הכנסות פעילה (Vial/Necklace/Ankh + Puzzle Cube). 2. כשה-Mirror נגמר, צא מהחווה לשאר זמן ה-Tachyon (${tachDur - mirrorDur} דק׳ באופליין עם Calm).`;
+      } else {
+        // Same/shorter duration (e.g. 10m Tachyon + 10m Mirror): run Tachyon OFFLINE first for full Calm bonus, then Mirror online!
+        stage = 'WAIT_POP';
+        const estHatchEarly = ihrOffNow * (best10xFree.realPower || best10xFree.power || 10) * tachDur;
+        combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
+        summary = `קודם ${best10xFree.name} באופליין (לפני ${mirrorPick.name})`;
+        detail = `${resFirst}שני הבוסטים קצרים (${tachDur} דק׳ מול ${mirrorDur} דק׳) — עדיף להפעיל קודם את ה-Tachyon ולצאת מהחווה לקבלת בונוס Calm מלא (~${fmt(estHatchEarly)} תרנגולות), ורק אז לחזור ולהפעיל ${mirrorPick.name} אונליין.`;
+      }
     } else if (!popTooLowForMirror && mirrorPick && needsResearchCash) {
       // Population is already big enough (>=25M or >=10%) and research is stuck -> Soul Mirror shines!
       stage = 'RESEARCH';
