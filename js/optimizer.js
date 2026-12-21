@@ -53,20 +53,41 @@ function analyzeEggProgression(backup, homePhys, ships) {
       reason: `יש ספינת ${ships.activePadShipName} באמצע תדלוק על כן השיגור שחסרים לה עוד ${fmt(ships.padMissingCurEgg)} ${EGG_NAMES[curEgg] || curEgg} — סיים לתדלק אותה לפני קפיצה ל-${targetName}.`
     };
   }
+  if (!stopForFuel && highestIdx > curIdx && ships.hasFuelTank && ships.tankFillPlan?.targets?.length) {
+    const curIsTankTarget = ships.tankFillPlan.targets.some(t => t.egg === curEgg);
+    const otherStored = (ships.tank?.allStoredEggs || []).filter(x => x.egg !== curEgg && x.amount > 1e7);
+    if (curIsTankTarget && otherStored.length && (ships.tank?.freeSpace || 0) < 1e7) {
+      const targetName = EGG_NAMES[EGG_ORDER[highestIdx]] || EGG_ORDER[highestIdx];
+      const curName = EGG_NAMES[curEgg] || curEgg;
+      const otherNames = otherStored.map(x => `${fmt(x.amount)} ${x.name}`).join(' + ');
+      stopForFuel = {
+        egg: curEgg,
+        eggName: curName,
+        isCurrentEgg: true,
+        holdForTankSwap: true,
+        highestName: targetName,
+        reason: `אתה על ${curName} שנדרשת במיכל ל-${ships.targetName}, והמיכל מלא כרגע ב-${otherNames}. רוקן את ה-${otherNames} (או העבר לספינה שחוזרת), מלא ${curName} במיכל, ורק אז קפוץ ל-${targetName}.`
+      };
+    }
+  }
   if (!stopForFuel && highestIdx > curIdx && ships.hasFuelTank && ships.tank.freeSpace >= 1e7 && ships.tankFillPlan?.targets?.length) {
     const neededEggs = ships.tankFillPlan.targets.filter(t => t.toAdd > 0).map(t => t.egg);
     for (let i = curIdx; i <= highestIdx; i++) {
       if (neededEggs.includes(EGG_ORDER[i])) {
         const targetName = EGG_NAMES[EGG_ORDER[highestIdx]] || EGG_ORDER[highestIdx];
         const eName = EGG_NAMES[EGG_ORDER[i]] || EGG_ORDER[i];
+        const isHighestEgg = i === highestIdx;
         stopForFuel = {
           egg: EGG_ORDER[i],
           eggName: eName,
           isCurrentEgg: i === curIdx,
+          isHighestEgg,
           highestName: targetName,
           reason: i === curIdx
             ? `מלא קודם ${eName} במיכל לפני קפיצה ל-${targetName}.`
-            : `עצור ב-${eName} בדרך ל-${targetName} ומלא את המיכל.`
+            : isHighestEgg
+              ? `שדרג ל-${eName} ומלא בו את המיכל עבור ${ships.targetName}.`
+              : `עצור ב-${eName} בדרך ל-${targetName} ומלא את המיכל.`
         };
         break;
       }
@@ -413,7 +434,9 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     actions.push({
       prio: 9,
       sec: 'ships',
-      title: sf.holdForActivePad
+      title: sf.holdForTankSwap
+        ? `הישאר על ${sf.eggName} למילוי המיכל עבור ${ships.targetName} (לפני קפיצה ל-${sf.highestName})`
+        : sf.holdForActivePad
         ? `סיים תדלוק ${sf.eggName} לספינה על כן השיגור (לפני קפיצה ל-${sf.highestName})`
         : sf.holdForPreFuel
         ? `לפני קפיצה ל-${sf.highestName}: תדלק ${sf.eggName} לספינה על כן השיגור`
@@ -421,7 +444,9 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
         ? `הישאר על ${sf.eggName} לשיגור ${ships.targetName} (${sf.holdForLaunches} שיגורים במיכל)`
         : sf.isCurrentEgg
           ? `מלא קודם ${sf.eggName} במיכל לפני קפיצה ל-${sf.highestName}`
-          : `עצור ב-${sf.eggName} בדרך למעלה למילוי המיכל (לפני ${sf.highestName})`,
+          : sf.isHighestEgg
+            ? `שדרג ל-${sf.eggName} ומלא בו את המיכל (${ships.targetName})`
+            : `עצור ב-${sf.eggName} בדרך למעלה למילוי המיכל (לפני ${sf.highestName})`,
       detail: sf.reason
     });
   } else if (eggProg.canUpgradeEgg) {
