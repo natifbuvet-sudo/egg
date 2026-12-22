@@ -152,7 +152,8 @@ export const COLLEGG_FALLBACK = {
   'pegg': { name: 'P.E.G.G.', dim: 'HAB_CAPACITY', tiers: [1.01, 1.02, 1.03, 1.05] },
   'ice': { name: 'Ice', dim: 'RESEARCH_COST', tiers: [0.99, 0.98, 0.965, 0.95] },
   'gatoregg': { name: 'Gatoregg', dim: 'EGG_LAYING_RATE', tiers: [1.01, 1.02, 1.03, 1.05] },
-  'copper': { name: 'Copper', dim: 'HAB_COST', tiers: [0.95, 0.90, 0.85, 0.80] }
+  'copper': { name: 'Copper', dim: 'HAB_COST', tiers: [0.95, 0.90, 0.85, 0.80] },
+  'burrito': { name: 'Burrito', dim: 'INTERNAL_HATCHERY_RATE', tiers: [1.01, 1.02, 1.03, 1.05] }
 };
 
 export const TIER_MAP = { INFERIOR: 'T1', LESSER: 'T2', NORMAL: 'T3', GREATER: 'T4' };
