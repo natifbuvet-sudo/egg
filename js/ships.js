@@ -144,9 +144,10 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
   const isTargetUnlocked = tIdx <= unlockedIdx;
 
   // Duration selection: Short to unlock next ships fast; Extended for Henerprise/Atreggies
-  const preferExtended = target === 'ATREGGIES' || (!isAuto && target === 'HENERPRISE') || (target === 'HENERPRISE' && curSE < 5e13);
+  const has2xCap = (events.missionCapacityMultiplier || 1) > 1;
+  const preferExtended = target === 'ATREGGIES' || (!isAuto && target === 'HENERPRISE') || (target === 'HENERPRISE' && (curSE < 5e13 || has2xCap)) || (has2xCap && tIdx >= unlockedIdx && tIdx >= 7);
   const durKey = preferExtended ? 'EXTENDED' : 'SHORT';
-  const missionDur = (events.missionCapacityMultiplier || 1) > 1 && !preferExtended ? 'Short (2x קיבולת!)' : (preferExtended ? 'Extended' : 'Short');
+  const missionDur = has2xCap ? (preferExtended ? 'Extended (2x קיבולת!)' : 'Short (2x קיבולת!)') : (preferExtended ? 'Extended' : 'Short');
 
   // Stars & XP
   const stArr = tMeta.stars || [10, 25];

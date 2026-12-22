@@ -189,7 +189,24 @@ let lastState = null;
 let lastPlan = null;
 let stateLoadedAtMs = Date.now();
 let activeTab = getSavedTab();
-const notifiedKeys = new Set();
+const NOTIF_KEYS_STORAGE = 'egg_v2_notified_keys';
+const notifiedKeys = new Set((() => {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(NOTIF_KEYS_STORAGE) : null;
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr.slice(-100) : [];
+  } catch (_) {
+    return [];
+  }
+})());
+function markNotified(k) {
+  notifiedKeys.add(k);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(NOTIF_KEYS_STORAGE, JSON.stringify([...notifiedKeys].slice(-100)));
+    }
+  } catch (_) {}
+}
 
 export function renderTabHome(plan, state) {
   const hero = plan.actions[0];
@@ -279,6 +296,7 @@ export function renderTabHome(plan, state) {
     </div>
     ${pbBanner}
     ${haBanner}
+    ${fuelWarn}
     ${restHtml}
 
     <div class="card">
@@ -287,6 +305,8 @@ export function renderTabHome(plan, state) {
       ${resHtml}
     </div>
 
+    ${plan.prestigeStrategy ? `<div class="banner"><b>אסטרטגיית Prestige מומלצת: ${esc(plan.prestigeStrategy.label)}</b><small>${esc(plan.prestigeStrategy.reason)}</small></div>` : ''}
+    ${plan.droneGeThreshold && !plan.droneGeThreshold.unlocked && plan.droneGeThreshold.spent > 0 ? `<div class="sub" style="margin:4px 2px">סף 152.5K GE רחפנים: הוצאת <span class="ltr-num">${fmt(plan.droneGeThreshold.spent)}</span> (נותרו <span class="ltr-num">${fmt(plan.droneGeThreshold.remaining)}</span> GE).</div>` : ''}
     ${virtueCard}
   `;
 }
@@ -762,11 +782,11 @@ function renderAll(state) {
 
   $('app').innerHTML = `
     ${pillsHtml}
-    <nav class="tabs" id="main-tabs">
-      <button class="tab ${activeTab === 'home' ? 'active' : ''}" data-tab="home">🎯 הצעד הבא</button>
-      <button class="tab ${activeTab === 'contracts' ? 'active' : ''}" data-tab="contracts">📜 חוזים (${plan.contracts.activeList.length})</button>
-      <button class="tab ${activeTab === 'ships' ? 'active' : ''}" data-tab="ships">🚀 ספינות${hasShipAlert ? '<span class="tab-dot ok"></span>' : ''}</button>
-      <button class="tab ${activeTab === 'econ' ? 'active' : ''}" data-tab="econ">💎 כלכלה</button>
+    <nav class="tabs" id="main-tabs" role="tablist">
+      <button class="tab ${activeTab === 'home' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'home'}" data-tab="home">🎯 הצעד הבא</button>
+      <button class="tab ${activeTab === 'contracts' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'contracts'}" data-tab="contracts">📜 חוזים (${plan.contracts.activeList.length})${hasContractAlert ? '<span class="tab-dot warn"></span>' : ''}</button>
+      <button class="tab ${activeTab === 'ships' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'ships'}" data-tab="ships">🚀 ספינות${hasShipAlert ? '<span class="tab-dot ok"></span>' : ''}</button>
+      <button class="tab ${activeTab === 'econ' ? 'active' : ''}" role="tab" aria-selected="${activeTab === 'econ'}" data-tab="econ">💎 כלכלה</button>
       <span id="tabs-backup-dot" class="tabs-backup-dot" role="button" tabindex="0" aria-label="חזרה למעלה לגיבוי אחרון" title="גיבוי אחרון"><span class="live-dot"></span></span>
     </nav>
     <section id="pane-home" class="pane ${activeTab === 'home' ? 'active' : ''}">${renderTabHome(plan, state)}</section>
@@ -798,7 +818,7 @@ function renderAll(state) {
         renderAll(lastState);
         return;
       }
-      for (const b2 of $('app').querySelectorAll('.tab')) b2.classList.toggle('active', b2 === btn);
+      for (const b2 of $('app').querySelectorAll('.tab')) { b2.classList.toggle('active', b2 === btn); b2.setAttribute('aria-selected', String(b2 === btn)); }
       for (const pn of $('app').querySelectorAll('.pane')) pn.classList.toggle('active', pn.id === `pane-${activeTab}`);
     };
   }
@@ -929,7 +949,7 @@ function updateLiveCountdowns() {
       const nMsg = el.dataset.cdNotify;
       const nKey = el.dataset.cdKey || nMsg;
       if (notifOn && nMsg && !notifiedKeys.has(nKey)) {
-        notifiedKeys.add(nKey);
+        markNotified(nKey);
         try { new Notification('Egg Inc V2', { body: nMsg }); } catch (_) {}
       }
     } else {
@@ -1067,10 +1087,23 @@ function buildDiagnosticsSnapshot(state, plan) {
 let lastPeriodicalsAt = 0;
 let lastArchiveAt = 0;
 let lastCoopAt = 0;
+let requestSeq = 0;
+let lastRenderFingerprint = '';
+
+function stateFingerprint(st) {
+  const b = st?.backup || {};
+  const f = b.farms?.[0] || {};
+  const contracts = (b.contracts?.contracts || []).map(c => `${c.contractIdentifier || c.contract?.identifier || ''}:${c.coopIdentifier || ''}:${c.coopContributionFinalized ? 1 : 0}`).join('|');
+  const missions = (b.artifactsDb?.missionInfos || []).map(m => `${m.ship}:${m.status}:${Math.round(m.startTimeDerived || 0)}`).join('|');
+  const coopSum = Object.entries(st?.coopStatuses || {}).map(([k, v]) => `${k}:${Math.round(v?.totalAmount || 0)}`).join('|');
+  const evRaw = Object.keys(st?.periodicals?.events || {}).join(',');
+  return [b.approxTime || 0, Math.round(f.numChickens || 0), f.eggType || '', contracts, missions, coopSum, evRaw].join('||');
+}
 
 async function runLoad(silent = false) {
   const eid = $('eid').value.trim();
-  if (!eid || isBusy) return;
+  if (!eid || (silent && isBusy)) return;
+  const mySeq = ++requestSeq;
   isBusy = true;
   updateBackupBar();
   localStorage.setItem('egg_v2_eid', eid);
@@ -1083,12 +1116,19 @@ async function runLoad(silent = false) {
     if (silent && lastState?.archive && nowMs - lastArchiveAt < 30 * 60 * 1000) opts.cachedArchive = lastState.archive;
     if (silent && lastState?.coopStatuses && nowMs - lastCoopAt < 60 * 1000) opts.cachedCoopStatuses = lastState.coopStatuses;
     const state = await loadAccountState(eid, opts);
+    if (mySeq !== requestSeq) return;
     if (!opts.cachedPeriodicals) lastPeriodicalsAt = Date.now();
     if (!opts.cachedArchive) lastArchiveAt = Date.now();
     if (!opts.cachedCoopStatuses) lastCoopAt = Date.now();
     stateLoadedAtMs = Date.now();
     nextPollAt = Date.now() + 20000;
-    renderAll(state);
+    const fp = stateFingerprint(state);
+    if (!silent || fp !== lastRenderFingerprint) {
+      lastRenderFingerprint = fp;
+      renderAll(state);
+    } else {
+      lastState = state;
+    }
     updateLiveCountdowns();
     if (!pollTimer) {
       pollTimer = setInterval(() => {
