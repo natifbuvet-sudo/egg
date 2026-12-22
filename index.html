@@ -24,8 +24,9 @@
     .btn-sm { padding:4px 9px; font-size:.76rem; border-radius:7px; }
     .btn-icon { padding:4px 7px; line-height:1; }
     .btn-ghost { background:var(--s2); color:var(--ink); border:1px solid var(--line); }
-    .backup-bar { display:flex; justify-content:space-between; align-items:center; gap:8px; background:var(--s); border:1px solid var(--line); border-radius:9px; padding:6px 10px; margin-bottom:8px; font-size:.77rem; }
+    .backup-bar { display:flex; justify-content:space-between; align-items:center; gap:8px; background:var(--s); border:1px solid var(--line); border-radius:9px; padding:6px 10px; margin-bottom:8px; font-size:.77rem; font-variant-numeric:tabular-nums; }
     .backup-bar.stale { border-color:#785b1c; background:#231d11; }
+    .ltr-num { direction:ltr; unicode-bidi:isolate; font-variant-numeric:tabular-nums; }
     .live-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--ok); margin-inline-end:6px; vertical-align:middle; box-shadow:0 0 6px var(--ok); }
     .live-dot.mid { background:var(--warn); box-shadow:0 0 6px var(--warn); }
     .live-dot.stale { background:var(--err); box-shadow:0 0 6px var(--err); }
@@ -180,7 +181,7 @@
 <body>
   <main>
     <header>
-      <h1>Egg Inc V2 <span class="ver">V2.0</span></h1>
+      <h1>Egg Inc V2 <span class="ver">V2.1</span></h1>
       <div class="header-actions">
         <button class="btn-sm btn-ghost btn-icon" id="btn-tv" aria-label="מצב טלוויזיה" title="מצב טלוויזיה וניווט עם שלט">📺</button>
         <button class="btn-sm btn-ghost btn-icon" id="btn-notif" aria-label="התראות" title="התראות דפדפן כשהספינות חוזרות">🔔</button>
@@ -196,7 +197,7 @@
     <div id="backup-bar" class="backup-bar" aria-live="polite" style="display:none"></div>
     <div id="app"></div>
   </main>
-  <script src="https://cdn.jsdelivr.net/npm/protobufjs@7.2.6/dist/protobuf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/protobufjs@7.2.6/dist/protobuf.min.js" defer></script>
   <script type="module" src="./js/ui.js"></script>
 </body>
 </html>
