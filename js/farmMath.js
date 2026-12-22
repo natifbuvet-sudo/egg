@@ -618,6 +618,7 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   // or full maxRCB on every spawn; keep droneCashPerSec exact for artifact ROI comparisons.
   const realisticDroneMult = (art.broochMult || 1) * (art.medallionMult || 1) * rainCashChanceMult * (art.mercurysLensMult || 1);
   const avgShareRealistic = 0.92 * Math.min(struggleS, 5) * commonBandAvgFV * 0.65 + 0.08 * Math.min(struggleS, 5) * 0.20 * 0.25;
+  const droneCashRealisticBasePerSec = dronesPerSecBase * 0.70 * avgShareRealistic * farmValueBase * Math.sqrt(Math.max(1, baseMaxRCB * 0.5)) * (events.droneMultiplier || 1);
   const droneCashWaitPerSec = dronesPerSecBase * 0.70 * avgShareRealistic * farmValueBase * Math.sqrt(Math.max(1, maxRCB * 0.5)) * (events.droneMultiplier || 1) * realisticDroneMult;
   // Realistic EV/sec for random boxes (1%/5%/15% FV; ~35% cash share) & video offers
   // Contracts have longer box intervals and add token/chicken-box rewards to the pool.
@@ -690,6 +691,7 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
     eggActiveBasePerSec,
     droneCashPerSec,
     droneCashBasePerSec,
+    droneCashRealisticBasePerSec,
     droneStruggleS: struggleS,
     nextEgg,
     nextEggName: nextEgg ? (EGG_NAMES[nextEgg] || nextEgg) : null,

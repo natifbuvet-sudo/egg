@@ -507,7 +507,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   const homeCtx = {
     baseMaxRCB: homePhys.baseMaxRCB || 5,
     eggBasePerSec: homePhys.eggActiveBasePerSec || 0,
-    droneBasePerSec: homePhys.droneCashBasePerSec || 0,
+    droneBasePerSec: homePhys.droneCashRealisticBasePerSec || homePhys.droneCashBasePerSec || 0,
     hasActiveTachyon: hasActiveHomeTachyon
   };
   const dronesDominateHome = !usePrestigeArt && !homeOffline && !droneEv &&
@@ -519,7 +519,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
         homeCtx,
         contracts: contracts.activeList
           .filter(c => !c.waitingCoop && c.artSet)
-          .map(c => ({ id: c.id, stage: c.artSet.stage, isEarnBoost: !!c.artSet.isEarnBoost, hasPE: c.hasPE, pointsOnly: c.pointsOnly, baseMaxRCB: c.physics?.baseMaxRCB || 5, eggBasePerSec: c.physics?.eggActiveBasePerSec || 0, droneBasePerSec: c.physics?.droneCashBasePerSec || 0 }))
+          .map(c => ({ id: c.id, stage: c.artSet.stage, isEarnBoost: !!c.artSet.isEarnBoost, hasPE: c.hasPE, pointsOnly: c.pointsOnly, baseMaxRCB: c.physics?.baseMaxRCB || 5, eggBasePerSec: c.physics?.eggActiveBasePerSec || 0, droneBasePerSec: c.physics?.droneCashRealisticBasePerSec || c.physics?.droneCashBasePerSec || 0 }))
       })
     : null;
 
