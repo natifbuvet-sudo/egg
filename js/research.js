@@ -1,6 +1,6 @@
 import { lvMap } from './farmMath.js';
 
-const TIER_THRESHOLDS = [0, 30, 80, 160, 280, 400, 520, 700, 900, 1100, 1320, 1560, 1840];
+const TIER_THRESHOLDS = [0, 30, 80, 160, 280, 400, 520, 650, 800, 980, 1185, 1390, 1655];
 
 const BASE_WEIGHTS = {
   egg_value: 1.15,

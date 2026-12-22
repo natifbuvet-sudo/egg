@@ -55,7 +55,7 @@ const CLARITY_VAL = { INFERIOR: 0.25, LESSER: 0.5, NORMAL: 1.0 };
 const TACH_M = { INFERIOR: 1.02, LESSER: 1.04, NORMAL: 1.05 };
 const QUANT_M = { INFERIOR: 1.02, LESSER: 1.04, NORMAL: 1.05 };
 const DILI_M = { INFERIOR: 1.03, LESSER: 1.06, NORMAL: 1.08 };
-const SOUL_P = { INFERIOR: 2, LESSER: 4, NORMAL: 5 };
+const SOUL_P = { INFERIOR: 5, LESSER: 10, NORMAL: 25 };
 const PROPH_P = { INFERIOR: 0.05, LESSER: 0.10, NORMAL: 0.15 };
 const SHELL_M = { INFERIOR: 1.05, LESSER: 1.08, NORMAL: 1.10 };
 const TERRA_A = { INFERIOR: 10, LESSER: 50, NORMAL: 100 };
@@ -69,7 +69,7 @@ function getSlotCapacity(rarity) {
 }
 
 function getGussetMult(l, r) {
-  if (l === 'GREATER') return (r === 'EPIC' || r === 'LEGENDARY') ? 1.25 : r === 'RARE' ? 1.22 : 1.20;
+  if (l === 'GREATER') return r === 'LEGENDARY' ? 1.25 : r === 'EPIC' ? 1.22 : r === 'RARE' ? 1.21 : 1.20;
   if (l === 'NORMAL') return r === 'RARE' ? 1.16 : 1.15;
   if (l === 'LESSER') return r === 'EPIC' ? 1.12 : 1.10;
   return 1.05;
@@ -295,7 +295,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
   const clarityPowers = [];
   const demoteList = [];
   const commonCraftCounts = {};
-  let bestTachyonMult = 1.05, bestQuantumMult = 1.05, bestProphPts = 0.15, bestSoulPts = 5;
+  let bestTachyonMult = 1.05, bestQuantumMult = 1.05, bestProphPts = 0.1, bestSoulPts = 5;
   let foundT = false, foundQ = false, foundP = false, foundS = false;
 
   const recordStone = (stName, stLevel) => {

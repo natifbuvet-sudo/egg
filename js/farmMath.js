@@ -43,15 +43,24 @@ export function computeColleggtibles(backup, periodicals, manualOverrides = {}) 
   }
 
   const tierById = {};
-  for (const ce of backup?.contracts?.customEggInfo || []) {
-    const id = ce?.identifier || ce?.id;
-    const pop = Number(ce?.maxPopulation || ce?.population || 0);
+  const recordCustomEggPop = (id, popVal) => {
+    const pop = Number(popVal || 0);
     const tierIdx = pop >= 1e10 ? 3 : pop >= 1e9 ? 2 : pop >= 1e8 ? 1 : pop >= 1e7 ? 0 : -1;
-    if (id && tierIdx >= 0) tierById[id] = tierIdx;
+    if (id && tierIdx >= 0 && (tierById[id] === undefined || tierIdx > tierById[id])) {
+      tierById[id] = tierIdx;
+    }
+  };
+  for (const ce of backup?.contracts?.customEggInfo || []) {
+    recordCustomEggPop(ce?.identifier || ce?.id, ce?.maxPopulation || ce?.population || 0);
+  }
+  for (const lc of [...(backup?.contracts?.contracts || []), ...(backup?.contracts?.archive || [])]) {
+    const customId = lc?.contract?.customEggId || lc?.customEggId;
+    if (customId) recordCustomEggPop(customId, lc?.maxFarmSizeReached || 0);
   }
   for (const [id, tierIdx] of Object.entries(manualOverrides || {})) {
     const t = Number(tierIdx);
-    if (t >= 0 && t <= 3) tierById[id] = Math.max(tierById[id] ?? -1, t);
+    if (t === -1) delete tierById[id];
+    else if (t >= 0 && t <= 3) tierById[id] = t;
   }
 
   const tierLabels = ['10M', '100M', '1B', '10B'];
@@ -441,15 +450,14 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   const trainLens = farm.trainLength || [];
   let resTotalShipCap = 0;
   let totalShipCap = 0;
-  let hlIdx = 0;
-
   if (!vehs.length) {
     resTotalShipCap = 5000;
     totalShipCap = 5000;
   } else {
-    for (const v of vehs) {
+    for (let vi = 0; vi < vehs.length; vi++) {
+      const v = vehs[vi];
       if (v === 11) {
-        const cars = trainLens[hlIdx++] || 5;
+        const cars = Math.max(1, Number(trainLens[vi]) || 5);
         resTotalShipCap += cars * floorEps(VEH_BASE[11] * resVehBaseMult * resHoverMult * resHyperMult);
         totalShipCap += cars * floorEps(VEH_BASE[11] * resVehBaseMult * resHoverMult * resHyperMult * cm.shipCap * cMods.shipCap * art.compassMult * art.quantumStoneMult);
       } else if (v >= 0 && v < VEH_BASE.length) {

@@ -495,7 +495,7 @@ export function renderTabShipsArt(plan) {
 
   const activeMissions = (sh.activeMissions || []).map((m, idx) => {
     const ready = m.leftSec <= 0;
-    const endMs = stateLoadedAtMs + (Number(m.leftSec) || 0) * 1000;
+    const endMs = (m.endSec > 1e9) ? (m.endSec * 1000) : (stateLoadedAtMs + (Number(m.leftSec) || 0) * 1000);
     const nKey = `ship:${m.ship || idx}:${Math.round(endMs / 10000)}`;
     const nMsg = `הספינה ${m.ship || ''} (${m.duration || ''}) חזרה ומוכנה לאיסוף!`;
     return `
@@ -595,13 +595,13 @@ export function renderTabEconomy(plan, state) {
     RESEARCH_COST: 'עלות מחקר', HAB_COST: 'עלות לולים', HAB_CAPACITY: 'קיבולת לולים'
   };
 
-  const nextCost = plan.epicGE.buyList?.[0]?.sum || plan.epicGE.topPriority?.[0]?.p || 0;
+  const nextCost = plan.epicGE.buyList?.[0]?.sum || plan.epicGE.topPriority?.[0]?.price || 0;
   const gePct = nextCost > 0 ? Math.min(100, (plan.epicGE.availGE / nextCost) * 100) : 100;
 
   const epicTop = (plan.epicGE.buyList || []).slice(0, 5).map(item =>
     `<div class="row-kv"><span>${esc(item.r?.name || '')} (${item.from}→${item.to}/${item.r?.levels || '?'})</span><b>${fmt(item.sum)} GE</b></div>`
   ).join('') || ((plan.epicGE.topPriority || []).slice(0, 5).map(row =>
-    `<div class="row-kv"><span>היעד הבא: ${esc(row.r?.name || '')} (${row.L}→${row.L + 1}/${row.r?.levels || '?'})</span><b>${fmt(row.p)} GE</b></div>`
+    `<div class="row-kv"><span>היעד הבא: ${esc(row.r?.name || '')} (${row.L}→${row.L + 1}/${row.r?.levels || '?'})</span><b>${fmt(row.price)} GE</b></div>`
   ).join('') || '<div class="sub">כל מחקרי ה-Epic החשובים הושלמו!</div>');
 
   const st = plan.epicGE.saveTarget;
@@ -610,12 +610,12 @@ export function renderTabEconomy(plan, state) {
     : '';
 
   const activeColPills = Object.entries(COLLEGG_FALLBACK)
-    .filter(([id]) => (col.tierById[id] || 0) > 0)
-    .map(([id, meta]) => `<span class="badge ok" style="margin:2px">${esc(meta.name)} T${col.tierById[id]}</span>`)
+    .filter(([id]) => col.tierById[id] !== undefined && col.tierById[id] >= 0)
+    .map(([id, meta]) => `<span class="badge ok" style="margin:2px">${esc(meta.name)} T${col.tierById[id] + 1}</span>`)
     .join('') || '<span class="sub">לא זוהו Colleggtibles פעילים עדיין</span>';
 
   const colRows = Object.entries(COLLEGG_FALLBACK).map(([id, meta]) => {
-    const curTier = col.tierById[id] || 0;
+    const curTier = col.tierById[id] !== undefined && col.tierById[id] >= 0 ? col.tierById[id] + 1 : 0;
     const saved = manualCol[id];
     const val = saved !== undefined ? saved : '';
     const statLabel = dimLabels[meta.dim] || meta.dim || '';
@@ -624,11 +624,11 @@ export function renderTabEconomy(plan, state) {
         <span>${esc(meta.name)} (${esc(statLabel)} • T${curTier})</span>
         <select class="col-sel" data-colid="${esc(id)}" style="padding:2px 6px; font-size:.76rem;">
           <option value="" ${val === '' ? 'selected' : ''}>אוטומטי</option>
-          <option value="0" ${val === 0 ? 'selected' : ''}>ללא (0)</option>
-          <option value="1" ${val === 1 ? 'selected' : ''}>10M (T1)</option>
-          <option value="2" ${val === 2 ? 'selected' : ''}>100M (T2)</option>
-          <option value="3" ${val === 3 ? 'selected' : ''}>1B (T3)</option>
-          <option value="4" ${val === 4 ? 'selected' : ''}>10B (T4)</option>
+          <option value="-1" ${val === -1 ? 'selected' : ''}>ללא (כבוי)</option>
+          <option value="0" ${val === 0 ? 'selected' : ''}>10M (T1)</option>
+          <option value="1" ${val === 1 ? 'selected' : ''}>100M (T2)</option>
+          <option value="2" ${val === 2 ? 'selected' : ''}>1B (T3)</option>
+          <option value="3" ${val === 3 ? 'selected' : ''}>10B (T4)</option>
         </select>
       </div>
     `;
@@ -899,8 +899,13 @@ function updateBackupBar() {
     ? new Date(approx * 1000).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })
     : '';
   const remSec = Math.max(0, Math.ceil((nextPollAt - Date.now()) / 1000));
+  const sf = lastState?.staleFlags || {};
+  const staleParts = [];
+  if (sf.periodicals) staleParts.push('אירועים/חוזים');
+  if (sf.coopStatuses) staleParts.push('סטטוס קו-אופ');
+  const staleNote = staleParts.length ? ` <small style="color:var(--warn)">• לא עודכן: ${staleParts.join(', ')}</small>` : '';
   const pollLabel = isBusy ? 'בודק עדכון...' : `בדיקה בעוד ${remSec} שנ׳`;
-  bar.innerHTML = `<span><span class="live-dot ${dotCls}"></span><b>גיבוי אחרון: ${fmtAge(ageSec)}</b>${tsStr ? ` <small style="color:var(--mut)">(${tsStr})</small>` : ''}</span><small style="color:var(--mut)">${pollLabel}</small>`;
+  bar.innerHTML = `<span><span class="live-dot ${dotCls}"></span><b>גיבוי אחרון: ${fmtAge(ageSec)}</b>${tsStr ? ` <small style="color:var(--mut)">(${tsStr})</small>` : ''}${staleNote}</span><small style="color:var(--mut)">${pollLabel}</small>`;
 
   const stickyDot = $('tabs-backup-dot');
   if (stickyDot) {
@@ -1330,7 +1335,13 @@ if (typeof document !== 'undefined') {
   });
   $('go').onclick = () => { hideEidBar(); runLoad(false); };
   $('eid').onkeydown = e => { if (e.key === 'Enter') { hideEidBar(); runLoad(false); } };
-  const urlEid = new URLSearchParams(location.search).get('eid');
+  const params = new URLSearchParams(location.search);
+  const urlEid = params.get('eid');
+  if (urlEid && typeof history !== 'undefined' && history.replaceState) {
+    params.delete('eid');
+    const cleanQ = params.toString();
+    history.replaceState(null, '', location.pathname + (cleanQ ? '?' + cleanQ : '') + location.hash);
+  }
   const saved = (urlEid || localStorage.getItem('egg_v2_eid') || localStorage.getItem('eid') || '').trim();
   if (saved) {
     $('eid').value = saved;

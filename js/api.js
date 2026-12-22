@@ -1,6 +1,7 @@
 import { PROTO_URL, RESEARCHES_URL, CLIENT_INFO } from './constants.js';
 
 let protoRootCache = null;
+let protoPromiseCache = null;
 let researchesCache = null;
 let contractCatalogCache = null;
 
@@ -11,11 +12,20 @@ export function normalizeEid(eid) {
 
 export async function getProtoRoot() {
   if (protoRootCache) return protoRootCache;
-  const res = await fetch(PROTO_URL);
-  if (!res.ok) throw new Error(`שגיאה בטעינת ei.proto (${res.status})`);
-  const txt = await res.text();
-  protoRootCache = window.protobuf.parse(txt, { keepCase: false }).root;
-  return protoRootCache;
+  if (protoPromiseCache) return protoPromiseCache;
+  protoPromiseCache = (async () => {
+    const res = await fetch(PROTO_URL);
+    if (!res.ok) throw new Error(`שגיאה בטעינת ei.proto (${res.status})`);
+    const txt = await res.text();
+    protoRootCache = window.protobuf.parse(txt, { keepCase: false }).root;
+    return protoRootCache;
+  })();
+  try {
+    return await protoPromiseCache;
+  } catch (err) {
+    protoPromiseCache = null;
+    throw err;
+  }
 }
 
 export async function getResearches() {
@@ -54,7 +64,7 @@ function base64ToBytes(b64) {
   return u;
 }
 
-async function postProxy(url, b64, encodeParam = false) {
+async function postProxy(url, b64, encodeParam = true) {
   return fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -104,8 +114,8 @@ export async function fetchBackup(eid) {
   });
   const b64 = bytesToBase64(Req.encode(msg).finish());
 
-  let r = await postProxy('/proxy', b64, false);
-  if (!r.ok) r = await postProxy('/proxy', b64, true);
+  let r = await postProxy('/proxy', b64, true);
+  if (!r.ok) r = await postProxy('/proxy', b64, false);
   const txt = await r.text();
   if (!r.ok) throw new Error(`השרת של המשחק החזיר שגיאה (${r.status})`);
 
@@ -218,15 +228,13 @@ export async function fetchPeriodicals(eid, backup = null) {
   const b64 = bytesToBase64(Req.encode(msg).finish());
 
   const endpoints = [
-    '/proxy?endpoint=ei/get_periodicals',
-    '/proxy?path=/ei/get_periodicals',
-    '/proxy/ei/get_periodicals'
+    '/proxy?endpoint=ei/get_periodicals'
   ];
 
   for (const ep of endpoints) {
     try {
-      let r = await postProxy(ep, b64, false);
-      if (!r.ok) r = await postProxy(ep, b64, true);
+      let r = await postProxy(ep, b64, true);
+      if (!r.ok) r = await postProxy(ep, b64, false);
       if (!r.ok) continue;
       const txt = (await r.text()).trim();
       if (!txt || txt.startsWith('<')) continue;
@@ -282,8 +290,8 @@ export async function fetchContractsArchive(eid) {
 
   for (const ep of endpoints) {
     try {
-      let r = await postProxy(ep, b64, false);
-      if (!r.ok) r = await postProxy(ep, b64, true);
+      let r = await postProxy(ep, b64, true);
+      if (!r.ok) r = await postProxy(ep, b64, false);
       if (!r.ok) continue;
       const txt = (await r.text()).trim();
       if (!txt || txt.startsWith('<')) continue;
@@ -322,8 +330,8 @@ export async function fetchCoopStatuses(eid, backup) {
     const b64 = bytesToBase64(Req.encode(msg).finish());
 
     try {
-      let r = await postProxy('/proxy?endpoint=ei/coop_status', b64, false);
-      if (!r.ok) r = await postProxy('/proxy?endpoint=ei/coop_status', b64, true);
+      let r = await postProxy('/proxy?endpoint=ei/coop_status', b64, true);
+      if (!r.ok) r = await postProxy('/proxy?endpoint=ei/coop_status', b64, false);
       if (!r.ok) return;
       const txt = (await r.text()).trim();
       if (!txt || txt.startsWith('<')) return;

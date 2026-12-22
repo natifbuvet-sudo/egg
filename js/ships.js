@@ -26,15 +26,15 @@ function normShipKey(s) {
 
 export const SHIP_META = {
   CHICKEN_ONE: { name: 'Chicken One', reqPrevLaunches: 0, reqSE: 1, fundCost: 7.2e9, shortSecs: 1200, stars: [10, 25], fuels: { SHORT: { ROCKET_FUEL: 2e6 }, STANDARD: { ROCKET_FUEL: 3e6 }, EXTENDED: { ROCKET_FUEL: 1e7 } } },
-  CHICKEN_NINE: { name: 'Chicken Nine', reqPrevLaunches: 4, reqSE: 25000, fundCost: 1.3e14, shortSecs: 1800, stars: [10, 25, 50], fuels: { SHORT: { ROCKET_FUEL: 1e7 }, STANDARD: { ROCKET_FUEL: 1.5e7 }, EXTENDED: { ROCKET_FUEL: 2.5e7 } } },
+  CHICKEN_NINE: { name: 'Chicken Nine', reqPrevLaunches: 4, reqSE: 25000, fundCost: 1.3e14, shortSecs: 1800, stars: [10, 25], fuels: { SHORT: { ROCKET_FUEL: 1e7 }, STANDARD: { ROCKET_FUEL: 1.5e7 }, EXTENDED: { ROCKET_FUEL: 2.5e7 } } },
   CHICKEN_HEAVY: { name: 'Chicken Heavy', reqPrevLaunches: 6, reqSE: 25000, fundCost: 2.1e18, shortSecs: 2700, stars: [10, 25, 50, 85], fuels: { SHORT: { ROCKET_FUEL: 1e8 }, STANDARD: { ROCKET_FUEL: 2.5e8 }, EXTENDED: { ROCKET_FUEL: 5e8 } } },
   BCR: { name: 'BCR', reqPrevLaunches: 12, reqSE: 250000, fundCost: 3.2e22, shortSecs: 5400, stars: [10, 30, 60, 105], fuels: { SHORT: { ROCKET_FUEL: 2.5e8, FUSION: 5e7 }, STANDARD: { ROCKET_FUEL: 4e8, FUSION: 7.5e7 }, EXTENDED: { SUPERFOOD: 5e6, ROCKET_FUEL: 3e8, FUSION: 1e8 } } },
   QUINTILLION_CHICKEN: { name: 'Quintillion Chicken', reqPrevLaunches: 15, reqSE: 2.5e6, fundCost: 3.9e24, shortSecs: 10800, stars: [10, 30, 60, 105, 165], fuels: { SHORT: { FUSION: 5e9, GRAVITON: 1e9 }, STANDARD: { FUSION: 1e10, GRAVITON: 2e9 }, EXTENDED: { FUSION: 2e10, GRAVITON: 5e9 } } },
   CORVETTE: { name: 'Cornish-Hen Corvette', reqPrevLaunches: 18, reqSE: 5e7, fundCost: 3.6e26, shortSecs: 14400, stars: [10, 30, 65, 115, 180], fuels: { SHORT: { FUSION: 1.5e10, GRAVITON: 2e9 }, STANDARD: { FUSION: 3e10, GRAVITON: 5e9 }, EXTENDED: { FUSION: 5e10, GRAVITON: 1e10 } } },
   GALENGG: { name: 'Galeggtica', reqPrevLaunches: 21, reqSE: 1e9, fundCost: 3.2e28, shortSecs: 21600, stars: [10, 30, 65, 115, 185, 275], fuels: { SHORT: { FUSION: 5e10, GRAVITON: 1e10 }, STANDARD: { FUSION: 1e11, GRAVITON: 2.5e10 }, EXTENDED: { FUSION: 2.5e11, GRAVITON: 5e10 } } },
-  DEFIHENT: { name: 'Defihent', reqPrevLaunches: 24, reqSE: 2.5e10, fundCost: 2.4e30, shortSecs: 28800, stars: [10, 30, 65, 120, 195, 290], fuels: { SHORT: { DILITHIUM: 1e10, FUSION: 5e10, GRAVITON: 5e10 }, STANDARD: { DILITHIUM: 2.5e10, FUSION: 1e11, GRAVITON: 1e11 }, EXTENDED: { DILITHIUM: 5e10, FUSION: 2.5e11, GRAVITON: 2.5e11 } } },
-  VOYEGGER: { name: 'Voyegger', reqPrevLaunches: 27, reqSE: 5e11, fundCost: 1.5e32, shortSecs: 43200, stars: [10, 30, 65, 120, 195, 295, 420], fuels: { SHORT: { DILITHIUM: 5e10, FUSION: 1e11, GRAVITON: 1e11 }, STANDARD: { DILITHIUM: 1e11, FUSION: 2.5e11, GRAVITON: 2.5e11 }, EXTENDED: { DILITHIUM: 2.5e11, FUSION: 5e11, GRAVITON: 5e11 } } },
-  HENERPRISE: { name: 'Henerprise', reqPrevLaunches: 30, reqSE: 1e13, fundCost: 8.6e33, shortSecs: 86400, stars: [10, 25, 50, 90, 145, 220, 320, 450], fuels: { SHORT: { DILITHIUM: 2e11, ANTIMATTER: 2e11, DARK_MATTER: 2e11 }, STANDARD: { DILITHIUM: 5e11, ANTIMATTER: 5e11, DARK_MATTER: 5e11 }, EXTENDED: { DILITHIUM: 1e12, ANTIMATTER: 1e12, DARK_MATTER: 1e12 } } },
+  DEFIHENT: { name: 'Defihent', reqPrevLaunches: 24, reqSE: 2.5e10, fundCost: 2.4e30, shortSecs: 28800, stars: [10, 30, 65, 120, 195, 290], fuels: { SHORT: { DILITHIUM: 2e11, ANTIMATTER: 5e10 }, STANDARD: { DILITHIUM: 2.5e11, ANTIMATTER: 1.5e11 }, EXTENDED: { TACHYON: 2.5e10, DILITHIUM: 2.5e11, ANTIMATTER: 2.5e11 } } },
+  VOYEGGER: { name: 'Voyegger', reqPrevLaunches: 27, reqSE: 5e11, fundCost: 1.5e32, shortSecs: 43200, stars: [10, 30, 65, 120, 195, 295, 420], fuels: { SHORT: { DILITHIUM: 1e12, ANTIMATTER: 1e12 }, STANDARD: { DILITHIUM: 1.5e12, ANTIMATTER: 1.5e12 }, EXTENDED: { TACHYON: 1e11, DILITHIUM: 2e12, ANTIMATTER: 2e12 } } },
+  HENERPRISE: { name: 'Henerprise', reqPrevLaunches: 30, reqSE: 1e13, fundCost: 8.6e33, shortSecs: 86400, stars: [10, 25, 50, 90, 145, 220, 320, 450], fuels: { SHORT: { DILITHIUM: 2e12, ANTIMATTER: 2e12 }, STANDARD: { DILITHIUM: 3e12, ANTIMATTER: 3e12 }, EXTENDED: { TACHYON: 1e12, DILITHIUM: 3e12, ANTIMATTER: 3e12, DARK_MATTER: 3e12 } } },
   ATREGGIES: { name: 'Atreggies Henliner', reqPrevLaunches: 40, reqSE: 1e14, fundCost: 4.2e35, shortSecs: 172800, stars: [20, 50, 100, 175, 285, 460, 760, 1420], fuels: { SHORT: { TACHYON: 4e11, DILITHIUM: 1.2e12, ANTIMATTER: 1.2e12, DARK_MATTER: 1.2e12 }, STANDARD: { TACHYON: 1e12, DILITHIUM: 3e12, ANTIMATTER: 3e12, DARK_MATTER: 3e12 }, EXTENDED: { TACHYON: 2e12, DILITHIUM: 6e12, ANTIMATTER: 6e12, DARK_MATTER: 6e12 } } }
 };
 
@@ -264,7 +264,7 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
     const dLbl = (m.durationType === 'EPIC' || m.durationType === 'EXTENDED' || m.durationType === 2) ? 'Extended'
       : ((m.durationType === 'LONG' || m.durationType === 'STANDARD' || m.durationType === 1) ? 'Standard' : 'Short');
     const nk = normShipKey(m.ship);
-    activeMissions.push({ ship: SHIP_META[nk]?.name || SHIP_NAMES[nk] || SHIP_NAMES[m.ship] || m.ship, duration: dLbl, statusText, leftSec });
+    activeMissions.push({ ship: SHIP_META[nk]?.name || SHIP_NAMES[nk] || SHIP_NAMES[m.ship] || m.ship, duration: dLbl, statusText, leftSec, endSec: end });
   }
 
   const shipSlots = 3;

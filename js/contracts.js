@@ -43,9 +43,9 @@ export function getBoostInfo(id) {
     return { id: s, name: `Soul Beacon (${p}x)`, cat: 'soul', power: p, durMin: isOr ? 10 : 20 };
   }
   if (s.startsWith('boost_beacon') || s.startsWith('boost_')) {
-    const p = isOr ? 50 : (isPu && !isBig ? 10 : isPu ? 5 : 2);
-    const durMin = isOr ? 10 : (isPu && !isBig ? 10 : isPu ? 60 : 30);
-    return { id: s, name: `Boost Beacon (${p}x)`, cat: 'beacon', power: p, durMin };
+    const p = isOr ? 50 : (isPu ? 10 : (isBig ? 5 : 2));
+    const durMin = isOr ? 10 : (isPu ? (isBig ? 60 : 10) : (isBig ? 60 : 30));
+    return { id: s, name: `Boost Beacon (${p}x${isBig && !isOr ? ' ארוך' : ''})`, cat: 'beacon', power: p, durMin };
   }
   if (s.startsWith('soul_mirror')) {
     const durLabel = isOr ? '1 יום' : isPu ? '1 ש׳' : '10 דק׳';

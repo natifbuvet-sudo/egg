@@ -2,7 +2,7 @@ import { EGG_ORDER, EGG_NAMES, EGG_DISCOVER_FV, EGG_UPGRADE_FV, VIRTUE_KEYS, fmt
 import { lvMap, calcFarmPhysics } from './farmMath.js';
 import { planCommonResearch, planInfrastructure, planEpicAndGE } from './research.js';
 import { analyzeArtifacts } from './artifacts.js';
-import { analyzeShipsAndFuel } from './ships.js';
+import { analyzeShipsAndFuel, SHIP_ORDER } from './ships.js';
 import { analyzeContracts, getBoostInfo } from './contracts.js';
 
 const VIRT_FACILITY = {
@@ -14,8 +14,10 @@ const VIRT_FACILITY = {
 };
 
 export function calcVirtueShiftSECost(shifts, curSE) {
+  const s = Math.max(0, Number(curSE) || 0);
   const n = Math.max(0, Number(shifts) || 0) + 1;
-  return Math.floor(Math.max(0, Number(curSE) || 0) * (Math.pow(n, 3) / (10000 + Math.pow(n, 3))));
+  const f = (s / 250000) * (Math.pow(n, 3) / 1728 + 5);
+  return Math.floor(1e11 + 3 * f + Math.pow(2 * f, 0.9));
 }
 
 function analyzeEggProgression(backup, homePhys, ships) {
@@ -137,6 +139,7 @@ function analyzeEggProgression(backup, homePhys, ships) {
 
   return {
     curEgg,
+    curIdx,
     curName: EGG_NAMES[curEgg] || curEgg,
     nextEgg,
     nextName: nextEgg ? (EGG_NAMES[nextEgg] || nextEgg) : null,
@@ -265,7 +268,7 @@ function analyzeEndgameAndVirtue(backup, homePhys, art, collegg) {
   const virtue = backup.virtue || {};
   const eovArr = Array.isArray(virtue.eovEarned) ? virtue.eovEarned.map(Number) : [];
   const totalEoT = eovArr.reduce((s, x) => s + (x || 0), 0);
-  const shifts = Number(virtue.shifts || 0);
+  const shifts = Number(virtue.shiftCount ?? virtue.shifts ?? 0);
   const nextShiftSECost = calcVirtueShiftSECost(shifts, curSE);
   const minEoTPerShift = shifts < 15 ? 3 : shifts < 35 ? 2 : 1;
 
@@ -413,7 +416,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   const ships = analyzeShipsAndFuel(b, homeFarm, homePhys, events, { shipTarget: manualOpts.shipTarget || 'auto' });
   const epicGE = planEpicAndGE(b, state.researches, homePhys, events, {
     curSE: Number(g.soulEggsD || g.soulEggs || 0),
-    shipIdx: 0,
+    shipIdx: Math.max(0, SHIP_ORDER.indexOf(ships.target)),
     permitTier: g.permitLevel === 1 ? 3 : 1
   });
   const contracts = analyzeContracts(state, art, collegg, homePhys);
