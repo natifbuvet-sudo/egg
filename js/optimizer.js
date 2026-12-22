@@ -613,6 +613,28 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     actions.push({ prio: 19, sec: 'epic', title: epicGE.geRecommendation.title, detail: epicGE.geRecommendation.detail });
   }
 
+  // Stone Slotting ROI Gate (only promote to Home when worthwhile vs Epic Research)
+  const hasStrongLooseStone = (art.looseStones || []).some(s =>
+    (s.level === 'NORMAL' || s.level === 'GREATER') ||
+    (s.rawName === 'DILITHIUM_STONE' && s.level !== 'INFERIOR')
+  );
+  const epicNeedsGE = (epicGE.buyList || []).length > 0 || (epicGE.saveTarget && !epicGE.saveTarget.pureHold);
+  const socketWorthNow = !!(art.canSocketNow && (hasStrongLooseStone || !epicNeedsGE));
+  if (art.canSocketNow) {
+    art.socketWorthNow = socketWorthNow;
+    art.socketAdviceNote = socketWorthNow
+      ? `סלוטים ריקים לשבץ אבנים: ${(art.emptyEquippedDetails || []).join(', ')}`
+      : `עדיף כרגע לשמור GE ל-Epic Research לפני שיבוץ (${(art.emptyEquippedDetails || []).join(', ')})`;
+    if (socketWorthNow) {
+      actions.push({
+        prio: 28,
+        sec: 'ships',
+        title: 'שבץ אבנים בסלוטים הריקים',
+        detail: art.socketAdviceNote
+      });
+    }
+  }
+
   // Diamond Trophies
   if (endgame.trophies.eligible && endgame.trophies.nextTrophy && !homePhys.isVirt && !homePhys.isEnl) {
     actions.push({

@@ -562,7 +562,7 @@ export function renderTabShipsArt(plan) {
   const recShipsChips = (ha?.recommended || []).length ? renderArtChips(ha.recommended, '') : '';
 
   const optLines = [];
-  if (ar.canSocketNow) optLines.push(`סלוטים ריקים לשבץ אבנים: ${(ar.emptyEquippedDetails || []).join(', ')}`);
+  if (ar.canSocketNow) optLines.push(ar.socketAdviceNote || `סלוטים ריקים לשבץ אבנים: ${(ar.emptyEquippedDetails || []).join(', ')}`);
   if ((ar.demoteList || []).length) optLines.push(`כפילויות Rare/Epic ל-Demote (GE): ${ar.demoteList.slice(0, 4).map(d => `${d.name} (×${d.excess})`).join(', ')}`);
   const optBlock = optLines.length
     ? `<div class="banner" style="margin-top:8px; padding:7px 9px;"><b>אופטימיזציית אבנים ו-Demote</b><small>${optLines.map(esc).join('<br>')}</small></div>`
