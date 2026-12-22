@@ -9,7 +9,7 @@ const BOOST_TOKEN_COST = {
   tachyon_prism_blue: 0, tachyon_prism_blue_v2: 0, tachyon_prism_blue_big: 0, tachyon_prism_blue_big_v2: 0,
   tachyon_prism_purple: 2, tachyon_prism_purple_v2: 2, tachyon_prism_purple_big: 2, tachyon_prism_purple_big_v2: 2,
   tachyon_prism_orange: 4, tachyon_prism_orange_v2: 4, tachyon_prism_orange_big: 4, tachyon_prism_orange_big_v2: 4,
-  boost_beacon_blue: 1, boost_blue: 1, boost_beacon_purple_big: 3, boost_purple_big: 3,
+  boost_beacon_blue: 1, boost_blue: 1, boost_beacon_blue_big: 3, boost_blue_big: 3, boost_beacon_purple_big: 3, boost_purple_big: 3,
   boost_beacon_purple: 4, boost_purple: 4, boost_beacon_orange: 8, boost_orange: 8,
   soul_mirror_blue: 1, soul_mirror_purple: 2, soul_mirror_orange: 3
 };
@@ -19,7 +19,7 @@ export function getBoostTokenCost(id) {
   const s = String(id || '');
   if (s.startsWith('jimbos')) return s.includes('orange') ? 3 : s.includes('purple_big') ? 2 : /purple|big|4h/.test(s) ? 1 : 0;
   if (s.startsWith('tachyon')) return s.includes('orange') ? 4 : s.includes('purple') ? 2 : 0;
-  if (s.startsWith('boost_beacon') || s.startsWith('boost_')) return s.includes('orange') ? 8 : s.includes('purple_big') ? 3 : s.includes('purple') ? 4 : 1;
+  if (s.startsWith('boost_beacon') || s.startsWith('boost_')) return s.includes('orange') ? 8 : (s.includes('purple_big') || s.includes('blue_big')) ? 3 : s.includes('purple') ? 4 : 1;
   if (s.startsWith('soul_mirror')) return s.includes('orange') ? 3 : s.includes('purple') ? 2 : 1;
   return 0;
 }
@@ -192,8 +192,8 @@ function getBestIncomePerSec(cPhys) {
 
 function describeHabUpgrade(cFarm, cPhys, neededSlots = 5e7, elv = {}, maxWaitMin = 60) {
   const habs = Array.isArray(cFarm?.habs) ? cFarm.habs : [];
-  const emptyCount = habs.filter(t => t < 0).length;
-  const active = habs.filter(t => t >= 0);
+  const emptyCount = habs.filter(t => t < 0 || t === 19).length;
+  const active = habs.filter(t => t >= 0 && t !== 19);
   const cash = cPhys?.cash ?? Infinity;
   const disc = habDiscount(elv, cPhys);
   const rate = getBestIncomePerSec(cPhys);
@@ -363,7 +363,7 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
     }
   } else if (cPhys && cPhys.habPct < 80) {
     // Dynamic state-driven strategy (no hardcoded 50M cutoff)
-    const isPrioContract = !!(pointsOnly || c.contract?.seasonId);
+    const isPrioContract = !!(!pointsOnly && c.contract?.seasonId);
     const canSpend1000xEarly = !!(best1000x && (isPrioContract ? best1000x.count > 1 : best1000x.count > 2));
     const canSpend100xEarly = !!(best100x && (isPrioContract || best100x.count > 1));
     const popCapTarget = Math.max(1e6, Math.min(2.5e7, (cPhys.maxCap || 0) * 0.10));
@@ -756,7 +756,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
     if (exp > 0 && exp <= now) return;
     const arch = archivedMap[cid];
     const isReplay = isReplayFlag || completedIds.has(cid);
-    const { goals } = getGoalsForContract({ contract: k }, b, serverContracts);
+    const { goals } = getGoalsForContract({ contract: k, grade: b.contracts?.lastCxpGrade || undefined }, b, serverContracts);
     const rew = summarizeRewards(goals);
     const colNeed = !!(k.customEggId && !(collegg.tierById[k.customEggId] >= 3));
     const prio = colNeed ? 1 : (rew.hasPE && !isReplay ? 1 : (!isReplay ? 2 : 3));

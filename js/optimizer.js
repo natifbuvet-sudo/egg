@@ -628,12 +628,15 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     actions.push({ prio: 99, sec: 'home', title: 'המשך לצבור מזומן ו-SE', detail: prestige.reason });
   }
 
-  const curSE = Number(b.game?.soulEggsD || b.game?.soulEggs || 0);
+  const ebPct = Number(homePhys?.ebPercent || 0);
   const hasPro = (b.game?.permitLevel || 0) >= 1;
   const prestigeStrategy = (() => {
-    if (!hasPro || curSE < 1e14) return { id: 'single', label: 'Preload / Single-stige', reason: 'מתאים ל-EB התחלתי-בינוני או Standard Permit — עדיף למלא לולים עם טקיון ואז לבצע בוסט רווחים אחד.' };
-    if (curSE >= 1e16 && eggProg.curIdx >= 17) return { id: 'multistige', label: 'Multistige', reason: 'ב-SE גבוה (≥10q) על Universe עם Pro Permit, עדיף לבצע 2–4 ריצות קצרות בתוך בוסט 10 דק׳.' };
-    return { id: 'preload', label: 'Preload (מוכן למעבר ל-Multistige בקרוב)', reason: 'בנה אוכלוסייה גבוהה ב-Universe ואז הפעל סט רווחים + נוצה.' };
+    if (!hasPro || ebPct < 1e18) return { id: 'single', label: 'Preload / Single-stige', reason: 'מתאים ל-EB נמוך מ-100Q% או Standard Permit — עדיף למלא לולים עם טקיון ואז לבצע בוסט רווחים אחד.' };
+    if (ebPct >= 1e19 && eggProg.curIdx >= 17) {
+      const legs = ebPct >= 3.5e22 ? '4' : ebPct >= 1e21 ? '3' : '2';
+      return { id: 'multistige', label: `Multistige (${legs} ריצות)`, reason: `ב-EB גבוה (${ebPct >= 1e21 ? '≥100s%' : '≥1s%'}) על Universe עם Pro Permit, עדיף לבצע ${legs} ריצות קצרות בתוך בוסט 10 דק׳ עם סט Dilithium.` };
+    }
+    return { id: 'preload', label: 'Preload (קרוב ל-Multistige)', reason: 'ב-EB של 100Q%–1s%, מומלץ להתחיל להתרגל ל-Multistige עם סט Dilithium או להמשיך ב-Preload.' };
   })();
 
   const lifetimeGESpent = Number(b.game?.goldenEggsSpent || b.stats?.goldenEggsSpent || b.stats?.lifetimeGeSpent || 0);

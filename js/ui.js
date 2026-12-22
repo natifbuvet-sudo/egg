@@ -903,7 +903,8 @@ function updateBackupBar() {
   const staleParts = [];
   if (sf.periodicals) staleParts.push('אירועים/חוזים');
   if (sf.coopStatuses) staleParts.push('סטטוס קו-אופ');
-  const staleNote = staleParts.length ? ` <small style="color:var(--warn)">• לא עודכן: ${staleParts.join(', ')}</small>` : '';
+  const errHint = sf.coopStatuses && sf.coopError ? ` (${esc(sf.coopError)})` : '';
+  const staleNote = staleParts.length ? ` <small style="color:var(--warn)">• לא עודכן: ${staleParts.join(', ')}${errHint}</small>` : '';
   const pollLabel = isBusy ? 'בודק עדכון...' : `בדיקה בעוד ${remSec} שנ׳`;
   bar.innerHTML = `<span><span class="live-dot ${dotCls}"></span><b>גיבוי אחרון: ${fmtAge(ageSec)}</b>${tsStr ? ` <small style="color:var(--mut)">(${tsStr})</small>` : ''}${staleNote}</span><small style="color:var(--mut)">${pollLabel}</small>`;
 
@@ -1063,6 +1064,10 @@ function buildDiagnosticsSnapshot(state, plan) {
   };
 }
 
+let lastPeriodicalsAt = 0;
+let lastArchiveAt = 0;
+let lastCoopAt = 0;
+
 async function runLoad(silent = false) {
   const eid = $('eid').value.trim();
   if (!eid || isBusy) return;
@@ -1072,7 +1077,15 @@ async function runLoad(silent = false) {
   localStorage.setItem('eid', eid);
   if (!silent) $('app').innerHTML = '<div class="card">טוען נתונים מהשרת ומחשב המלצות...</div>';
   try {
-    const state = await loadAccountState(eid);
+    const nowMs = Date.now();
+    const opts = {};
+    if (silent && lastState?.periodicals && nowMs - lastPeriodicalsAt < 10 * 60 * 1000) opts.cachedPeriodicals = lastState.periodicals;
+    if (silent && lastState?.archive && nowMs - lastArchiveAt < 30 * 60 * 1000) opts.cachedArchive = lastState.archive;
+    if (silent && lastState?.coopStatuses && nowMs - lastCoopAt < 60 * 1000) opts.cachedCoopStatuses = lastState.coopStatuses;
+    const state = await loadAccountState(eid, opts);
+    if (!opts.cachedPeriodicals) lastPeriodicalsAt = Date.now();
+    if (!opts.cachedArchive) lastArchiveAt = Date.now();
+    if (!opts.cachedCoopStatuses) lastCoopAt = Date.now();
     stateLoadedAtMs = Date.now();
     nextPollAt = Date.now() + 20000;
     renderAll(state);

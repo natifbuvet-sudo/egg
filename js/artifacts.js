@@ -1,5 +1,17 @@
 import { TIER_MAP, STONE_TIER_MAP, RARITY_MAP, HAB_BASE, COLLEGG_FALLBACK } from './constants.js';
-import { lvMap, calcBaseMaxRCB } from './farmMath.js';
+import {
+  lvMap, calcBaseMaxRCB,
+  SHARED_CLARITY_VAL as CLARITY_VAL,
+  SHARED_TACH_M as TACH_M,
+  SHARED_QUANT_M as QUANT_M,
+  SHARED_DILI_M as DILI_M,
+  SHARED_SOUL_P as SOUL_P,
+  SHARED_PROPH_P as PROPH_P,
+  SHARED_SHELL_M as SHELL_M,
+  SHARED_TERRA_A as TERRA_A,
+  SHARED_LUNAR_M as LUNAR_M,
+  sharedGussetVal as getGussetMult
+} from './farmMath.js';
 
 const TIER_RANK = { INFERIOR: 1, LESSER: 2, NORMAL: 3, GREATER: 4 };
 const RARITY_RANK = { COMMON: 0, RARE: 1, EPIC: 2, LEGENDARY: 3 };
@@ -51,28 +63,21 @@ const T4_CRAFT_RECIPES = [
   { target: 'TACHYON_DEFLECTOR', name: 'T4 Tachyon Deflector', reqs: [{ name: 'TACHYON_DEFLECTOR', level: 'NORMAL', qty: 12, label: 'T3 Deflector' }, { name: 'SHIP_IN_A_BOTTLE', level: 'GREATER', qty: 4, label: 'T4 SIAB' }] }
 ];
 
-const CLARITY_VAL = { INFERIOR: 0.25, LESSER: 0.5, NORMAL: 1.0 };
-const TACH_M = { INFERIOR: 1.02, LESSER: 1.04, NORMAL: 1.05 };
-const QUANT_M = { INFERIOR: 1.02, LESSER: 1.04, NORMAL: 1.05 };
-const DILI_M = { INFERIOR: 1.03, LESSER: 1.06, NORMAL: 1.08 };
-const SOUL_P = { INFERIOR: 5, LESSER: 10, NORMAL: 25 };
-const PROPH_P = { INFERIOR: 0.05, LESSER: 0.10, NORMAL: 0.15 };
-const SHELL_M = { INFERIOR: 1.05, LESSER: 1.08, NORMAL: 1.10 };
-const TERRA_A = { INFERIOR: 10, LESSER: 50, NORMAL: 100 };
-const LUNAR_M = { INFERIOR: 1.20, LESSER: 1.30, NORMAL: 1.40 };
+const SLOT_OVERRIDES = {
+  'BEAK_OF_MIDAS:GREATER:LEGENDARY': 2,
+  'PHOENIX_FEATHER:GREATER:LEGENDARY': 2,
+  'BOOK_OF_BASAN:NORMAL:EPIC': 1,
+  'SHIP_IN_A_BOTTLE:NORMAL:EPIC': 1,
+  'TACHYON_DEFLECTOR:NORMAL:EPIC': 1
+};
 
-function getSlotCapacity(rarity) {
+function getSlotCapacity(rarity, name = '', level = '') {
+  const key = `${name}:${level}:${rarity}`;
+  if (SLOT_OVERRIDES[key] !== undefined) return SLOT_OVERRIDES[key];
   if (rarity === 'LEGENDARY') return 3;
   if (rarity === 'EPIC') return 2;
   if (rarity === 'RARE') return 1;
   return 0;
-}
-
-function getGussetMult(l, r) {
-  if (l === 'GREATER') return r === 'LEGENDARY' ? 1.25 : r === 'EPIC' ? 1.22 : r === 'RARE' ? 1.21 : 1.20;
-  if (l === 'NORMAL') return r === 'RARE' ? 1.16 : 1.15;
-  if (l === 'LESSER') return r === 'EPIC' ? 1.12 : 1.10;
-  return 1.05;
 }
 function getMetronomeMult(l, r) {
   if (l === 'GREATER') return r === 'LEGENDARY' ? 1.35 : r === 'EPIC' ? 1.30 : r === 'RARE' ? 1.27 : 1.25;
@@ -264,7 +269,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
       const rar = sp.rarity || 'COMMON';
       const stones = comp.stones || [];
       const stLabels = formatStoneList(stones);
-      const slotCap = getSlotCapacity(rar);
+      const slotCap = getSlotCapacity(rar, sp.name, lvl);
       const filled = stones.filter(s => s?.name).length;
       list.push({
         itemId: sl.itemId,
@@ -295,7 +300,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
   const clarityPowers = [];
   const demoteList = [];
   const commonCraftCounts = {};
-  let bestTachyonMult = 1.05, bestQuantumMult = 1.05, bestProphPts = 0.1, bestSoulPts = 5;
+  let bestTachyonMult = 1.05, bestQuantumMult = 1.05, bestProphPts = 0, bestSoulPts = 5;
   let foundT = false, foundQ = false, foundP = false, foundS = false;
 
   const recordStone = (stName, stLevel) => {
@@ -303,7 +308,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     if (stName === 'TACHYON_STONE') { const m = TACH_M[sl] || 1.02; if (!foundT || m > bestTachyonMult) { bestTachyonMult = m; foundT = true; } }
     if (stName === 'QUANTUM_STONE') { const m = QUANT_M[sl] || 1.02; if (!foundQ || m > bestQuantumMult) { bestQuantumMult = m; foundQ = true; } }
     if (stName === 'PROPHECY_STONE') { const p = PROPH_P[sl] || 0.05; if (!foundP || p > bestProphPts) { bestProphPts = p; foundP = true; } }
-    if (stName === 'SOUL_STONE') { const p = SOUL_P[sl] || 2; if (!foundS || p > bestSoulPts) { bestSoulPts = p; foundS = true; } }
+    if (stName === 'SOUL_STONE') { const p = SOUL_P[sl] || 5; if (!foundS || p > bestSoulPts) { bestSoulPts = p; foundS = true; } }
   };
 
   for (const it of inv) {
@@ -379,7 +384,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
       name: displayLabel,
       baseName: formatArtLabel(sp),
       score,
-      slotCap: getSlotCapacity(rar),
+      slotCap: getSlotCapacity(rar, sp.name, lvl),
       mult,
       earnMultBase: evA.earnMultBase,
       vialAdd: evA.vialAdd,
@@ -410,7 +415,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
         baseName: formatArtLabel(sp),
         score,
         qty: it.quantity,
-        slotCap: getSlotCapacity(rar),
+        slotCap: getSlotCapacity(rar, sp.name, lvl),
         mult
       };
     }
@@ -500,7 +505,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
           name: formatArtLabel(sp) + (stL.length ? ` [${stL.join(', ')}]` : ''),
           baseName: formatArtLabel(sp),
           score: sc,
-          slotCap: getSlotCapacity(rar)
+          slotCap: getSlotCapacity(rar, sp.name, lvl)
         };
       }
     }

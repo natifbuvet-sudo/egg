@@ -4,6 +4,24 @@ import {
   HAB_BASE, VEH_BASE, COLLEGG_FALLBACK
 } from './constants.js';
 
+export const SHARED_CLARITY_VAL = { INFERIOR: 0.25, LESSER: 0.5, NORMAL: 1.0 };
+export const SHARED_TACH_M = { INFERIOR: 1.02, LESSER: 1.04, NORMAL: 1.05 };
+export const SHARED_QUANT_M = { INFERIOR: 1.02, LESSER: 1.04, NORMAL: 1.05 };
+export const SHARED_LIFE_M = { INFERIOR: 1.02, LESSER: 1.03, NORMAL: 1.04 };
+export const SHARED_LUNAR_M = { INFERIOR: 1.20, LESSER: 1.30, NORMAL: 1.40 };
+export const SHARED_SHELL_M = { INFERIOR: 1.05, LESSER: 1.08, NORMAL: 1.10 };
+export const SHARED_DILI_M = { INFERIOR: 1.03, LESSER: 1.06, NORMAL: 1.08 };
+export const SHARED_SOUL_P = { INFERIOR: 5, LESSER: 10, NORMAL: 25 };
+export const SHARED_PROPH_P = { INFERIOR: 0.05, LESSER: 0.10, NORMAL: 0.15 };
+export const SHARED_TERRA_A = { INFERIOR: 10, LESSER: 50, NORMAL: 100 };
+
+export function sharedGussetVal(l, r) {
+  if (l === 'GREATER') return r === 'LEGENDARY' ? 1.25 : r === 'EPIC' ? 1.22 : r === 'RARE' ? 1.21 : 1.20;
+  if (l === 'NORMAL') return r === 'RARE' ? 1.16 : 1.15;
+  if (l === 'LESSER') return r === 'EPIC' ? 1.12 : 1.10;
+  return 1.05;
+}
+
 export function lvMap(arr) {
   const m = {};
   for (const r of arr || []) m[r.id] = r.level || 0;
@@ -174,23 +192,18 @@ export function getEquippedArtifactEffects(backup, farmIdx = 0, isVirt = false, 
     equippedNames: []
   };
 
-  const CLARITY_VAL = { INFERIOR: 0.25, LESSER: 0.5, NORMAL: 1.0 };
-  const TACH_M = { INFERIOR: 1.02, LESSER: 1.04, NORMAL: 1.05 };
-  const QUANT_M = { INFERIOR: 1.02, LESSER: 1.04, NORMAL: 1.05 };
-  const LIFE_M = { INFERIOR: 1.02, LESSER: 1.03, NORMAL: 1.04 };
-  const LUNAR_M = { INFERIOR: 1.20, LESSER: 1.30, NORMAL: 1.40 };
-  const SHELL_M = { INFERIOR: 1.05, LESSER: 1.08, NORMAL: 1.10 };
-  const DILI_M = { INFERIOR: 1.03, LESSER: 1.06, NORMAL: 1.08 };
-  const SOUL_P = { INFERIOR: 2, LESSER: 4, NORMAL: 5 };
-  const PROPH_P = { INFERIOR: 0.05, LESSER: 0.10, NORMAL: 0.15 };
-  const TERRA_A = { INFERIOR: 10, LESSER: 50, NORMAL: 100 };
+  const CLARITY_VAL = SHARED_CLARITY_VAL;
+  const TACH_M = SHARED_TACH_M;
+  const QUANT_M = SHARED_QUANT_M;
+  const LIFE_M = SHARED_LIFE_M;
+  const LUNAR_M = SHARED_LUNAR_M;
+  const SHELL_M = SHARED_SHELL_M;
+  const DILI_M = SHARED_DILI_M;
+  const SOUL_P = SHARED_SOUL_P;
+  const PROPH_P = SHARED_PROPH_P;
+  const TERRA_A = SHARED_TERRA_A;
 
-  function gussetVal(l, r) {
-    if (l === 'GREATER') return (r === 'EPIC' || r === 'LEGENDARY') ? 1.25 : r === 'RARE' ? 1.22 : 1.20;
-    if (l === 'NORMAL') return r === 'RARE' ? 1.16 : 1.15;
-    if (l === 'LESSER') return r === 'EPIC' ? 1.12 : 1.10;
-    return 1.05;
-  }
+  const gussetVal = sharedGussetVal;
   function metronomeVal(l, r) {
     if (l === 'GREATER') return r === 'LEGENDARY' ? 1.35 : r === 'EPIC' ? 1.30 : r === 'RARE' ? 1.27 : 1.25;
     if (l === 'NORMAL') return r === 'EPIC' ? 1.20 : r === 'RARE' ? 1.17 : 1.15;

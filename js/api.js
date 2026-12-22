@@ -304,16 +304,28 @@ export async function fetchContractsArchive(eid) {
   return { ok: false, syncNote: 'unavailable', list: [] };
 }
 
-export async function fetchCoopStatuses(eid, backup) {
+export function isLiveCoopContract(c) {
+  return !!(
+    c &&
+    c.accepted &&
+    !c.cancelled &&
+    !c.coopContributionFinalized &&
+    !c.coopSimulationEndTime &&
+    c.coopIdentifier
+  );
+}
+
+export async function fetchCoopStatusesWithMeta(eid, backup) {
   const list = backup?.contracts?.contracts || [];
-  const active = list.filter(c => c.coopIdentifier && !c.coopSimulationEndTime);
-  if (!active.length) return {};
+  const active = list.filter(isLiveCoopContract);
+  if (!active.length) return { statuses: {}, errors: [], requested: 0 };
 
   const root = await getProtoRoot();
   const Req = root.lookupType('ei.ContractCoopStatusRequest');
   const Res = root.lookupType('ei.ContractCoopStatusResponse');
   const cleanEid = normalizeEid(eid);
   const results = {};
+  const errors = [];
 
   await Promise.all(active.map(async c => {
     const cid = c.contract?.identifier || c.contractIdentifier || '';
@@ -332,9 +344,15 @@ export async function fetchCoopStatuses(eid, backup) {
     try {
       let r = await postProxy('/proxy?endpoint=ei/coop_status', b64, true);
       if (!r.ok) r = await postProxy('/proxy?endpoint=ei/coop_status', b64, false);
-      if (!r.ok) return;
+      if (!r.ok) {
+        errors.push(`HTTP ${r.status} (${coop})`);
+        return;
+      }
       const txt = (await r.text()).trim();
-      if (!txt || txt.startsWith('<')) return;
+      if (!txt || txt.startsWith('<')) {
+        errors.push(`empty/html (${coop})`);
+        return;
+      }
       const dec = await decodeAuthMessage(root, Res, txt);
       if (dec && (dec.totalAmount !== undefined || Array.isArray(dec.contributors))) {
         let rate = 0;
@@ -387,49 +405,77 @@ export async function fetchCoopStatuses(eid, backup) {
           grade: dec.grade || null
         };
       }
-    } catch (_) {}
+    } catch (err) {
+      errors.push(`${err?.message || 'decode_error'} (${coop})`);
+    }
   }));
 
-  return results;
+  return { statuses: results, errors, requested: active.length };
 }
+
+export async function fetchCoopStatuses(eid, backup) {
+  const res = await fetchCoopStatusesWithMeta(eid, backup);
+  return res.statuses;
+}
+
+const CATALOG_CACHE_KEY = 'egg_v2_contract_catalog_cache';
 
 async function fetchContractCatalog() {
   if (contractCatalogCache) return contractCatalogCache;
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(CATALOG_CACHE_KEY) : null;
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.data) && Date.now() - (parsed.ts || 0) < 24 * 3600 * 1000) {
+        contractCatalogCache = parsed.data;
+        return contractCatalogCache;
+      }
+    }
+  } catch (_) {}
+
   const urls = [
     'https://raw.githubusercontent.com/carpetsage/egg/main/periodicals/data/contracts.json',
     'https://raw.githubusercontent.com/carpetsage/egg/main/data/contracts.json',
     'https://raw.githubusercontent.com/fanaticscripter/Egg/master/periodicals/data/contracts.json',
     'https://raw.githubusercontent.com/fanaticscripter/Egg/master/data/contracts.json'
   ];
-  for (const url of urls) {
-    try {
+  try {
+    const arr = await Promise.any(urls.map(async url => {
       const r = await fetch(url);
-      if (!r.ok) continue;
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const data = await r.json();
-      const arr = Array.isArray(data) ? data : (Array.isArray(data?.contracts) ? data.contracts : null);
-      if (arr && arr.length) {
-        contractCatalogCache = arr;
-        return arr;
+      const list = Array.isArray(data) ? data : (Array.isArray(data?.contracts) ? data.contracts : null);
+      if (!list || !list.length) throw new Error('empty');
+      return list;
+    }));
+    contractCatalogCache = arr;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: arr }));
       }
     } catch (_) {}
+    return arr;
+  } catch (_) {
+    return [];
   }
-  return [];
 }
 
-export async function loadAccountState(eid) {
+export async function loadAccountState(eid, opts = {}) {
   const cleanEid = normalizeEid(eid);
   if (!cleanEid) throw new Error('נא להזין EID תקין');
 
   const [backup, researches, archive] = await Promise.all([
     fetchBackup(cleanEid),
     getResearches(),
-    fetchContractsArchive(cleanEid)
+    opts.cachedArchive ? Promise.resolve(opts.cachedArchive) : fetchContractsArchive(cleanEid)
   ]);
 
-  const [periodicals, coopStatuses] = await Promise.all([
-    fetchPeriodicals(cleanEid, backup),
-    fetchCoopStatuses(cleanEid, backup)
+  const [periodicals, coopRes] = await Promise.all([
+    opts.cachedPeriodicals ? Promise.resolve(opts.cachedPeriodicals) : fetchPeriodicals(cleanEid, backup),
+    opts.cachedCoopStatuses ? Promise.resolve({ statuses: opts.cachedCoopStatuses, errors: [], requested: 0 }) : fetchCoopStatusesWithMeta(cleanEid, backup)
   ]);
+  const coopStatuses = coopRes.statuses || {};
+  const coopErrors = coopRes.errors || [];
 
   const activeContracts = (backup?.contracts?.contracts || []).filter(c => c.accepted && !c.cancelled && !c.coopContributionFinalized);
   const srvIds = new Set((periodicals?.serverContracts || []).map(sc => sc.identifier || sc.id));
@@ -465,9 +511,15 @@ export async function loadAccountState(eid) {
     }
   }
 
+  const liveCoops = (backup?.contracts?.contracts || []).filter(isLiveCoopContract);
+  const missingLiveCoop = !opts.cachedCoopStatuses && liveCoops.some(c => {
+    const cid = c.contract?.identifier || c.contractIdentifier || '';
+    return !coopStatuses[`${cid}:${c.coopIdentifier}`];
+  });
   const staleFlags = {
     periodicals: !(periodicals?.serverContracts?.length || Object.keys(periodicals?.events || {}).length),
-    coopStatuses: activeContracts.some(c => c.coopIdentifier) && Object.keys(coopStatuses || {}).length === 0
+    coopStatuses: missingLiveCoop,
+    coopError: missingLiveCoop && coopErrors.length ? coopErrors[0] : ''
   };
 
   return {
