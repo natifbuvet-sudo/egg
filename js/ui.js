@@ -305,8 +305,6 @@ export function renderTabHome(plan, state) {
       ${resHtml}
     </div>
 
-    ${plan.prestigeStrategy ? `<div class="banner"><b>אסטרטגיית Prestige מומלצת: ${esc(plan.prestigeStrategy.label)}</b><small>${esc(plan.prestigeStrategy.reason)}</small></div>` : ''}
-    ${plan.droneGeThreshold && !plan.droneGeThreshold.unlocked && plan.droneGeThreshold.spent > 0 ? `<div class="sub" style="margin:4px 2px">סף 152.5K GE רחפנים: הוצאת <span class="ltr-num">${fmt(plan.droneGeThreshold.spent)}</span> (נותרו <span class="ltr-num">${fmt(plan.droneGeThreshold.remaining)}</span> GE).</div>` : ''}
     ${virtueCard}
   `;
 }
@@ -664,6 +662,8 @@ export function renderTabEconomy(plan, state) {
       ${nextCost > 0 ? `<div class="prog-wrap"><div class="prog-head"><span>תקציב מול עלות שדרוג</span><b>${fmt(plan.epicGE.availGE)} / ${fmt(nextCost)} GE</b></div>${barHtml(gePct)}</div>` : ''}
       ${epicTop}
       ${saveNote}
+      ${plan.droneGeThreshold && !plan.droneGeThreshold.unlocked && plan.droneGeThreshold.spent > 0 ? `<div class="sub" style="margin-top:6px">סף 152.5K GE רחפנים: הוצאת <span class="ltr-num">${fmt(plan.droneGeThreshold.spent)}</span> (נותרו <span class="ltr-num">${fmt(plan.droneGeThreshold.remaining)}</span> GE).</div>` : ''}
+      ${plan.prestigeStrategy ? `<div class="sub" style="margin-top:4px">שיטת Prestige נוכחית: <b>${esc(plan.prestigeStrategy.label)}</b></div>` : ''}
     </div>
 
     <div class="card">
