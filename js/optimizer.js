@@ -489,16 +489,31 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   const droneEv = (events?.droneMultiplier || 1) > 1;
   const usePrestigeArt = !!(prestigeBoosts.active || (prestigeBoosts.readyToBoost && !readyToAdvanceEgg)) && (art.setActivePrestige?.length > 0);
   const homeOffline = !!manualOpts.homeOffline;
+  const homeBoosts = homeFarm?.activeBoosts || [];
+  const hasActiveHomeTachyon = homeBoosts.some(ab => String(ab.boostId || '').startsWith('tachyon') && Number(ab.timeRemaining || 0) > 0);
+  const hasChaliceOwned = !homePhys.isEnl && (art.setIHR || []).some(x => x.rawName === 'THE_CHALICE');
   const hasLunarTotem = !homePhys.isEnl && (art.setLunar || []).some(x => x.rawName === 'LUNAR_TOTEM');
+  const preferOfflineIhr = hasChaliceOwned && (hasActiveHomeTachyon || (homePhys.habPct < 40 && !prestige.withinReach));
   const homeMode = usePrestigeArt
     ? 'activePrestige'
-    : (homeOffline && hasLunarTotem)
-      ? 'lunar'
-      : ((droneEv && art.setDrones?.length) ? 'drones' : 'passive');
+    : (homeOffline && !homePhys.isEnl && preferOfflineIhr)
+      ? 'lunarIhr'
+      : (homeOffline && hasLunarTotem)
+        ? 'lunar'
+        : ((droneEv && art.setDrones?.length) ? 'drones' : 'passive');
+  const homeCtx = {
+    baseMaxRCB: homePhys.baseMaxRCB || 5,
+    eggBasePerSec: homePhys.eggActiveBasePerSec || 0,
+    droneBasePerSec: homePhys.droneCashBasePerSec || 0,
+    hasActiveTachyon: hasActiveHomeTachyon
+  };
+  const dronesDominateHome = !usePrestigeArt && !homeOffline && !droneEv &&
+    homeCtx.droneBasePerSec > homeCtx.eggBasePerSec * 2;
 
   const alloc = art.allocateGlobalSets
     ? art.allocateGlobalSets({
         homeMode,
+        homeCtx,
         contracts: contracts.activeList
           .filter(c => !c.waitingCoop && c.artSet)
           .map(c => ({ id: c.id, stage: c.artSet.stage, isEarnBoost: !!c.artSet.isEarnBoost, hasPE: c.hasPE, pointsOnly: c.pointsOnly, baseMaxRCB: c.physics?.baseMaxRCB || 5, eggBasePerSec: c.physics?.eggActiveBasePerSec || 0, droneBasePerSec: c.physics?.droneCashBasePerSec || 0 }))
@@ -522,22 +537,29 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     ? alloc.homeSet
     : (usePrestigeArt
       ? art.setActivePrestige
-      : (homeMode === 'lunar'
-        ? (art.setLunar || [])
-        : ((droneEv && art.setDrones?.length) ? art.setDrones : (art.setPassiveHome || []))));
+      : (homeMode === 'lunarIhr'
+        ? (art.setLunarIhr || art.setIHR || [])
+        : (homeMode === 'lunar'
+          ? (art.setLunar || [])
+          : ((droneEv && art.setDrones?.length) ? art.setDrones : (art.setPassiveHome || [])))));
   const artModeLabel = usePrestigeArt
     ? (prestigeBoosts.active ? 'בוסט פרסטיז׳ פעיל' : 'הכנה ל-Prestige')
-    : (homeMode === 'lunar'
-      ? 'סט אופליין (חווה ראשית באופליין)'
-      : (droneEv ? 'איוונט רחפנים פעיל' : 'סט אקטיבי (הרצת תרנגולות)'));
+    : (homeMode === 'lunarIhr'
+      ? (hasActiveHomeTachyon ? 'סט אופליין (Tachyon פעיל — דגירה + הכנסה)' : 'סט אופליין (לולים נמוכים — דגירה + הכנסה)')
+      : (homeMode === 'lunar'
+        ? 'סט אופליין (כסף ו-SE)'
+        : (droneEv ? 'איוונט רחפנים פעיל' : (dronesDominateHome ? 'סט אונליין (רחפנים מובילים הכנסה)' : 'סט אונליין (הרצת תרנגולות)'))));
   const eqSig = (art.equippedHome || []).map(x => `${x.rawName}:${x.score}`).sort().join('|');
   const recSig = targetArtSet.map(x => `${x.rawName}:${x.score}`).sort().join('|');
   const homeArtNeedsChange = !!(targetArtSet.length && eqSig !== recSig);
+  const previewOfflineSet = (homeMode === 'lunar' || homeMode === 'lunarIhr' || homePhys.isEnl)
+    ? []
+    : (preferOfflineIhr && art.setLunarIhr?.length ? art.setLunarIhr : (hasLunarTotem ? art.setLunar : []));
   const homeArtCheck = {
     modeLabel: artModeLabel,
     equipped: art.equippedHome || [],
     recommended: targetArtSet,
-    offlineSet: homeMode !== 'lunar' && !homePhys.isEnl && (art.setLunar || []).some(x => x.rawName === 'LUNAR_TOTEM') ? art.setLunar : [],
+    offlineSet: previewOfflineSet,
     needsChange: homeArtNeedsChange,
     allocNote: alloc?.notesByFarm?.home || ''
   };

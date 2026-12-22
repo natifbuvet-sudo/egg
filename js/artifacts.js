@@ -592,7 +592,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
   const socketableStones = looseStones.filter(x => isEnl ? x.rawName !== 'DILITHIUM_STONE' : x.rawName !== 'CLARITY_STONE');
 
   // Global unique-item allocation across Home Farm + all Active Contracts
-  function allocateGlobalSets({ homeMode = 'passive', contracts = [] } = {}) {
+  function allocateGlobalSets({ homeMode = 'passive', homeCtx = null, contracts = [] } = {}) {
     const remQty = {};
     for (const list of Object.values(itemsByName)) {
       for (const it of list) remQty[it.itemId] = (remQty[it.itemId] || 0) + it.qty;
@@ -612,6 +612,35 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
       return { ...picked };
     };
 
+    const getDynHomeAwayCore = () => {
+      const bestAwayMult = (rawName) => {
+        const cands = (itemsByName[rawName] || []).filter(it => (remQty[it.itemId] || 0) > 0);
+        if (!cands.length) return 0;
+        return Math.max(...cands.map(it => (it.earnMultBase || 1) * (it.awayMult || 1)));
+      };
+      return Object.keys(itemsByName)
+        .filter(k => k !== 'THE_CHALICE' && k !== 'DILITHIUM_MONOCLE' && k !== 'TACHYON_DEFLECTOR' &&
+                     k !== 'SHIP_IN_A_BOTTLE' && k !== 'LIGHT_OF_EGGENDIL' && k !== 'PUZZLE_CUBE' &&
+                     k !== 'BEAK_OF_MIDAS' && bestAwayMult(k) > 1.001)
+        .sort((a, b) => bestAwayMult(b) - bestAwayMult(a));
+    };
+
+    const getDynHomeActiveCashCore = () => {
+      const hRcb = Math.max(3, homeCtx?.baseMaxRCB || baseMaxRCB || 5);
+      const eBase = homeCtx?.eggBasePerSec || 0;
+      const dBase = homeCtx?.droneBasePerSec || 0;
+      const bestHomeCashMult = (rawName) => {
+        const cands = (itemsByName[rawName] || []).filter(it => (remQty[it.itemId] || 0) > 0);
+        if (!cands.length) return 0;
+        return Math.max(...cands.map(it => activeCashRoiMult(it, hRcb, eBase, dBase)));
+      };
+      return Object.keys(itemsByName)
+        .filter(k => k !== 'LUNAR_TOTEM' && k !== 'TACHYON_DEFLECTOR' && k !== 'SHIP_IN_A_BOTTLE' &&
+                     k !== 'DILITHIUM_MONOCLE' && k !== 'LIGHT_OF_EGGENDIL' && k !== 'BEAK_OF_MIDAS' &&
+                     k !== 'PUZZLE_CUBE' && bestHomeCashMult(k) > 1.001)
+        .sort((a, b) => bestHomeCashMult(b) - bestHomeCashMult(a));
+    };
+
     const pickHome = () => {
       let keys, evMode;
       if (homeMode === 'activePrestige') {
@@ -620,12 +649,25 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
       } else if (homeMode === 'drones') {
         keys = droneKeys;
         evMode = 'score';
+      } else if (homeMode === 'lunarIhr') {
+        const awayFill = getDynHomeAwayCore();
+        keys = homeCtx?.hasActiveTachyon
+          ? ['THE_CHALICE', 'DILITHIUM_MONOCLE', ...awayFill]
+          : ['THE_CHALICE', ...awayFill];
+        evMode = 'lunar';
       } else if (homeMode === 'lunar') {
         keys = lunarKeys;
         evMode = 'lunar';
+      } else if (isEnl) {
+        keys = ['LIGHT_OF_EGGENDIL', 'PHOENIX_FEATHER', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'ORNATE_GUSSET'];
+        evMode = 'score';
+      } else if (homeCtx && (homeCtx.eggBasePerSec > 0 || homeCtx.droneBasePerSec > 0)) {
+        const dynCash = getDynHomeActiveCashCore();
+        keys = dynCash.length ? dynCash : activeHomeKeys;
+        evMode = 'active';
       } else {
-        keys = isEnl ? ['LIGHT_OF_EGGENDIL', 'PHOENIX_FEATHER', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'ORNATE_GUSSET'] : activeHomeKeys;
-        evMode = isEnl ? 'score' : 'active';
+        keys = activeHomeKeys;
+        evMode = 'active';
       }
       const res = [];
       for (const k of keys) {
@@ -678,7 +720,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
 
     let homeSet = null;
     const homeFirst = homeMode === 'activePrestige' || homeMode === 'drones';
-    const homeLast = homeMode === 'lunar';
+    const homeLast = homeMode === 'lunar' || homeMode === 'lunarIhr';
     if (homeFirst) homeSet = pickHome();
 
     // Phase 2: Contract essentials (coop + stage core)
@@ -743,6 +785,14 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     setPassiveHome,
     setActivePrestige,
     setLunar,
+    setLunarIhr: (() => {
+      const awayAll = Object.keys(itemsByName)
+        .filter(k => k !== 'THE_CHALICE' && k !== 'DILITHIUM_MONOCLE' && k !== 'TACHYON_DEFLECTOR' &&
+                     k !== 'SHIP_IN_A_BOTTLE' && k !== 'LIGHT_OF_EGGENDIL' && k !== 'PUZZLE_CUBE' &&
+                     k !== 'BEAK_OF_MIDAS' && bestLunar[k] && ((bestLunar[k].earnMultBase || 1) * (bestLunar[k].awayMult || 1)) > 1.001)
+        .sort((a, b) => ((bestLunar[b].earnMultBase || 1) * (bestLunar[b].awayMult || 1)) - ((bestLunar[a].earnMultBase || 1) * (bestLunar[a].awayMult || 1)));
+      return pickSet(['THE_CHALICE', ...awayAll], bestLunar);
+    })(),
     setIHR,
     setDrones,
     getEquippedForFarmIndex,
