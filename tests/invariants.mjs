@@ -575,4 +575,25 @@ await test('Early contract with fast research (1-2 min) stays active even with T
   assert.notEqual(c0.artSet?.stage, 'ihr');
 });
 
+
+// 27. setIHR skips ORNATE_GUSSET when habPct < 80%
+await test('setIHR skips ORNATE_GUSSET when habs are not near full (<80%)', () => {
+  const backup = {
+    game: { soulEggsD: 1e9, eggsOfProphecy: 8, permitLevel: 0 },
+    farms: [{ eggType: 'TERRAFORM', cashEarned: 1e37, cashSpent: 0, habPopulation: [1e7, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] }],
+    artifactsDb: {
+      inventoryItems: [
+        { itemId: 1, quantity: 1, artifact: { spec: { name: 'THE_CHALICE', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } },
+        { itemId: 2, quantity: 1, artifact: { spec: { name: 'ORNATE_GUSSET', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } },
+        { itemId: 3, quantity: 1, artifact: { spec: { name: 'DEMETERS_NECKLACE', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } }
+      ],
+      activeArtifactSets: [{ slots: [] }]
+    }
+  };
+  const lowHab = analyzeArtifacts(backup, [], backup.farms[0], { habPct: 12, activeIncomePerSec: 1e36, eggActivePerSec: 1e36, droneCashRealisticBasePerSec: 1e36, baseMaxRCB: 94, maxRCB: 94, lunarMult: 1, offlineMode: false, isEnl: false });
+  assert.ok(!lowHab.setIHR.some(x => x.rawName === 'ORNATE_GUSSET'), 'Should not include ORNATE_GUSSET at 12% habPct');
+  const highHab = analyzeArtifacts(backup, [], backup.farms[0], { habPct: 92, activeIncomePerSec: 1e36, eggActivePerSec: 1e36, droneCashRealisticBasePerSec: 1e36, baseMaxRCB: 94, maxRCB: 94, lunarMult: 1, offlineMode: false, isEnl: false });
+  assert.ok(highHab.setIHR.some(x => x.rawName === 'ORNATE_GUSSET'), 'Should include ORNATE_GUSSET at 92% habPct');
+});
+
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
