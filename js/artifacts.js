@@ -404,7 +404,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
       bestPassive[sp.name] = { itemId: itemKey, rawName: sp.name, name: displayLabel, baseName: formatArtLabel(sp), score, seGainMult: evP.seGainMult };
     }
     if (!bestLunar[sp.name] || evL.seGainMult > bestLunar[sp.name].seGainMult) {
-      bestLunar[sp.name] = { itemId: itemKey, rawName: sp.name, name: displayLabel, baseName: formatArtLabel(sp), score, seGainMult: evL.seGainMult, awayMult: evL.awayMult };
+      bestLunar[sp.name] = { itemId: itemKey, rawName: sp.name, name: displayLabel, baseName: formatArtLabel(sp), score, seGainMult: evL.seGainMult, awayMult: evL.awayMult, earnMultBase: evL.earnMultBase };
     }
 
     if (!bestOwned[sp.name] || score > bestOwned[sp.name].score) {
@@ -469,7 +469,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     const eBase = Math.max(0, Number(eggBasePerSec) || 0);
     if (eBase <= 0 && dBase <= 0) return eggMult;
     const droneRcbMult = Math.sqrt(rcb + (it.vialAdd || 0) + (it.terraAdd || 0)) / Math.sqrt(rcb);
-    const droneMult = (it.droneCashMult || 1) * droneRcbMult;
+    const droneMult = (it.earnMultBase || 1) * (it.droneCashMult || 1) * droneRcbMult;
     const totalBase = eBase + dBase;
     return (eBase * eggMult + dBase * droneMult) / totalBase;
   }
