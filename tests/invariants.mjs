@@ -664,4 +664,41 @@ await test('contractOffline toggle forces offline ihr stage per contract indepen
   assert.equal(cs.artSet.manualOffline, false);
 });
 
+
+// 30. End-to-end buildOptimalNextSteps passes habPct into allocateGlobalSets (no ORNATE_GUSSET on low-hab prod contract)
+await test('buildOptimalNextSteps does not allocate ORNATE_GUSSET to a low-hab contract', () => {
+  const plan = buildOptimalNextSteps({
+    fetchedAt: Math.floor(Date.now() / 1000),
+    researches: [],
+    periodicals: { events: {}, serverContracts: [], contractNames: {} },
+    archive: [],
+    coopStatuses: {},
+    backup: {
+      approxTime: Math.floor(Date.now() / 1000) - 30,
+      game: { soulEggsD: 1e9, eggsOfProphecy: 8, permitLevel: 0, boosts: [] },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', cashEarned: 1e35, cashSpent: 0, habPopulation: [1e6, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-low-hab', cashEarned: 1e20, cashSpent: 0, habPopulation: [50000, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] }
+      ],
+      artifactsDb: {
+        inventoryItems: [
+          { itemId: 1, quantity: 1, artifact: { spec: { name: 'THE_CHALICE', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } },
+          { itemId: 2, quantity: 1, artifact: { spec: { name: 'ORNATE_GUSSET', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } },
+          { itemId: 3, quantity: 1, artifact: { spec: { name: 'DEMETERS_NECKLACE', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } },
+          { itemId: 4, quantity: 1, artifact: { spec: { name: 'TUNGSTEN_ANKH', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } }
+        ],
+        activeArtifactSets: [{ slots: [] }, { slots: [] }]
+      },
+      contracts: {
+        contracts: [
+          { contract: { identifier: 'c-low-hab', name: 'Low Hab Prod', egg: 'FUSION', gradeSpecs: [{ grade: 1, goals: [{ targetAmount: 1e12 }] }] }, coopIdentifier: 'lh1', accepted: true, cancelled: false, coopContributionFinalized: false, coopSimulationEndTime: 0 }
+        ]
+      }
+    }
+  });
+  const c0 = plan.contracts.activeList.find(x => x.id === 'c-low-hab');
+  assert.ok(c0, 'Expected c-low-hab contract');
+  assert.ok(!c0.artSet.recommended.some(x => x.rawName === 'ORNATE_GUSSET'), 'Should NOT allocate ORNATE_GUSSET when habPct < 80%, got: ' + c0.artSet.recommended.map(x => x.rawName).join(', '));
+});
+
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
