@@ -633,7 +633,8 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       const recommended = art?.getContractSetFor ? art.getContractSetFor(cid, artStage, cPhys.baseMaxRCB, {
         eggBasePerSec: cPhys.eggActiveBasePerSec || 0,
         droneBasePerSec: cPhys.droneCashBasePerSec || 0,
-        isEarnBoost
+        isEarnBoost,
+        habPct: cPhys.habPct || 0
       }) : [];
       const eqSig = equipped.map(x => `${x.rawName}:${x.score}`).sort().join('|');
       const recSig = recommended.map(x => `${x.rawName}:${x.score}`).sort().join('|');

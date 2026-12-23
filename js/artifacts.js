@@ -552,7 +552,9 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
       ? ['TACHYON_DEFLECTOR', ...earnOrderRes, 'PUZZLE_CUBE', 'SHIP_IN_A_BOTTLE']
       : stage === 'ihr'
         ? ['TACHYON_DEFLECTOR', 'THE_CHALICE', 'DILITHIUM_MONOCLE', ...earnOrderAway, 'SHIP_IN_A_BOTTLE']
-        : ['TACHYON_DEFLECTOR', 'QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'ORNATE_GUSSET', 'THE_CHALICE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'PUZZLE_CUBE'];
+        : ((cashCtx?.habPct ?? 100) >= 80
+          ? ['TACHYON_DEFLECTOR', 'QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'ORNATE_GUSSET', 'THE_CHALICE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'PUZZLE_CUBE']
+          : ['TACHYON_DEFLECTOR', 'QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'THE_CHALICE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'PUZZLE_CUBE']);
 
     const picked = pickSet(order, avail);
     if (!avail.TACHYON_DEFLECTOR && avail.SHIP_IN_A_BOTTLE && !picked.some(x => x.rawName === 'SHIP_IN_A_BOTTLE') && picked.length < maxArtSlots) {
@@ -739,7 +741,9 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
         ? getDynEarnCore(c, false)
         : c.stage === 'ihr'
           ? ['THE_CHALICE', 'DILITHIUM_MONOCLE']
-          : ['QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'ORNATE_GUSSET', 'THE_CHALICE'];
+          : ((c.habPct ?? 100) >= 80
+          ? ['QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'ORNATE_GUSSET', 'THE_CHALICE']
+          : ['QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'THE_CHALICE', ...getDynEarnCore(c, false)]);
       for (const k of core) tryPushContract(c.id, k);
     }
 
