@@ -496,7 +496,9 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   const hasActiveHomeTachyon = homeBoosts.some(ab => String(ab.boostId || '').startsWith('tachyon') && Number(ab.timeRemaining || 0) > 0);
   const hasChaliceOwned = !homePhys.isEnl && (art.setIHR || []).some(x => x.rawName === 'THE_CHALICE');
   const hasLunarTotem = !homePhys.isEnl && (art.setLunar || []).some(x => x.rawName === 'LUNAR_TOTEM');
-  const preferOfflineIhr = hasChaliceOwned && (hasActiveHomeTachyon || (homePhys.habPct < 40 && !prestige.withinReach));
+  const homeNextWait = Number(homeResPlan?.nextList?.[0]?.activeWaitMins ?? Infinity);
+  const homeHasFastRes = (homeResPlan?.affordableList?.length || 0) > 0 || (Number.isFinite(homeNextWait) && homeNextWait <= 5);
+  const preferOfflineIhr = hasChaliceOwned && (hasActiveHomeTachyon || (homePhys.habPct < 40 && !prestige.withinReach && !homeHasFastRes));
   const homeMode = usePrestigeArt
     ? 'activePrestige'
     : (homeOffline && !homePhys.isEnl && preferOfflineIhr)

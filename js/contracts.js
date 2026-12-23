@@ -387,6 +387,12 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
         if (combo.length < maxBoostSlots) combo.push({ ...mirrorPick, useQty: 1, tokens: getBoostTokenCost(mirrorPick.id) });
         summary = `שלב מחקר (ממה שיש במלאי, ${combo.length}/${maxBoostSlots}): ${combo.map(x => x.name).join(' + ')}`;
         detail = `1. בזמן ה-Soul Mirror (${mirrorDur} דק׳, נותן ~×${fmt(mirrorMult)}): הרץ תרנגולות עם ארטיפקטי הכנסות פעילה (Vial/Necklace/Ankh + Puzzle Cube). 2. כשה-Mirror נגמר, צא מהחווה לשאר זמן ה-Tachyon (${tachDur - mirrorDur} דק׳ באופליין עם Calm).`;
+      } else if (fastActiveProgress) {
+        stage = 'RESEARCH';
+        summary = hasAffordableRes
+          ? `הישאר בחווה והמשך לקנות מחקרים (${cResPlan.affordableList.length} זמינים)`
+          : `הישאר בחווה להתקדמות מהירה (המחקר הבא תוך ~${Math.max(1, Math.round(nextActiveWaitMins))} דק׳)`;
+        detail = `עוד מוקדם לצאת עם ${best10xFree.name} — המשך לקנות מחקרים (עם Puzzle Cube), ורק כשתיתקע הפעל את ה-Tachyon וצא לאופליין לפני ${mirrorPick.name}.`;
       } else {
         // Same/shorter duration (e.g. 10m Tachyon + 10m Mirror): run Tachyon OFFLINE first for full Calm bonus, then Mirror online!
         stage = 'WAIT_POP';
@@ -407,7 +413,7 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
       combo.push({ ...feedPick, useQty: 1, tokens: getBoostTokenCost(feedPick.id) });
       summary = `הפעל ${feedPick.name} להשלמת מחקרים`;
       detail = `באוכלוסייה של ${fmt(cPhys.estPopNow)}, הרץ תרנגולות עם סט הכנסות פעילה וקנה מחקרים עם Puzzle Cube.`;
-    } else if (popTooLowForMirror && !best10xFree && canSpend100xEarly) {
+    } else if (popTooLowForMirror && !best10xFree && canSpend100xEarly && !fastActiveProgress) {
       // Low pop, no free 10x, spare 100x -> boost population BEFORE another Soul Mirror
       stage = 'WAIT_POP';
       const estHatchEarly = ihrOffNow * (best100x.realPower || best100x.power || 100) * (best100x.durMin || 20);
@@ -611,7 +617,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       const offlineBeatsActive = !!(cPhys && cPhys.lunarMult > cPhys.maxRCB && !hasFastActiveProgress);
       const isLeavingWithTachyon = boostPlan?.stage === 'ACTIVE_HATCHERY_BOOST' ||
         (boostPlan?.stage === 'WAIT_POP' && !hasFastActiveProgress) ||
-        (boostPlan?.stage === 'FILL_HABS' && (boostPlan?.combo?.length || 0) > 0) ||
+        (boostPlan?.stage === 'FILL_HABS' && (boostPlan?.combo?.length || 0) > 0 && !hasFastActiveProgress) ||
         (boostPlan?.stage === 'RESEARCH' && (boostPlan?.combo?.length || 0) > 0 && !boostPlan.combo.some(x => x.cat === 'mirror' || x.cat === 'feed') && !hasFastActiveProgress) ||
         offlineBeatsActive;
       const artStage = cPhys.habPct >= 80

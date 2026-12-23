@@ -196,6 +196,7 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
   let totalLevelsBought = 0;
   let totalSpent = 0;
   let bridgeInfo = null;
+  let lockedTierCap = null;
 
   for (let step = 0; step < 2500; step++) {
     let bestAff = null;
@@ -208,6 +209,7 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
     }
     let openT = maxBoughtTier;
     while (openT < TIER_THRESHOLDS.length && boughtInTiers(openT) >= TIER_THRESHOLDS[openT]) openT++;
+    if (lockedTierCap !== null && openT > lockedTierCap) openT = lockedTierCap;
 
     for (const r of cm) {
       const L = simLv[r.id] || 0;
@@ -288,6 +290,7 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
         if (stepNote && !buyById[best.r.id].note) buyById[best.r.id].note = stepNote;
       }
     } else {
+      if (lockedTierCap === null) lockedTierCap = openT;
       simLv[best.r.id] = best.L + 1;
       const lastNext = nextOutOfBudget[nextOutOfBudget.length - 1];
       if (lastNext && lastNext.r.id === best.r.id) {
