@@ -618,4 +618,50 @@ await test('getContractSetFor skips ORNATE_GUSSET in prod when habPct < 80%', ()
   assert.ok(highProd.some(x => x.rawName === 'ORNATE_GUSSET'), 'High-hab prod contract should pick ORNATE_GUSSET');
 });
 
+
+// 29. Per-contract offline (moon/sun) toggle affects only the selected contract
+await test('contractOffline toggle forces offline ihr stage per contract independently', () => {
+  const st = {
+    fetchedAt: Math.floor(Date.now() / 1000),
+    researches: [
+      { id: 'c_val_1', name: 'Comfort Nests', type: 'common', tier: 1, categories: 'egg_value', levels: 10, prices: Array(10).fill(1e10), per_level: 0.25 }
+    ],
+    periodicals: { events: {}, serverContracts: [], contractNames: {} },
+    archive: [],
+    coopStatuses: {},
+    backup: {
+      approxTime: Math.floor(Date.now() / 1000) - 30,
+      game: { soulEggsD: 1e9, eggsOfProphecy: 8, permitLevel: 0, boosts: [{ id: 'jimbos_blue_v2', count: 5 }] },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', cashEarned: 1e35, cashSpent: 0, habPopulation: [1e6, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-moon', cashEarned: 1e20, cashSpent: 0, habPopulation: [50000, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-sun', cashEarned: 1e20, cashSpent: 0, habPopulation: [50000, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] }
+      ],
+      artifactsDb: {
+        inventoryItems: [
+          { itemId: 1, quantity: 1, artifact: { spec: { name: 'LUNAR_TOTEM', level: 'GREATER', rarity: 'COMMON' }, stones: [] } },
+          { itemId: 2, quantity: 1, artifact: { spec: { name: 'THE_CHALICE', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } },
+          { itemId: 3, quantity: 1, artifact: { spec: { name: 'DEMETERS_NECKLACE', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } },
+          { itemId: 4, quantity: 1, artifact: { spec: { name: 'PUZZLE_CUBE', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } }
+        ],
+        activeArtifactSets: [{ slots: [] }, { slots: [] }, { slots: [] }]
+      },
+      contracts: {
+        contracts: [
+          { contract: { identifier: 'c-moon', name: 'Moon Test', egg: 'FUSION', gradeSpecs: [{ grade: 1, goals: [{ targetAmount: 1e12 }] }] }, coopIdentifier: 'm1', accepted: true, cancelled: false, coopContributionFinalized: false, coopSimulationEndTime: 0 },
+          { contract: { identifier: 'c-sun', name: 'Sun Test', egg: 'FUSION', gradeSpecs: [{ grade: 1, goals: [{ targetAmount: 1e12 }] }] }, coopIdentifier: 's1', accepted: true, cancelled: false, coopContributionFinalized: false, coopSimulationEndTime: 0 }
+        ]
+      }
+    }
+  };
+  const art = analyzeArtifacts(st.backup, st.researches, st.backup.farms[0], { activeIncomePerSec: 1e30, eggActivePerSec: 1e30, droneCashRealisticBasePerSec: 1e30, baseMaxRCB: 70, maxRCB: 70, lunarMult: 50, offlineMode: false, isEnl: false });
+  const res = analyzeContracts(st, art, { eggValue: 1, layRate: 1, shippingCap: 1, habCap: 1, ihr: 1 }, { isVirt: false }, { 'c-moon': true });
+  const cm = res.activeList.find(x => x.id === 'c-moon');
+  const cs = res.activeList.find(x => x.id === 'c-sun');
+  assert.equal(cm.artSet.stage, 'ihr', 'c-moon should switch to offline ihr stage');
+  assert.equal(cm.artSet.manualOffline, true);
+  assert.notEqual(cs.artSet.stage, 'ihr', 'c-sun should remain active research stage');
+  assert.equal(cs.artSet.manualOffline, false);
+});
+
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
