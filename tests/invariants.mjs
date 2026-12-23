@@ -596,4 +596,26 @@ await test('setIHR skips ORNATE_GUSSET when habs are not near full (<80%)', () =
   assert.ok(highHab.setIHR.some(x => x.rawName === 'ORNATE_GUSSET'), 'Should include ORNATE_GUSSET at 92% habPct');
 });
 
+
+// 28. getContractSetFor skips ORNATE_GUSSET on low-hab prod contracts
+await test('getContractSetFor skips ORNATE_GUSSET in prod when habPct < 80%', () => {
+  const backup = {
+    game: { soulEggsD: 1e9, eggsOfProphecy: 8, permitLevel: 0 },
+    farms: [{ eggType: 'TERRAFORM', cashEarned: 1e37, cashSpent: 0, habPopulation: [1e7, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] }],
+    artifactsDb: {
+      inventoryItems: [
+        { itemId: 1, quantity: 1, artifact: { spec: { name: 'THE_CHALICE', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } },
+        { itemId: 2, quantity: 1, artifact: { spec: { name: 'ORNATE_GUSSET', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } },
+        { itemId: 3, quantity: 1, artifact: { spec: { name: 'DEMETERS_NECKLACE', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } }
+      ],
+      activeArtifactSets: [{ slots: [] }]
+    }
+  };
+  const art = analyzeArtifacts(backup, [], backup.farms[0], { habPct: 12, activeIncomePerSec: 1e36, eggActivePerSec: 1e36, droneCashRealisticBasePerSec: 1e36, baseMaxRCB: 94, maxRCB: 94, lunarMult: 1, offlineMode: false, isEnl: false });
+  const lowProd = art.getContractSetFor('c1', 'prod', 94, { eggBasePerSec: 1e36, droneBasePerSec: 1e36, isEarnBoost: false, habPct: 12 });
+  assert.ok(!lowProd.some(x => x.rawName === 'ORNATE_GUSSET'), 'Low-hab prod contract should not pick ORNATE_GUSSET');
+  const highProd = art.getContractSetFor('c1', 'prod', 94, { eggBasePerSec: 1e36, droneBasePerSec: 1e36, isEarnBoost: false, habPct: 92 });
+  assert.ok(highProd.some(x => x.rawName === 'ORNATE_GUSSET'), 'High-hab prod contract should pick ORNATE_GUSSET');
+});
+
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
