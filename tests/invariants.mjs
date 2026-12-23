@@ -1,0 +1,578 @@
+import assert from 'node:assert/strict';
+import { isLiveCoopContract } from '../js/api.js';
+import { SHARED_SOUL_P, sharedGussetVal, calcFarmPhysics } from '../js/farmMath.js';
+import { analyzeArtifacts } from '../js/artifacts.js';
+import { getBoostTokenCost, analyzeContracts } from '../js/contracts.js';
+import { buildOptimalNextSteps } from '../js/optimizer.js';
+import { onRequestOptions } from '../functions/proxy.js';
+import { normalizeEid } from '../js/api.js';
+import { planCommonResearch, planEpicAndGE } from '../js/research.js';
+import { getNextContractRelease } from '../js/contracts.js';
+import { calcVirtueShiftSECost } from '../js/optimizer.js';
+import { renderTabHome, renderTabContracts, renderTabShipsArt, renderTabEconomy } from '../js/ui.js';
+
+let passed = 0;
+function test(name, fn) {
+  return Promise.resolve().then(fn).then(() => {
+    passed++;
+    console.log(`PASS: ${name}`);
+  });
+}
+
+// 1. Co-op live filter (prevents false "לא עודכן: סטטוס קו-אופ")
+await test('isLiveCoopContract filters finished/finalized/cancelled co-ops', () => {
+  assert.equal(isLiveCoopContract({ accepted: true, cancelled: false, coopContributionFinalized: false, coopSimulationEndTime: 0, coopIdentifier: 'c1' }), true);
+  assert.equal(isLiveCoopContract({ accepted: true, cancelled: false, coopContributionFinalized: false, coopSimulationEndTime: 1700000000, coopIdentifier: 'c1' }), false);
+  assert.equal(isLiveCoopContract({ accepted: true, cancelled: false, coopContributionFinalized: true, coopSimulationEndTime: 0, coopIdentifier: 'c1' }), false);
+  assert.equal(isLiveCoopContract({ accepted: true, cancelled: true, coopContributionFinalized: false, coopSimulationEndTime: 0, coopIdentifier: 'c1' }), false);
+  assert.equal(isLiveCoopContract({ accepted: true, cancelled: false, coopContributionFinalized: false, coopSimulationEndTime: 0, coopIdentifier: '' }), false);
+});
+
+// 2. Shared artifact/stone tables (single source of truth)
+await test('SHARED_SOUL_P and sharedGussetVal match Egg, Inc. Wiki', () => {
+  assert.deepEqual(SHARED_SOUL_P, { INFERIOR: 5, LESSER: 10, NORMAL: 25 });
+  assert.equal(sharedGussetVal('GREATER', 'COMMON'), 1.20);
+  assert.equal(sharedGussetVal('GREATER', 'RARE'), 1.21);
+  assert.equal(sharedGussetVal('GREATER', 'EPIC'), 1.22);
+  assert.equal(sharedGussetVal('GREATER', 'LEGENDARY'), 1.25);
+});
+
+// 3. Boost token costs
+await test('getBoostTokenCost matches Wiki token costs', () => {
+  assert.equal(getBoostTokenCost('boost_beacon_blue'), 1);
+  assert.equal(getBoostTokenCost('boost_beacon_blue_big'), 3);
+  assert.equal(getBoostTokenCost('boost_blue_big'), 3);
+  assert.equal(getBoostTokenCost('boost_beacon_purple_big'), 3);
+  assert.equal(getBoostTokenCost('boost_beacon_purple'), 4);
+  assert.equal(getBoostTokenCost('boost_beacon_orange'), 8);
+});
+
+// 4. Proxy CORS preflight
+await test('proxy onRequestOptions returns 204', async () => {
+  const res = await onRequestOptions();
+  assert.equal(res.status, 204);
+});
+
+// 5. Drone realism (no 100% Elite catch-rate bias)
+await test('droneCashRealisticBasePerSec is strictly lower than 100% Elite droneCashBasePerSec', () => {
+  const plan = buildOptimalNextSteps({
+    fetchedAt: Math.floor(Date.now() / 1000),
+    researches: [],
+    periodicals: { events: {}, serverContracts: [], contractNames: {} },
+    archive: [],
+    coopStatuses: {},
+    backup: {
+      approxTime: Math.floor(Date.now() / 1000) - 60,
+      game: { soulEggsD: 194092865, eggsOfProphecy: 8, permitLevel: 0, boosts: [] },
+      farms: [{
+        eggType: 'TERRAFORM', cashEarned: 2.32e38, cashSpent: 0, numChickens: 9603235,
+        habs: [15, 15, 15, 15], vehicles: [10], trainLength: [0], silosOwned: 2,
+        commonResearch: [], activeBoosts: []
+      }],
+      artifactsDb: { inventoryItems: [], activeArtifactSets: [{ slots: [] }], fuelTankLevels: [0,0,0,0,0,0,2000000001] },
+      contracts: { contracts: [] }
+    }
+  });
+  assert.ok(plan.homePhys.droneCashRealisticBasePerSec < plan.homePhys.droneCashBasePerSec);
+});
+
+// 6a. Two-way ROI math: stronger Necklace beats weaker Brooch even when drones dominate
+await test('Active ROI: stronger Necklace beats weaker Brooch (Farm Value scales drones too)', () => {
+  const art = analyzeArtifacts({
+    game: { soulEggsD: 194092865, eggsOfProphecy: 8, permitLevel: 0 },
+    farms: [{ eggType: 'TERRAFORM', habs: [15,15,15,15], vehicles: [10], commonResearch: [] }],
+    artifactsDb: {
+      inventoryItems: [
+        { itemId: 1, quantity: 1, artifact: { spec: { name: 'DEMETERS_NECKLACE', level: 'LESSER', rarity: 'RARE' }, stones: [] } },
+        { itemId: 2, quantity: 1, artifact: { spec: { name: 'AURELIAN_BROOCH', level: 'INFERIOR', rarity: 'COMMON' }, stones: [] } },
+        { itemId: 3, quantity: 1, artifact: { spec: { name: 'NEODYMIUM_MEDALLION', level: 'INFERIOR', rarity: 'COMMON' }, stones: [] } }
+      ],
+      activeArtifactSets: [{ slots: [] }]
+    }
+  });
+  const alloc = art.allocateGlobalSets({
+    homeMode: 'active',
+    homeCtx: { baseMaxRCB: 70, eggBasePerSec: 1e36, droneBasePerSec: 5e36 },
+    contracts: []
+  });
+  assert.ok(alloc.homeSet[0].rawName === 'DEMETERS_NECKLACE');
+});
+
+// 6b. Two-way ROI math: stronger Brooch CAN beat weaker Necklace when drones dominate (nothing hardcoded!)
+await test('Active ROI: stronger Brooch beats weaker Necklace when drones dominate', () => {
+  const art = analyzeArtifacts({
+    game: { soulEggsD: 194092865, eggsOfProphecy: 8, permitLevel: 0 },
+    farms: [{ eggType: 'TERRAFORM', habs: [15,15,15,15], vehicles: [10], commonResearch: [] }],
+    artifactsDb: {
+      inventoryItems: [
+        { itemId: 1, quantity: 1, artifact: { spec: { name: 'DEMETERS_NECKLACE', level: 'INFERIOR', rarity: 'COMMON' }, stones: [] } },
+        { itemId: 2, quantity: 1, artifact: { spec: { name: 'AURELIAN_BROOCH', level: 'GREATER', rarity: 'COMMON' }, stones: [] } },
+        { itemId: 3, quantity: 1, artifact: { spec: { name: 'NEODYMIUM_MEDALLION', level: 'GREATER', rarity: 'COMMON' }, stones: [] } }
+      ],
+      activeArtifactSets: [{ slots: [] }]
+    }
+  });
+  const alloc = art.allocateGlobalSets({
+    homeMode: 'active',
+    homeCtx: { baseMaxRCB: 70, eggBasePerSec: 1e35, droneBasePerSec: 1e37 },
+    contracts: []
+  });
+  assert.ok(alloc.homeSet.map(x => x.rawName).includes('AURELIAN_BROOCH'));
+  assert.equal(alloc.homeSet[0].rawName, 'AURELIAN_BROOCH');
+});
+
+// 7. Offline set (setLunarIhr) retains pure earnings artifacts (earnMultBase preserved)
+await test('Offline set (setLunarIhr) keeps pure earnings DEMETERS_NECKLACE', () => {
+  const art = analyzeArtifacts({
+    game: { soulEggsD: 1e12, eggsOfProphecy: 20, permitLevel: 1 },
+    artifactsDb: {
+      inventoryItems: [
+        { itemId: 1, quantity: 1, artifact: { spec: { name: 'THE_CHALICE', level: 'GREATER', rarity: 'COMMON' }, stones: [] } },
+        { itemId: 2, quantity: 1, artifact: { spec: { name: 'DEMETERS_NECKLACE', level: 'GREATER', rarity: 'COMMON' }, stones: [] } },
+        { itemId: 3, quantity: 1, artifact: { spec: { name: 'LUNAR_TOTEM', level: 'GREATER', rarity: 'COMMON' }, stones: [] } }
+      ],
+      activeArtifactSets: [{ slots: [] }]
+    }
+  });
+  assert.ok(art.setLunarIhr.map(x => x.rawName).includes('DEMETERS_NECKLACE'));
+});
+
+// 8. Empty hab sentinel 19 in contracts
+await test('analyzeContracts handles empty hab sentinel 19 safely', () => {
+  const fakeState = {
+    fetchedAt: Math.floor(Date.now() / 1000),
+    researches: [],
+    periodicals: { events: {}, serverContracts: [], contractNames: {} },
+    archive: [],
+    coopStatuses: {},
+    backup: {
+      approxTime: Math.floor(Date.now() / 1000) - 60,
+      game: { soulEggsD: 1e9, eggsOfProphecy: 10, permitLevel: 0, boosts: [] },
+      farms: [{ eggType: 'TERRAFORM', cashEarned: 1e30, cashSpent: 0, numChickens: 1e6, habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] }],
+      artifactsDb: { inventoryItems: [], activeArtifactSets: [{ slots: [] }] },
+      contracts: {
+        contracts: [{
+          accepted: true, cancelled: false, coopContributionFinalized: false, coopIdentifier: 'test-coop',
+          contract: { identifier: 'test-c', egg: 'FUSION', goals: [{ targetAmount: 1e12 }] },
+          farm: { eggType: 'FUSION', cashEarned: 1e10, cashSpent: 0, numChickens: 1000, habs: [0, 19, 19, 19], vehicles: [0], trainLength: [0], silosOwned: 1, commonResearch: [], activeBoosts: [] }
+        }]
+      }
+    }
+  };
+  const plan = buildOptimalNextSteps(fakeState);
+  const art = analyzeArtifacts(fakeState.backup);
+  const cRes = analyzeContracts(fakeState, art, { tierById: {} }, plan.homePhys);
+  assert.equal(cRes.activeList.length, 1);
+});
+
+// 9. EoT scaling (1.01^EoT on normal farms)
+await test('EoT scales both EB and IHR by 1.01^EoT on normal farms', () => {
+  const mkBackup = (eot) => ({
+    game: { soulEggsD: 1e9, eggsOfProphecy: 10, permitLevel: 0 },
+    virtue: { eovEarned: eot > 0 ? [eot] : [] },
+    farms: [{ eggType: 'TERRAFORM', cashEarned: 1e30, cashSpent: 0, numChickens: 1e6, habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [{ id: 'internal_hatchery1', level: 10 }], activeBoosts: [] }],
+    artifactsDb: { inventoryItems: [], activeArtifactSets: [{ slots: [] }] }
+  });
+  const fakeRes = [{ id: 'internal_hatchery1', name: 'Internal Hatcheries', type: 'common', categories: 'internal_hatchery_rate', per_level: 2 }];
+  const p0 = calcFarmPhysics(mkBackup(0), mkBackup(0).farms[0], 0, fakeRes);
+  const p50 = calcFarmPhysics(mkBackup(50), mkBackup(50).farms[0], 0, fakeRes);
+  const expected = Math.pow(1.01, 50);
+  assert.ok(Math.abs(p50.ebPercent / p0.ebPercent - expected) < 1e-6);
+  assert.ok(Math.abs(p50.ihrOnlinePerMin / p0.ihrOnlinePerMin - expected) < 1e-6);
+});
+
+// 10a. Stone slotting ROI gate (positive: strong T3 loose stone promotes to Home)
+await test('Stone ROI gate (positive): loose T3 stone promotes slotting to Home actions', () => {
+  const plan = buildOptimalNextSteps({
+    fetchedAt: Math.floor(Date.now() / 1000),
+    researches: [],
+    periodicals: { events: {}, serverContracts: [], contractNames: {} },
+    archive: [],
+    coopStatuses: {},
+    backup: {
+      approxTime: Math.floor(Date.now() / 1000) - 60,
+      game: { soulEggsD: 1e9, eggsOfProphecy: 8, permitLevel: 0, goldenEggsEarned: 50000, goldenEggsSpent: 10000, boosts: [] },
+      farms: [{ eggType: 'TERRAFORM', cashEarned: 1e38, cashSpent: 0, numChickens: 9e6, habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] }],
+      artifactsDb: {
+        inventoryItems: [
+          { itemId: 1, quantity: 1, artifact: { spec: { name: 'PUZZLE_CUBE', level: 'LESSER', rarity: 'EPIC' }, stones: [] } },
+          { itemId: 2, quantity: 1, artifact: { spec: { name: 'LIFE_STONE', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } }
+        ],
+        activeArtifactSets: [{ slots: [{ occupied: true, itemId: 1 }] }]
+      },
+      contracts: { contracts: [] }
+    }
+  });
+  assert.equal(plan.art.socketWorthNow, true);
+  assert.ok(plan.actions.some(a => a.title.includes('שבץ אבנים')));
+});
+
+// 10b. Stone slotting ROI gate (negative: weak T2 loose stone + Epic Research needs GE -> do NOT nag on Home)
+await test('Stone ROI gate (negative): weak T2 stone while Epic needs GE stays out of Home actions', () => {
+  const epicRes = [{ id: 'soul_eggs', name: 'Soul Food', type: 'epic', levels: 140, prices: Array(140).fill(500) }];
+  const plan = buildOptimalNextSteps({
+    fetchedAt: Math.floor(Date.now() / 1000),
+    researches: epicRes,
+    periodicals: { events: {}, serverContracts: [], contractNames: {} },
+    archive: [],
+    coopStatuses: {},
+    backup: {
+      approxTime: Math.floor(Date.now() / 1000) - 60,
+      game: { soulEggsD: 1e9, eggsOfProphecy: 8, permitLevel: 0, goldenEggsEarned: 2000, goldenEggsSpent: 0, epicResearch: [], boosts: [] },
+      farms: [{ eggType: 'TERRAFORM', cashEarned: 1e38, cashSpent: 0, numChickens: 9e6, habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] }],
+      artifactsDb: {
+        inventoryItems: [
+          { itemId: 1, quantity: 1, artifact: { spec: { name: 'PUZZLE_CUBE', level: 'LESSER', rarity: 'EPIC' }, stones: [] } },
+          { itemId: 2, quantity: 1, artifact: { spec: { name: 'SHELL_STONE', level: 'INFERIOR', rarity: 'COMMON' }, stones: [] } }
+        ],
+        activeArtifactSets: [{ slots: [{ occupied: true, itemId: 1 }] }]
+      },
+      contracts: { contracts: [] }
+    }
+  });
+  assert.equal(plan.art.socketWorthNow, false);
+  assert.ok(!plan.actions.some(a => a.title.includes('שבץ אבנים')));
+});
+
+// 11. 2x Mission Capacity prefers Extended on Henerprise
+await test('2x Mission Capacity prefers Extended on Henerprise', () => {
+  const plan = buildOptimalNextSteps({
+    fetchedAt: Math.floor(Date.now() / 1000),
+    researches: [],
+    periodicals: { events: { missionCapacityMultiplier: 2 }, serverContracts: [], contractNames: {} },
+    archive: [],
+    coopStatuses: {},
+    backup: {
+      approxTime: Math.floor(Date.now() / 1000) - 60,
+      game: { soulEggsD: 1e15, eggsOfProphecy: 50, permitLevel: 1, boosts: [] },
+      farms: [{ eggType: 'UNIVERSE', cashEarned: 1e50, cashSpent: 0, numChickens: 1e8, habs: [18,18,18,18], vehicles: [11], trainLength: [0], silosOwned: 10, commonResearch: [], activeBoosts: [] }],
+      artifactsDb: {
+        inventoryItems: [],
+        activeArtifactSets: [{ slots: [] }],
+        missionArchive: [{ ship: 'HENERPRISE', durationType: 'SHORT', status: 'COMPLETE', level: 1 }],
+        fuelTankLevels: Array(20).fill(0)
+      },
+      contracts: { contracts: [] }
+    }
+  }, { ship: 'HENERPRISE' });
+  assert.ok(String(plan.ships.missionDur || '').includes('Extended'), 'got: ' + plan.ships.missionDur);
+});
+
+// 12. Clarity stone scaling on Enlightenment
+await test('Enlightenment scales non-Clarity stones by Clarity sum', () => {
+  const mkEnl = (stones) => ({
+    game: { soulEggsD: 1e12, eggsOfProphecy: 20, permitLevel: 1 },
+    farms: [{ eggType: 'ENLIGHTENMENT', cashEarned: 1e30, cashSpent: 0, numChickens: 1e6, habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [{ id: 'internal_hatchery1', level: 10 }], activeBoosts: [] }],
+    artifactsDb: {
+      inventoryItems: [{ itemId: 1, quantity: 1, artifact: { spec: { name: 'ORNATE_GUSSET', level: 'GREATER', rarity: 'EPIC' }, stones } }],
+      activeArtifactSets: [{ slots: [{ occupied: true, itemId: 1 }] }]
+    }
+  });
+  const fakeRes = [{ id: 'internal_hatchery1', name: 'Internal Hatcheries', type: 'common', categories: 'internal_hatchery_rate', per_level: 2 }];
+  const noClarity = calcFarmPhysics(mkEnl([{ name: 'LIFE_STONE', level: 'NORMAL' }]), mkEnl([]).farms[0], 0, fakeRes);
+  const withT3Clarity = calcFarmPhysics(mkEnl([{ name: 'CLARITY_STONE', level: 'LESSER' }, { name: 'LIFE_STONE', level: 'NORMAL' }]), mkEnl([]).farms[0], 0, fakeRes);
+  assert.ok(withT3Clarity.ihrOnlinePerMin > noClarity.ihrOnlinePerMin);
+});
+
+
+// 13. Standard Permit (2 slots) vs Pro Permit (4 slots)
+await test('Standard Permit caps artifact recommendations at 2 slots; Pro Permit allows up to 4', () => {
+  const mkInv = () => [
+    { itemId: 1, quantity: 1, artifact: { spec: { name: 'DEMETERS_NECKLACE', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } },
+    { itemId: 2, quantity: 1, artifact: { spec: { name: 'TUNGSTEN_ANKH', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } },
+    { itemId: 3, quantity: 1, artifact: { spec: { name: 'VIAL_MARTIAN_DUST', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } },
+    { itemId: 4, quantity: 1, artifact: { spec: { name: 'AURELIAN_BROOCH', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } }
+  ];
+  const mkBackup = (permitLevel) => ({
+    game: { soulEggsD: 1e9, eggsOfProphecy: 10, permitLevel },
+    farms: [{ eggType: 'TERRAFORM', cashEarned: 1e37, cashSpent: 0, numChickens: 1e7, habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] }],
+    artifactsDb: { inventoryItems: mkInv(), activeArtifactSets: [{ slots: [] }] }
+  });
+  const stdRes = analyzeArtifacts(mkBackup(0), [], mkBackup(0).farms[0], { activeIncomePerSec: 1e36, eggActivePerSec: 1e36, droneCashRealisticBasePerSec: 1e36, baseMaxRCB: 70, maxRCB: 70, lunarMult: 1, offlineMode: false, isEnl: false });
+  const proRes = analyzeArtifacts(mkBackup(1), [], mkBackup(1).farms[0], { activeIncomePerSec: 1e36, eggActivePerSec: 1e36, droneCashRealisticBasePerSec: 1e36, baseMaxRCB: 70, maxRCB: 70, lunarMult: 1, offlineMode: false, isEnl: false });
+  assert.ok((stdRes.setPassiveHome?.length || 0) <= 2, 'Standard Permit exceeded 2 slots: ' + stdRes.setPassiveHome?.length);
+  assert.ok((proRes.setPassiveHome?.length || 0) <= 4, 'Pro Permit exceeded 4 slots: ' + proRes.setPassiveHome?.length);
+  assert.ok((proRes.setPassiveHome?.length || 0) > (stdRes.setPassiveHome?.length || 0), 'Pro Permit should use more slots when 4 good items exist');
+});
+
+// 14. Common research discount lowers costs
+await test('planCommonResearch applies commonResearchDiscount to item cost', () => {
+  const resList = [
+    { id: 'c_val_1', name: 'Comfort Nests', type: 'common', tier: 1, categories: 'egg_value', levels: 5, prices: [100, 200, 400, 800, 1600], per_level: 0.25 }
+  ];
+  const farm = { eggType: 'EDIBLE', commonResearch: [], numChickens: 100 };
+  const phys = { cash: 1000, activeIncomePerSec: 10, baseIncomePerSec: 10, idleIncomePerSec: 1, puzzleCubeMult: 1, researchCostMods: 1, habPct: 10, rawShipUtilPct: 10, maxRCB: 10, lunarMult: 1, isEnl: false, offlineMode: false };
+  const noDisc = planCommonResearch(resList, farm, {}, phys, { commonResearchDiscount: 0 });
+  const disc70 = planCommonResearch(resList, farm, {}, phys, { commonResearchDiscount: 0.7 });
+  assert.ok(Math.abs(noDisc.labDiscountMult - 1) < 1e-6, 'Expected base labDiscountMult=1');
+  assert.ok(Math.abs(disc70.labDiscountMult - 0.3) < 1e-6, 'Expected 70% discount labDiscountMult=0.3, got ' + disc70.labDiscountMult);
+  const lv0 = noDisc.totalLevelsBought || 0;
+  const lv1 = disc70.totalLevelsBought || 0;
+  assert.ok(lv1 > lv0, `Expected 70% discount to afford more levels (${lv1} vs ${lv0})`);
+});
+
+// 15. Epic research discount lowers Epic costs
+await test('planEpicAndGE applies epicResearchDiscount to Epic Research costs', () => {
+  const resList = [
+    { id: 'epic_int_hatcheries', name: 'Epic Int. Hatcheries', type: 'epic', categories: 'internal_hatchery_rate', levels: 20, prices: Array(20).fill(5000), per_level: 0.05 }
+  ];
+  const backup = { game: { goldenEggsEarned: 10000, goldenEggsSpent: 0, eggsOfProphecy: 1, epicResearch: [] } };
+  const phys = { isVirt: false };
+  const noDisc = planEpicAndGE(backup, resList, phys, { epicResearchDiscount: 0 });
+  const disc35 = planEpicAndGE(backup, resList, phys, { epicResearchDiscount: 0.35 });
+  const getCost = (r) => r.topPriority?.[0]?.price ?? r.buyList?.[0]?.price ?? r.saveTarget?.price;
+  const c0 = getCost(noDisc);
+  const c1 = getCost(disc35);
+  assert.ok(c0 > 0 && c1 > 0, 'Expected valid epic research costs');
+  assert.ok(c1 < c0 * 0.75, `Expected 35% epic discount (got ${c1} vs ${c0})`);
+});
+
+// 16. lunarBeatsActive respects physics.offlineMode
+await test('planCommonResearch respects physics.offlineMode for lunarBeatsActive', () => {
+  const resList = [
+    { id: 'rcb_1', name: 'Fundamental Hatchery', type: 'common', tier: 1, categories: 'running_chicken_bonus', levels: 5, prices: [100, 200, 400, 800, 1600], per_level: 2 },
+    { id: 'c_val_1', name: 'Comfort Nests', type: 'common', tier: 1, categories: 'egg_value', levels: 5, prices: [100, 200, 400, 800, 1600], per_level: 0.25 }
+  ];
+  const farm = { eggType: 'EDIBLE', commonResearch: [], numChickens: 100 };
+  const basePhys = { cash: 150, activeIncomePerSec: 10, baseIncomePerSec: 10, idleIncomePerSec: 10, puzzleCubeMult: 1, researchCostMods: 1, habPct: 10, rawShipUtilPct: 10, maxRCB: 50, lunarMult: 200, isEnl: false };
+  const on = planCommonResearch(resList, farm, {}, { ...basePhys, offlineMode: true }, {});
+  const off = planCommonResearch(resList, farm, {}, { ...basePhys, offlineMode: false }, {});
+  assert.equal(on.affordableList?.[0]?.r?.id, 'c_val_1', 'With offlineMode=true, lunarBeatsActive should deprioritize RCB');
+  assert.ok(off.affordableList?.length > 0 && typeof off.labDiscountMult === 'number');
+});
+
+// 17. Shipping cap bottleneck limits income & marks rawShipUtilPct >= 100
+await test('calcFarmPhysics detects shipping bottleneck when fleet cannot keep up', () => {
+  const backup = {
+    game: { soulEggsD: 1e12, eggsOfProphecy: 20, permitLevel: 1 },
+    farms: [{ eggType: 'UNIVERSE', cashEarned: 1e45, cashSpent: 0, habPopulation: [2.5e8, 2.5e8, 2.5e8, 2.5e8], habs: [18,18,18,18], vehicles: [1], trainLength: [0], silosOwned: 5, commonResearch: [], activeBoosts: [] }],
+    artifactsDb: { inventoryItems: [], activeArtifactSets: [{ slots: [] }] }
+  };
+  const phys = calcFarmPhysics(backup, backup.farms[0], 0, []);
+  assert.ok(phys.rawShipUtilPct >= 100, 'Expected shipping overflow >= 100%, got ' + phys.rawShipUtilPct);
+  assert.ok(Number.isFinite(phys.eggActivePerSec) && phys.eggActivePerSec > 0);
+});
+
+// 18. DST-aware getNextContractRelease (March spring-forward & Nov fall-back)
+await test('getNextContractRelease returns valid upcoming drop across DST transitions', () => {
+  const dates = [
+    Date.UTC(2026, 2, 8, 12, 0, 0) / 1000,  // Mar 8 2026 (US spring forward)
+    Date.UTC(2026, 10, 1, 12, 0, 0) / 1000, // Nov 1 2026 (US fall back)
+    Date.UTC(2026, 6, 15, 12, 0, 0) / 1000  // Mid-summer
+  ];
+  for (const ts of dates) {
+    const r = getNextContractRelease(ts);
+    assert.ok(r?.nextDrop && r.nextDrop.secsLeft > 0 && r.nextDrop.secsLeft <= 8 * 86400, 'Invalid secsLeft: ' + r?.nextDrop?.secsLeft);
+    assert.ok(typeof r.nextDrop.localTimeStr === 'string' && r.nextDrop.localTimeStr.length > 0);
+  }
+});
+
+// 19. calcVirtueShiftSECost monotonicity
+await test('calcVirtueShiftSECost is strictly increasing with shift count and finite', () => {
+  const c0 = calcVirtueShiftSECost(0, 1e18);
+  const c1 = calcVirtueShiftSECost(1, 1e18);
+  const c5 = calcVirtueShiftSECost(5, 1e18);
+  assert.ok(Number.isFinite(c0) && c0 >= 1e11);
+  assert.ok(c1 > c0 && c5 > c1, `Expected c0 < c1 < c5, got ${c0}, ${c1}, ${c5}`);
+});
+
+// 20. normalizeEid helper
+await test('normalizeEid strips mk2! prefix and trims whitespace', () => {
+  assert.equal(normalizeEid('  mk2!EI1234567890123456  '), 'EI1234567890123456');
+  assert.equal(normalizeEid('EI1234567890123456'), 'EI1234567890123456');
+  assert.equal(normalizeEid(''), '');
+});
+
+// 21 & 22. Multi-profile NaN/Infinity/undefined sweep + UI render check
+await test('No NaN/Infinity or UI NaN/undefined leaks across realistic profiles', () => {
+  const findBadNums = (obj, path = 'root', seen = new Set()) => {
+    if (obj === null || obj === undefined) return [];
+    if (typeof obj === 'number') return (Number.isNaN(obj) || !Number.isFinite(obj)) ? [`${path}=${obj}`] : [];
+    if (typeof obj !== 'object') return [];
+    if (seen.has(obj)) return [];
+    seen.add(obj);
+    const bad = [];
+    for (const [k, v] of Object.entries(obj)) {
+      if (k === 'raw') continue;
+      bad.push(...findBadNums(v, `${path}.${k}`, seen));
+    }
+    return bad;
+  };
+
+  const profiles = [
+    {
+      name: 'early_standard_terraform',
+      backup: {
+        approxTime: Math.floor(Date.now() / 1000) - 60,
+        game: { soulEggsD: 194092865, eggsOfProphecy: 8, permitLevel: 0, goldenEggsEarned: 50000, goldenEggsSpent: 40000, boosts: [] },
+        farms: [{ eggType: 'TERRAFORM', cashEarned: 4.87e37, cashSpent: 0, habPopulation: [2.4e6, 2.4e6, 2.4e6, 2.4e6], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] }],
+        artifactsDb: { inventoryItems: [{ itemId: 1, quantity: 1, artifact: { spec: { name: 'NEODYMIUM_MEDALLION', level: 'LESSER', rarity: 'COMMON' }, stones: [] } }], activeArtifactSets: [{ slots: [{ occupied: true, itemId: 1 }] }], missionArchive: [], fuelTankLevels: Array(20).fill(0) },
+        contracts: { contracts: [] }
+      }
+    },
+    {
+      name: 'endgame_pro_universe',
+      backup: {
+        approxTime: Math.floor(Date.now() / 1000) - 60,
+        game: { soulEggsD: 1e20, eggsOfProphecy: 220, permitLevel: 1, hyperloopStation: true, goldenEggsEarned: 5e7, goldenEggsSpent: 4e7, boosts: [] },
+        farms: [{ eggType: 'UNIVERSE', cashEarned: 1e65, cashSpent: 0, habPopulation: [5e8, 5e8, 5e8, 5e8], habs: [18,18,18,18], vehicles: [11,11,11], trainLength: [10,10,10], silosOwned: 10, commonResearch: [], activeBoosts: [] }],
+        artifactsDb: { inventoryItems: [{ itemId: 1, quantity: 1, artifact: { spec: { name: 'DEMETERS_NECKLACE', level: 'GREATER', rarity: 'LEGENDARY' }, stones: [] } }], activeArtifactSets: [{ slots: [{ occupied: true, itemId: 1 }] }], missionArchive: [{ ship: 'HENERPRISE', durationType: 'EXTENDED', status: 'COMPLETE', level: 8 }], fuelTankLevels: Array(20).fill(0) },
+        contracts: { contracts: [] }
+      }
+    },
+    {
+      name: 'minimal_empty_farm',
+      backup: {
+        approxTime: Math.floor(Date.now() / 1000) - 10,
+        game: { soulEggsD: 0, eggsOfProphecy: 0, permitLevel: 0, boosts: [] },
+        farms: [{ eggType: 'EDIBLE', cashEarned: 0, cashSpent: 0, habPopulation: [1, 0, 0, 0], habs: [0,19,19,19], vehicles: [0], trainLength: [0], silosOwned: 1, commonResearch: [], activeBoosts: [] }],
+        artifactsDb: { inventoryItems: [], activeArtifactSets: [{ slots: [] }], missionArchive: [], fuelTankLevels: Array(20).fill(0) },
+        contracts: { contracts: [] }
+      }
+    }
+  ];
+
+  for (const p of profiles) {
+    const state = {
+      fetchedAt: Math.floor(Date.now() / 1000),
+      researches: [],
+      periodicals: { events: {}, serverContracts: [], contractNames: {} },
+      archive: [],
+      coopStatuses: {},
+      backup: p.backup
+    };
+    const plan = buildOptimalNextSteps(state);
+    const bad = findBadNums(plan);
+    assert.deepEqual(bad, [], `Profile ${p.name} produced bad numbers: ${bad.slice(0, 5).join(', ')}`);
+
+    for (const [label, fn] of [
+      ['home', () => renderTabHome(plan, state)],
+      ['contracts', () => renderTabContracts(plan)],
+      ['ships', () => renderTabShipsArt(plan)],
+      ['econ', () => renderTabEconomy(plan, state)]
+    ]) {
+      const html = String(fn() || '');
+      assert.ok(!/\bNaN\b/.test(html), `Profile ${p.name} tab ${label} rendered NaN`);
+      assert.ok(!/\bundefined\b/.test(html), `Profile ${p.name} tab ${label} rendered undefined`);
+    }
+  }
+});
+
+
+// 24. Early contract keeps RESEARCH + active artifacts while research is affordable or fast
+await test('Early contract stays active (no WAIT_POP / offline IHR set) while research is affordable', () => {
+  const mkState = (cashEarned, prices) => ({
+    fetchedAt: Math.floor(Date.now() / 1000),
+    researches: [
+      { id: 'c_val_1', name: 'Comfort Nests', type: 'common', tier: 1, categories: 'egg_value', levels: 10, prices, per_level: 0.25 }
+    ],
+    periodicals: { events: {}, serverContracts: [], contractNames: {} },
+    archive: [],
+    coopStatuses: {},
+    backup: {
+      approxTime: Math.floor(Date.now() / 1000) - 30,
+      game: {
+        soulEggsD: 1e9,
+        eggsOfProphecy: 8,
+        permitLevel: 0,
+        boosts: [{ id: 'jimbos_blue_v2', count: 5 }, { id: 'soul_mirror_blue', count: 5 }]
+      },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', cashEarned: 1e35, cashSpent: 0, habPopulation: [1e6, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'early-c1', cashEarned, cashSpent: 0, habPopulation: [50000, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] }
+      ],
+      artifactsDb: {
+        inventoryItems: [
+          { itemId: 1, quantity: 1, artifact: { spec: { name: 'LUNAR_TOTEM', level: 'GREATER', rarity: 'COMMON' }, stones: [] } },
+          { itemId: 2, quantity: 1, artifact: { spec: { name: 'THE_CHALICE', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } },
+          { itemId: 3, quantity: 1, artifact: { spec: { name: 'DEMETERS_NECKLACE', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } },
+          { itemId: 4, quantity: 1, artifact: { spec: { name: 'PUZZLE_CUBE', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } }
+        ],
+        activeArtifactSets: [{ slots: [] }, { slots: [] }]
+      },
+      contracts: {
+        contracts: [{
+          contract: { identifier: 'early-c1', name: 'Early Test', egg: 'FUSION', gradeSpecs: [{ grade: 1, goals: [{ targetAmount: 1e12 }] }] },
+          coopIdentifier: 'coop1',
+          accepted: true,
+          cancelled: false,
+          coopContributionFinalized: false,
+          coopSimulationEndTime: 0
+        }]
+      }
+    }
+  });
+
+  // 24a: Affordable research available -> must stay RESEARCH (not WAIT_POP / ihr)
+  const stAff = mkState(1e20, Array(10).fill(1e10));
+  const resAff = analyzeContracts(stAff, analyzeArtifacts(stAff.backup, stAff.researches, stAff.backup.farms[0], { activeIncomePerSec: 1e30, eggActivePerSec: 1e30, droneCashRealisticBasePerSec: 1e30, baseMaxRCB: 70, maxRCB: 70, lunarMult: 50, offlineMode: false, isEnl: false }), { eggValue: 1, layRate: 1, shippingCap: 1, habCap: 1, ihr: 1 }, { isVirt: false });
+  const cAff = resAff.activeList?.[0];
+  assert.ok(cAff, 'Expected active contract');
+  assert.equal(cAff.boostPlan?.stage, 'RESEARCH', 'Expected RESEARCH while research is affordable, got ' + cAff.boostPlan?.stage);
+  assert.notEqual(cAff.artSet?.stage, 'ihr', 'Should NOT recommend offline ihr (Lunar Totem + Chalice) set while research is affordable');
+
+  // 24b: Completely stalled (no affordable research & astronomically expensive next research) -> WAIT_POP + ihr
+  const stStall = mkState(1, Array(10).fill(1e60));
+  const resStall = analyzeContracts(stStall, analyzeArtifacts(stStall.backup, stStall.researches, stStall.backup.farms[0], { activeIncomePerSec: 1e30, eggActivePerSec: 1e30, droneCashRealisticBasePerSec: 1e30, baseMaxRCB: 70, maxRCB: 70, lunarMult: 50, offlineMode: false, isEnl: false }), { eggValue: 1, layRate: 1, shippingCap: 1, habCap: 1, ihr: 1 }, { isVirt: false });
+  const cStall = resStall.activeList?.[0];
+  assert.ok(cStall, 'Expected stalled active contract');
+  assert.equal(cStall.boostPlan?.stage, 'WAIT_POP', 'Expected WAIT_POP when truly stalled, got ' + cStall.boostPlan?.stage);
+  assert.equal(cStall.artSet?.stage, 'ihr', 'Expected offline ihr set when truly stalled, got ' + cStall.artSet?.stage);
+});
+
+
+// 25. nextList must NOT jump into a locked research tier while current tier lacks unlock levels
+await test('planCommonResearch does not recommend locked higher-tier research in nextList', () => {
+  const resList = [
+    { id: 't1_a', name: 'T1 A', type: 'common', tier: 1, categories: 'egg_value', levels: 35, prices: Array(35).fill(1000), per_level: 0.25 },
+    { id: 't2_a', name: 'T2 Locked', type: 'common', tier: 2, categories: 'egg_value', levels: 10, prices: Array(10).fill(500), per_level: 5.0 }
+  ];
+  const farm = { eggType: 'EDIBLE', commonResearch: [{ id: 't1_a', level: 27 }], habPopulation: [100, 0, 0, 0] };
+  const phys = { cash: 100, activeIncomePerSec: 10, baseIncomePerSec: 10, idleIncomePerSec: 1, puzzleCubeMult: 1, researchCostMods: 1, habPct: 10, rawShipUtilPct: 10, maxRCB: 10, lunarMult: 1, isEnl: false, offlineMode: false };
+  const plan = planCommonResearch(resList, farm, {}, phys, {});
+  assert.ok(plan.nextList.length > 0, 'Expected nextList items');
+  assert.ok(plan.nextList.every(x => x.r.tier === 1), 'nextList leaked locked Tier 2 research: ' + plan.nextList.map(x => x.r.id).join(', '));
+});
+
+// 26. Contracts with short Tachyon + Soul Mirror stay RESEARCH while research is ~1-2 mins away
+await test('Early contract with fast research (1-2 min) stays active even with Tachyon + Mirror', () => {
+  const st = {
+    fetchedAt: Math.floor(Date.now() / 1000),
+    researches: [
+      { id: 'c_val_1', name: 'Comfort Nests', type: 'common', tier: 1, categories: 'egg_value', levels: 10, prices: Array(10).fill(1e10), per_level: 0.25 }
+    ],
+    periodicals: { events: {}, serverContracts: [], contractNames: {} },
+    archive: [],
+    coopStatuses: {},
+    backup: {
+      approxTime: Math.floor(Date.now() / 1000) - 30,
+      game: { soulEggsD: 1e9, eggsOfProphecy: 8, permitLevel: 0, boosts: [{ id: 'tachyon_prism_blue', count: 5 }, { id: 'soul_mirror_blue', count: 5 }] },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', cashEarned: 1e35, cashSpent: 0, habPopulation: [1e6, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'early-c2', cashEarned: 1e20, cashSpent: 0, habPopulation: [50000, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] }
+      ],
+      artifactsDb: {
+        inventoryItems: [
+          { itemId: 1, quantity: 1, artifact: { spec: { name: 'LUNAR_TOTEM', level: 'GREATER', rarity: 'COMMON' }, stones: [] } },
+          { itemId: 2, quantity: 1, artifact: { spec: { name: 'THE_CHALICE', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } },
+          { itemId: 3, quantity: 1, artifact: { spec: { name: 'DEMETERS_NECKLACE', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } },
+          { itemId: 4, quantity: 1, artifact: { spec: { name: 'PUZZLE_CUBE', level: 'NORMAL', rarity: 'COMMON' }, stones: [] } }
+        ],
+        activeArtifactSets: [{ slots: [] }, { slots: [] }]
+      },
+      contracts: {
+        contracts: [{
+          contract: { identifier: 'early-c2', name: 'Early Fast Test', egg: 'FUSION', gradeSpecs: [{ grade: 1, goals: [{ targetAmount: 1e12 }] }] },
+          coopIdentifier: 'coop2', accepted: true, cancelled: false, coopContributionFinalized: false, coopSimulationEndTime: 0
+        }]
+      }
+    }
+  };
+  const res = analyzeContracts(st, analyzeArtifacts(st.backup, st.researches, st.backup.farms[0], { activeIncomePerSec: 1e30, eggActivePerSec: 1e30, droneCashRealisticBasePerSec: 1e30, baseMaxRCB: 70, maxRCB: 70, lunarMult: 50, offlineMode: false, isEnl: false }), { eggValue: 1, layRate: 1, shippingCap: 1, habCap: 1, ihr: 1 }, { isVirt: false });
+  const c0 = res.activeList?.[0];
+  assert.ok(c0);
+  assert.equal(c0.boostPlan?.stage, 'RESEARCH');
+  assert.notEqual(c0.artSet?.stage, 'ihr');
+});
+
+console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
