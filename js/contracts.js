@@ -370,6 +370,8 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
     const popTooLowForMirror = !!(cPhys.habPct < 10 && cPhys.estPopNow < 2.5e7);
     const needsResearchCash = !!(cResPlan?.nextList?.length > 0 && !(cResPlan?.affordableList?.length > 0));
     const hasAffordableRes = (cResPlan?.affordableList?.length || 0) > 0;
+    const nextActiveWaitMins = Number(cResPlan?.nextList?.[0]?.activeWaitMins ?? Infinity);
+    const fastActiveProgress = hasAffordableRes || (Number.isFinite(nextActiveWaitMins) && nextActiveWaitMins <= 5);
     const shipSatNow = !!(cPhys.shipBottleneck || cPhys.rawShipUtilPct >= 90);
     const freeCapNow = (cPhys.maxCap > 0) ? Math.max(0, cPhys.maxCap - (cPhys.estPopNow || 0)) : Infinity;
     const ihrOffNow = cPhys.ihrOfflinePerMin || 0;
@@ -431,6 +433,12 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
         summary = `מילוי לולים מוקדם: ${best100x.name}`;
         detail = `${resFirst}עדיף להקפיץ אוכלוסייה (~${fmt(estHatchEarly)} תרנגולות) לפני Soul Mirror נוסף — ${calmNote}.`;
       }
+    } else if (popTooLowForMirror && !best10xFree && (mirrorPick || feedPick) && fastActiveProgress) {
+      stage = 'RESEARCH';
+      summary = hasAffordableRes
+        ? `הישאר בחווה והמשך לקנות מחקרים (${cResPlan.affordableList.length} זמינים)`
+        : `הישאר בחווה להתקדמות מהירה (המחקר הבא תוך ~${Math.max(1, Math.round(nextActiveWaitMins))} דק׳)`;
+      detail = `עוד מוקדם לצאת מהחוזה — הרץ תרנגולות, קנה מחקרי IHR/ערך/לולים (עם Puzzle Cube), ורק כשתיתקע המתן באופליין עם Chalice + Lunar Totem לפני Soul Mirror (${cPhys.habPct.toFixed(1)}% / יעד ~${fmt(popCapTarget)}).`;
     } else if (popTooLowForMirror && !best10xFree && (mirrorPick || feedPick)) {
       stage = 'WAIT_POP';
       summary = `המתן לגדילת לולים לפני Soul Mirror נוסף (${cPhys.habPct.toFixed(1)}% / יעד ~${fmt(popCapTarget)})`;
@@ -598,11 +606,13 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       cInfra = planInfrastructure(cPhys);
       boostPlan = planContractBoosts(b, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, csRaw, boostPool, homePhys);
       const hasIhrArt = (art?.setIHR || []).some(x => x.rawName === 'THE_CHALICE' || x.rawName === 'TACHYON_DEFLECTOR' || x.rawName === 'DILITHIUM_MONOCLE');
-      const offlineBeatsActive = !!(cPhys && cPhys.lunarMult > cPhys.maxRCB && !(cResPlan?.affordableList?.length > 0));
+      const nextActWaitMins = Number(cResPlan?.nextList?.[0]?.activeWaitMins ?? Infinity);
+      const hasFastActiveProgress = (cResPlan?.affordableList?.length || 0) > 0 || (Number.isFinite(nextActWaitMins) && nextActWaitMins <= 5);
+      const offlineBeatsActive = !!(cPhys && cPhys.lunarMult > cPhys.maxRCB && !hasFastActiveProgress);
       const isLeavingWithTachyon = boostPlan?.stage === 'ACTIVE_HATCHERY_BOOST' ||
-        boostPlan?.stage === 'WAIT_POP' ||
+        (boostPlan?.stage === 'WAIT_POP' && !hasFastActiveProgress) ||
         (boostPlan?.stage === 'FILL_HABS' && (boostPlan?.combo?.length || 0) > 0) ||
-        (boostPlan?.stage === 'RESEARCH' && (boostPlan?.combo?.length || 0) > 0 && !boostPlan.combo.some(x => x.cat === 'mirror' || x.cat === 'feed') && !(cResPlan?.affordableList?.length > 0)) ||
+        (boostPlan?.stage === 'RESEARCH' && (boostPlan?.combo?.length || 0) > 0 && !boostPlan.combo.some(x => x.cat === 'mirror' || x.cat === 'feed') && !hasFastActiveProgress) ||
         offlineBeatsActive;
       const artStage = cPhys.habPct >= 80
         ? 'prod'
