@@ -452,7 +452,10 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     .filter(k => bestLunar[k]).sort((a, b) => bestLunar[b].seGainMult - bestLunar[a].seGainMult);
   const setLunar = pickSet(lunarKeys, bestLunar);
 
-  const setIHR = pickSet(['THE_CHALICE', 'DILITHIUM_MONOCLE', 'ORNATE_GUSSET', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH']);
+  const ihrKeys = (physics?.habPct || 0) >= 80
+    ? ['THE_CHALICE', 'DILITHIUM_MONOCLE', 'ORNATE_GUSSET', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH']
+    : ['THE_CHALICE', 'DILITHIUM_MONOCLE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'LUNAR_TOTEM'];
+  const setIHR = pickSet(ihrKeys);
   const droneCoreKeys = ['BEAK_OF_MIDAS', 'AURELIAN_BROOCH', 'NEODYMIUM_MEDALLION']
     .filter(k => (itemsByName[k] || []).length)
     .sort((a, b) => Math.max(...itemsByName[b].map(x => x.droneGeMult || 1)) - Math.max(...itemsByName[a].map(x => x.droneGeMult || 1)));

@@ -370,7 +370,7 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
     const popTooLowForMirror = !!(cPhys.habPct < 10 && cPhys.estPopNow < 2.5e7);
     const needsResearchCash = !!(cResPlan?.nextList?.length > 0 && !(cResPlan?.affordableList?.length > 0));
     const hasAffordableRes = (cResPlan?.affordableList?.length || 0) > 0;
-    const nextActiveWaitMins = Number(cResPlan?.nextList?.[0]?.activeWaitMins ?? Infinity);
+    const nextActiveWaitMins = (cResPlan?.nextList?.length ? Math.min(...cResPlan.nextList.map(x => Number(x?.activeWaitMins ?? Infinity))) : Infinity);
     const fastActiveProgress = hasAffordableRes || (Number.isFinite(nextActiveWaitMins) && nextActiveWaitMins <= 5);
     const shipSatNow = !!(cPhys.shipBottleneck || cPhys.rawShipUtilPct >= 90);
     const freeCapNow = (cPhys.maxCap > 0) ? Math.max(0, cPhys.maxCap - (cPhys.estPopNow || 0)) : Infinity;
@@ -612,7 +612,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       cInfra = planInfrastructure(cPhys);
       boostPlan = planContractBoosts(b, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, csRaw, boostPool, homePhys);
       const hasIhrArt = (art?.setIHR || []).some(x => x.rawName === 'THE_CHALICE' || x.rawName === 'TACHYON_DEFLECTOR' || x.rawName === 'DILITHIUM_MONOCLE');
-      const nextActWaitMins = Number(cResPlan?.nextList?.[0]?.activeWaitMins ?? Infinity);
+      const nextActWaitMins = (cResPlan?.nextList?.length ? Math.min(...cResPlan.nextList.map(x => Number(x?.activeWaitMins ?? Infinity))) : Infinity);
       const hasFastActiveProgress = (cResPlan?.affordableList?.length || 0) > 0 || (Number.isFinite(nextActWaitMins) && nextActWaitMins <= 5);
       const offlineBeatsActive = !!(cPhys && cPhys.lunarMult > cPhys.maxRCB && !hasFastActiveProgress);
       const isLeavingWithTachyon = boostPlan?.stage === 'ACTIVE_HATCHERY_BOOST' ||
