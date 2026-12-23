@@ -559,7 +559,7 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
   return { stage, activeBoosts, combo, tokensNeeded, walletTokens: wTok, unclaimedTokens, tokenStatus, summary, detail };
 }
 
-export function analyzeContracts(state, art, collegg, homePhys) {
+export function analyzeContracts(state, art, collegg, homePhys, contractOffline = {}) {
   const b = state.backup || {};
   const now = Date.now() / 1000;
   const farms = b.farms || [];
@@ -620,13 +620,16 @@ export function analyzeContracts(state, art, collegg, homePhys) {
         (boostPlan?.stage === 'FILL_HABS' && (boostPlan?.combo?.length || 0) > 0 && !hasFastActiveProgress) ||
         (boostPlan?.stage === 'RESEARCH' && (boostPlan?.combo?.length || 0) > 0 && !boostPlan.combo.some(x => x.cat === 'mirror' || x.cat === 'feed') && !hasFastActiveProgress) ||
         offlineBeatsActive;
-      const artStage = cPhys.habPct >= 80
-        ? 'prod'
-        : isLeavingWithTachyon
-          ? 'ihr'
-          : (boostPlan?.stage === 'RESEARCH' || boostPlan?.stage === 'ACTIVE_EARNINGS_BOOST' || (!hasIhrArt && cPhys.habPct < 80))
-            ? 'research'
-            : 'prod';
+      const manualOffline = !!contractOffline?.[cid];
+      const artStage = manualOffline
+        ? (cPhys.habPct < 80 ? 'ihr' : 'prod')
+        : (cPhys.habPct >= 80
+          ? 'prod'
+          : isLeavingWithTachyon
+            ? 'ihr'
+            : (boostPlan?.stage === 'RESEARCH' || boostPlan?.stage === 'ACTIVE_EARNINGS_BOOST' || (!hasIhrArt && cPhys.habPct < 80))
+              ? 'research'
+              : 'prod');
       const equipped = art?.getEquippedForFarmIndex ? art.getEquippedForFarmIndex(fIdx) : [];
       const isEarnBoost = boostPlan?.stage === 'ACTIVE_EARNINGS_BOOST' ||
         (boostPlan?.stage === 'RESEARCH' && (boostPlan?.combo || []).some(x => x.cat === 'mirror' || x.cat === 'feed'));
@@ -638,7 +641,7 @@ export function analyzeContracts(state, art, collegg, homePhys) {
       }) : [];
       const eqSig = equipped.map(x => `${x.rawName}:${x.score}`).sort().join('|');
       const recSig = recommended.map(x => `${x.rawName}:${x.score}`).sort().join('|');
-      artSet = { stage: artStage, isEarnBoost, equipped, recommended, needsChange: !!(recommended.length && eqSig !== recSig) };
+      artSet = { stage: artStage, isEarnBoost, manualOffline, equipped, recommended, needsChange: !!(recommended.length && eqSig !== recSig) };
 
       if (!c.coopIdentifier) nextStep = 'הצטרף לקו-אופ דרך קוד קבוצה פעילה (Discord / Reddit)';
       else if (boostPlan.stage === 'ACTIVE_HATCHERY_BOOST' || boostPlan.stage === 'ACTIVE_EARNINGS_BOOST') nextStep = boostPlan.summary;

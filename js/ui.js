@@ -158,6 +158,20 @@ function setHomeOffline(val) {
   try { localStorage.setItem('egg_v2_home_offline', val ? '1' : '0'); } catch (_) {}
 }
 
+function getContractOfflineMap() {
+  try { return JSON.parse(localStorage.getItem('egg_v2_contract_offline') || '{}') || {}; } catch (_) { return {}; }
+}
+
+function setContractOffline(cid, val) {
+  if (!cid) return;
+  try {
+    const m = getContractOfflineMap();
+    if (val) m[cid] = true;
+    else delete m[cid];
+    localStorage.setItem('egg_v2_contract_offline', JSON.stringify(m));
+  } catch (_) {}
+}
+
 function getPinnedContract() {
   try { return localStorage.getItem('egg_v2_pinned_contract') || ''; } catch (_) { return ''; }
 }
@@ -401,6 +415,10 @@ export function renderTabContracts(plan) {
           ? `<div style="margin-top:6px"><div class="sub" style="margin-bottom:2px"><b>מחקרים מומלצים בחוזה:</b></div>${renderResearchRows(cRes, 'אין כרגע מחקר משתלם בתקציב החוזה.', cNext, c.researchPlan?.totalSpent || 0)}</div>`
           : '';
 
+        const co = !!getContractOfflineMap()[c.id];
+        const coBtn = !c.waitingCoop
+          ? `<button type="button" class="btn-sm btn-ghost btn-icon btn-contract-offline" data-cid="${esc(c.id)}" aria-label="${co ? 'חוזה באופליין (לחץ למעבר לאונליין)' : 'חוזה באונליין (לחץ למעבר לאופליין)'}" aria-pressed="${co ? 'true' : 'false'}" title="${co ? 'חוזה באופליין — לחץ לחזור לאונליין' : 'חוזה באונליין — לחץ למצב אופליין'}" style="${co ? 'border-color:var(--acc);color:#b8cbff;background:#1e2a4a;' : ''}">${co ? '🌙' : '☀️'}</button>`
+          : '';
         const pinBtn = activeWorkCount > 1
           ? `<button type="button" class="btn btn-sm btn-ghost btn-pin-contract" data-cid="${esc(c.id)}" style="${isPinned ? 'border-color:var(--acc);color:#b8cbff;background:#1e2a4a;' : ''}">${isPinned ? '📌 עובד עליו עכשיו' : '📌 הצמד לראש'}</button>`
           : '';
@@ -409,6 +427,7 @@ export function renderTabContracts(plan) {
             <div class="item-top">
               <b>${esc(c.name)} <span class="badge">${esc(c.grade || '?')}</span></b>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                ${coBtn}
                 ${pinBtn}
                 <span class="badge ${c.waitingCoop ? 'ok' : c.hasPE ? 'y' : ''}">${c.waitingCoop ? 'ממתין לסגירה' : `${c.achieved}/${c.totGoals} יעדים`}</span>
               </div>
@@ -688,6 +707,7 @@ function captureFocusKey() {
   if (ae.dataset?.cid && ae.classList.contains('btn-pin-contract')) return { type: 'pin', val: ae.dataset.cid };
   if (ae.dataset?.cid && ae.classList.contains('hide-replay')) return { type: 'hide', val: ae.dataset.cid };
   if (ae.classList.contains('btn-home-offline')) return { type: 'offline', val: '1' };
+  if (ae.dataset?.cid && ae.classList.contains('btn-contract-offline')) return { type: 'coff', val: ae.dataset.cid };
   if (ae.tagName === 'SUMMARY') return { type: 'summary', val: ae.textContent?.trim() || '' };
   if (ae.dataset?.colid) return { type: 'col', val: ae.dataset.colid };
   if (ae.dataset?.cid && ae.dataset?.dim) return { type: 'cmod', val: `${ae.dataset.cid}|${ae.dataset.dim}` };
@@ -704,6 +724,7 @@ function restoreFocusKey(fk) {
   else if (fk.type === 'pin') target = appEl.querySelector(`.btn-pin-contract[data-cid="${CSS.escape(fk.val)}"]`);
   else if (fk.type === 'hide') target = appEl.querySelector(`.hide-replay[data-cid="${CSS.escape(fk.val)}"]`);
   else if (fk.type === 'offline') target = appEl.querySelector('.btn-home-offline');
+  else if (fk.type === 'coff') target = appEl.querySelector(`.btn-contract-offline[data-cid="${CSS.escape(fk.val)}"]`);
   else if (fk.type === 'col') target = appEl.querySelector(`.col-sel[data-colid="${CSS.escape(fk.val)}"]`);
   else if (fk.type === 'cmod') {
     const [cid, dim] = fk.val.split('|');
@@ -729,7 +750,7 @@ function renderAll(state) {
   }
   lastState = state;
   const collegg = computeColleggtibles(state.backup, state.periodicals, getManualCollegg());
-  const plan = buildOptimalNextSteps(state, { collegg, activeTab, homeOffline: getHomeOffline() });
+  const plan = buildOptimalNextSteps(state, { collegg, activeTab, homeOffline: getHomeOffline(), contractOffline: getContractOfflineMap() });
   lastPlan = plan;
   const p = plan.homePhys;
   const v = plan.endgame.virtue;
@@ -834,6 +855,15 @@ function renderAll(state) {
   for (const btn of $('app').querySelectorAll('.btn-home-offline')) {
     btn.onclick = () => {
       setHomeOffline(!getHomeOffline());
+      if (lastState) renderAll(lastState);
+    };
+  }
+
+  for (const btn of $('app').querySelectorAll('.btn-contract-offline')) {
+    btn.onclick = () => {
+      const cid = btn.dataset.cid;
+      const cur = !!getContractOfflineMap()[cid];
+      setContractOffline(cid, !cur);
       if (lastState) renderAll(lastState);
     };
   }
