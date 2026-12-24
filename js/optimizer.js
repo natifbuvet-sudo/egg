@@ -1,6 +1,6 @@
 import { EGG_ORDER, EGG_NAMES, EGG_DISCOVER_FV, EGG_UPGRADE_FV, VIRTUE_KEYS, fmt, fmtWait } from './constants.js';
 import { lvMap, calcFarmPhysics } from './farmMath.js';
-import { planCommonResearch, planInfrastructure, planEpicAndGE } from './research.js';
+import { planCommonResearch, planInfrastructure, planEpicAndGE, hasFastResearch } from './research.js';
 import { analyzeArtifacts } from './artifacts.js';
 import { analyzeShipsAndFuel, SHIP_ORDER } from './ships.js';
 import { analyzeContracts, getBoostInfo } from './contracts.js';
@@ -496,8 +496,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   const hasActiveHomeTachyon = homeBoosts.some(ab => String(ab.boostId || '').startsWith('tachyon') && Number(ab.timeRemaining || 0) > 0);
   const hasChaliceOwned = !homePhys.isEnl && (art.setIHR || []).some(x => x.rawName === 'THE_CHALICE');
   const hasLunarTotem = !homePhys.isEnl && (art.setLunar || []).some(x => x.rawName === 'LUNAR_TOTEM');
-  const homeNextWait = (homeResPlan?.nextList?.length ? Math.min(...homeResPlan.nextList.map(x => Number(x?.activeWaitMins ?? Infinity))) : Infinity);
-  const homeHasFastRes = (homeResPlan?.affordableList?.length || 0) > 0 || (Number.isFinite(homeNextWait) && homeNextWait <= 5);
+  const homeHasFastRes = hasFastResearch(homeResPlan);
   const preferOfflineIhr = hasChaliceOwned && (hasActiveHomeTachyon || (homePhys.habPct < 40 && !prestige.withinReach && !homeHasFastRes));
   const homeMode = usePrestigeArt
     ? 'activePrestige'

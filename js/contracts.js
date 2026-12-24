@@ -1,6 +1,6 @@
 import { EGG_NAMES, HAB_NAMES, HAB_BASE, HAB_BASE_PRICES, VEHICLE_NAMES, VEHICLE_BASE_PRICES, fmt } from './constants.js';
 import { lvMap, calcFarmPhysics } from './farmMath.js';
-import { planCommonResearch, planInfrastructure } from './research.js';
+import { planCommonResearch, planInfrastructure, getMinNextResearchWait, hasFastResearch } from './research.js';
 
 const BOOST_TOKEN_COST = {
   jimbos_blue: 0, jimbos_blue_v2: 0, jimbos_blue_big: 1, jimbos_blue_big_v2: 1,
@@ -370,8 +370,8 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
     const popTooLowForMirror = !!(cPhys.habPct < 10 && cPhys.estPopNow < 2.5e7);
     const needsResearchCash = !!(cResPlan?.nextList?.length > 0 && !(cResPlan?.affordableList?.length > 0));
     const hasAffordableRes = (cResPlan?.affordableList?.length || 0) > 0;
-    const nextActiveWaitMins = (cResPlan?.nextList?.length ? Math.min(...cResPlan.nextList.map(x => Number(x?.activeWaitMins ?? Infinity))) : Infinity);
-    const fastActiveProgress = hasAffordableRes || (Number.isFinite(nextActiveWaitMins) && nextActiveWaitMins <= 5);
+    const nextActiveWaitMins = getMinNextResearchWait(cResPlan);
+    const fastActiveProgress = hasFastResearch(cResPlan);
     const shipSatNow = !!(cPhys.shipBottleneck || cPhys.rawShipUtilPct >= 90);
     const freeCapNow = (cPhys.maxCap > 0) ? Math.max(0, cPhys.maxCap - (cPhys.estPopNow || 0)) : Infinity;
     const ihrOffNow = cPhys.ihrOfflinePerMin || 0;
@@ -612,8 +612,7 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
       cInfra = planInfrastructure(cPhys);
       boostPlan = planContractBoosts(b, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, csRaw, boostPool, homePhys);
       const hasIhrArt = (art?.setIHR || []).some(x => x.rawName === 'THE_CHALICE' || x.rawName === 'TACHYON_DEFLECTOR' || x.rawName === 'DILITHIUM_MONOCLE');
-      const nextActWaitMins = (cResPlan?.nextList?.length ? Math.min(...cResPlan.nextList.map(x => Number(x?.activeWaitMins ?? Infinity))) : Infinity);
-      const hasFastActiveProgress = (cResPlan?.affordableList?.length || 0) > 0 || (Number.isFinite(nextActWaitMins) && nextActWaitMins <= 5);
+      const hasFastActiveProgress = hasFastResearch(cResPlan);
       const offlineBeatsActive = !!(cPhys && cPhys.lunarMult > cPhys.maxRCB && !hasFastActiveProgress);
       const isLeavingWithTachyon = boostPlan?.stage === 'ACTIVE_HATCHERY_BOOST' ||
         (boostPlan?.stage === 'WAIT_POP' && !hasFastActiveProgress) ||

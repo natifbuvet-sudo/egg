@@ -1,6 +1,6 @@
 import { TIER_MAP, STONE_TIER_MAP, RARITY_MAP, HAB_BASE, COLLEGG_FALLBACK } from './constants.js';
 import {
-  lvMap, calcBaseMaxRCB,
+  lvMap, calcBaseMaxRCB, isGussetUseful,
   SHARED_CLARITY_VAL as CLARITY_VAL,
   SHARED_TACH_M as TACH_M,
   SHARED_QUANT_M as QUANT_M,
@@ -452,7 +452,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     .filter(k => bestLunar[k]).sort((a, b) => bestLunar[b].seGainMult - bestLunar[a].seGainMult);
   const setLunar = pickSet(lunarKeys, bestLunar);
 
-  const ihrKeys = (physics?.habPct || 0) >= 80
+  const ihrKeys = isGussetUseful(physics?.habPct)
     ? ['THE_CHALICE', 'DILITHIUM_MONOCLE', 'ORNATE_GUSSET', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH']
     : ['THE_CHALICE', 'DILITHIUM_MONOCLE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'LUNAR_TOTEM'];
   const setIHR = pickSet(ihrKeys);
@@ -552,7 +552,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
       ? ['TACHYON_DEFLECTOR', ...earnOrderRes, 'PUZZLE_CUBE', 'SHIP_IN_A_BOTTLE']
       : stage === 'ihr'
         ? ['TACHYON_DEFLECTOR', 'THE_CHALICE', 'DILITHIUM_MONOCLE', ...earnOrderAway, 'SHIP_IN_A_BOTTLE']
-        : ((cashCtx?.habPct ?? 100) >= 80
+        : (isGussetUseful(cashCtx?.habPct ?? 0)
           ? ['TACHYON_DEFLECTOR', 'QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'ORNATE_GUSSET', 'THE_CHALICE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'PUZZLE_CUBE']
           : ['TACHYON_DEFLECTOR', 'QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'THE_CHALICE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'PUZZLE_CUBE']);
 
@@ -741,7 +741,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
         ? getDynEarnCore(c, false)
         : c.stage === 'ihr'
           ? ['THE_CHALICE', 'DILITHIUM_MONOCLE']
-          : ((c.habPct ?? 100) >= 80
+          : (isGussetUseful(c.habPct ?? 0)
           ? ['QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'ORNATE_GUSSET', 'THE_CHALICE']
           : ['QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'THE_CHALICE', ...getDynEarnCore(c, false)]);
       for (const k of core) tryPushContract(c.id, k);

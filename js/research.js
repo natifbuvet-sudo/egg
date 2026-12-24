@@ -152,6 +152,18 @@ function marginalGain(r, L, ctx, price) {
   return g * w;
 }
 
+export function getMinNextResearchWait(resPlan) {
+  const list = resPlan?.nextList;
+  if (!Array.isArray(list) || !list.length) return Infinity;
+  return Math.min(...list.map(x => Number(x?.activeWaitMins ?? Infinity)));
+}
+
+export function hasFastResearch(resPlan, maxWaitMins = 5) {
+  if ((resPlan?.affordableList?.length || 0) > 0) return true;
+  const minWait = getMinNextResearchWait(resPlan);
+  return Number.isFinite(minWait) && minWait <= maxWaitMins;
+}
+
 export function planCommonResearch(researches, farm, elv, physics, events = {}, opts = {}) {
   const lv = lvMap(farm.commonResearch);
   const simLv = { ...lv };

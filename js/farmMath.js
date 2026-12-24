@@ -15,6 +15,11 @@ export const SHARED_SOUL_P = { INFERIOR: 5, LESSER: 10, NORMAL: 25 };
 export const SHARED_PROPH_P = { INFERIOR: 0.05, LESSER: 0.10, NORMAL: 0.15 };
 export const SHARED_TERRA_A = { INFERIOR: 10, LESSER: 50, NORMAL: 100 };
 
+export function isGussetUseful(habPct, threshold = 80) {
+  const pct = Number(habPct);
+  return Number.isFinite(pct) && pct >= threshold;
+}
+
 export function sharedGussetVal(l, r) {
   if (l === 'GREATER') return r === 'LEGENDARY' ? 1.25 : r === 'EPIC' ? 1.22 : r === 'RARE' ? 1.21 : 1.20;
   if (l === 'NORMAL') return r === 'RARE' ? 1.16 : 1.15;
