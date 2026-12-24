@@ -15,6 +15,19 @@ export const SHARED_SOUL_P = { INFERIOR: 5, LESSER: 10, NORMAL: 25 };
 export const SHARED_PROPH_P = { INFERIOR: 0.05, LESSER: 0.10, NORMAL: 0.15 };
 export const SHARED_TERRA_A = { INFERIOR: 10, LESSER: 50, NORMAL: 100 };
 
+export function getActiveBoostsWithLiveRemaining(farm, backup, nowSec = Date.now() / 1000) {
+  let snapSec = Number(farm?.lastStepTime || backup?.game?.lastBackupTime || backup?.approxTime || 0);
+  if (snapSec > 1e12) snapSec /= 1000;
+  const elapsedSnap = snapSec > 1e9 ? Math.max(0, nowSec - snapSec) : 0;
+  return (farm?.activeBoosts || [])
+    .map(ab => {
+      const id = ab?.boostId || ab?.id || '';
+      const rem = Number(ab?.timeRemaining || 0) - elapsedSnap;
+      return { id, timeRemaining: rem, endMs: (nowSec + rem) * 1000 };
+    })
+    .filter(ab => ab.id && ab.timeRemaining > 0);
+}
+
 export function isGussetUseful(habPct, threshold = 80) {
   const pct = Number(habPct);
   return Number.isFinite(pct) && pct >= threshold;

@@ -1,5 +1,5 @@
 import { EGG_ORDER, EGG_NAMES, EGG_DISCOVER_FV, EGG_UPGRADE_FV, VIRTUE_KEYS, fmt, fmtWait } from './constants.js';
-import { lvMap, calcFarmPhysics } from './farmMath.js';
+import { lvMap, calcFarmPhysics, getActiveBoostsWithLiveRemaining } from './farmMath.js';
 import { planCommonResearch, planInfrastructure, planEpicAndGE, hasFastResearch } from './research.js';
 import { analyzeArtifacts } from './artifacts.js';
 import { analyzeShipsAndFuel, SHIP_ORDER } from './ships.js';
@@ -312,13 +312,8 @@ function planHomePrestigeBoosts(backup, homeFarm, homePhys, prestige, art, event
   const g = backup.game || {};
   const maxSlots = g.permitLevel === 1 ? 5 : 2;
   const nowSec = Date.now() / 1000;
-  let snapSec = Number(homeFarm?.lastStepTime || g.lastBackupTime || backup?.approxTime || 0);
-  if (snapSec > 1e12) snapSec /= 1000;
-  const elapsedSnap = snapSec > 1e9 ? Math.max(0, nowSec - snapSec) : 0;
-  const active = (homeFarm?.activeBoosts || [])
-    .map(ab => ({ id: ab.boostId || ab.id, rem: Number(ab.timeRemaining || 0) - elapsedSnap }))
-    .filter(ab => ab.id && ab.rem > 0)
-    .map(ab => ({ ...getBoostInfo(ab.id), timeRemaining: ab.rem }));
+  const active = getActiveBoostsWithLiveRemaining(homeFarm, backup, nowSec)
+    .map(ab => ({ ...getBoostInfo(ab.id), timeRemaining: ab.timeRemaining, endMs: ab.endMs }));
   const seNow = Math.round(Number(g.soulEggsD || g.soulEggs || 0));
   if (active.length) {
     try { if (typeof localStorage !== 'undefined') localStorage.setItem('egg_v2_boosted_se', String(seNow)); } catch (_) {}
@@ -492,8 +487,8 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   const droneEv = (events?.droneMultiplier || 1) > 1;
   const usePrestigeArt = !!(prestigeBoosts.active || (prestigeBoosts.readyToBoost && !readyToAdvanceEgg)) && (art.setActivePrestige?.length > 0);
   const homeOffline = !!manualOpts.homeOffline;
-  const homeBoosts = homeFarm?.activeBoosts || [];
-  const hasActiveHomeTachyon = homeBoosts.some(ab => String(ab.boostId || '').startsWith('tachyon') && Number(ab.timeRemaining || 0) > 0);
+  const liveHomeBoosts = getActiveBoostsWithLiveRemaining(homeFarm, b, Date.now() / 1000);
+  const hasActiveHomeTachyon = liveHomeBoosts.some(ab => String(ab.id || '').startsWith('tachyon'));
   const hasChaliceOwned = !homePhys.isEnl && (art.setIHR || []).some(x => x.rawName === 'THE_CHALICE');
   const hasLunarTotem = !homePhys.isEnl && (art.setLunar || []).some(x => x.rawName === 'LUNAR_TOTEM');
   const homeHasFastRes = hasFastResearch(homeResPlan);

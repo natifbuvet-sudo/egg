@@ -1127,7 +1127,11 @@ function stateFingerprint(st) {
   const missions = (b.artifactsDb?.missionInfos || []).map(m => `${m.ship}:${m.status}:${Math.round(m.startTimeDerived || 0)}`).join('|');
   const coopSum = Object.entries(st?.coopStatuses || {}).map(([k, v]) => `${k}:${Math.round(v?.totalAmount || 0)}`).join('|');
   const evRaw = Object.keys(st?.periodicals?.events || {}).join(',');
-  return [b.approxTime || 0, Math.round(f.numChickens || 0), f.eggType || '', contracts, missions, coopSum, evRaw].join('||');
+  const popSum = (f.habPopulation || []).reduce((s, x) => s + (Number(x) || 0), 0);
+  const liveBoostKey = (b.farms || []).some(fm => (fm?.activeBoosts || []).some(ab => (ab?.boostId || ab?.id) && Number(ab?.timeRemaining || 0) > 0))
+    ? Math.floor(Date.now() / 15000)
+    : 0;
+  return [b.approxTime || 0, Math.round(popSum), f.eggType || '', contracts, missions, coopSum, evRaw, liveBoostKey].join('||');
 }
 
 async function runLoad(silent = false) {
