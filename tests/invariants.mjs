@@ -733,4 +733,48 @@ await test('getActiveBoostsWithLiveRemaining computes live remaining time and dr
   assert.equal(Math.round(live[0].endMs), (nowSec + 150) * 1000);
 });
 
+
+
+// 33. No reversed RTL arrows in contracts.js and no hab-upgrade nagging for single reserved high-tier Tachyon Prism
+await test('No RTL arrow flip and single reserved big Tachyon does not trigger tinyHabsForBigBoost', async () => {
+  const fs = await import('node:fs');
+  const cSrc = fs.readFileSync(new URL('../js/contracts.js', import.meta.url), 'utf8');
+  assert.ok(!cSrc.includes('←'), 'contracts.js should use clear Hebrew מ-... ל-... instead of ← arrows');
+
+  const plan = buildOptimalNextSteps({
+    fetchedAt: Math.floor(Date.now() / 1000),
+    researches: [],
+    periodicals: { events: {}, serverContracts: [], contractNames: {} },
+    archive: [],
+    coopStatuses: {},
+    backup: {
+      approxTime: Math.floor(Date.now() / 1000) - 30,
+      game: {
+        soulEggsD: 1.94e8,
+        eggsOfProphecy: 8,
+        permitLevel: 0,
+        boosts: [
+          { id: 'tachyon_prism_purple_big', count: 1 },
+          { id: 'tachyon_prism_orange', count: 1 }
+        ],
+        epicResearch: [{ id: 'int_hatch_calm', level: 20 }]
+      },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', cashEarned: 1e41, cashSpent: 0, habPopulation: [1.4e7, 1.4e7, 1.4e7, 1.4e7], habs: [15,15,15,15], vehicles: [10,10,10], trainLength: [0,0,0], silosOwned: 2, commonResearch: [], activeBoosts: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-single-tach', cashEarned: 1e25, cashSpent: 0, habPopulation: [2e6, 2e6, 2e6, 2e6], habs: [1,1,1,1], vehicles: [1,1], trainLength: [0,0], silosOwned: 2, commonResearch: [{ id: 'internal_hatchery1', level: 5 }], activeBoosts: [] }
+      ],
+      artifactsDb: { inventoryItems: [], activeArtifactSets: [{ slots: [] }, { slots: [] }] },
+      contracts: {
+        contracts: [
+          { contract: { identifier: 'c-single-tach', name: 'Single Tach', seasonId: 'fall_2026', egg: 'FUSION', gradeSpecs: [{ grade: 1, goals: [{ targetAmount: 1e12 }] }] }, coopIdentifier: 'st1', accepted: true, cancelled: false, coopContributionFinalized: false, coopSimulationEndTime: 0 }
+        ]
+      }
+    }
+  });
+  const c0 = plan.contracts.activeList.find(x => x.id === 'c-single-tach');
+  assert.ok(c0, 'Expected c-single-tach contract');
+  assert.ok(!(c0.boostPlan.detail || '').includes('והבוסט יבקיע'), 'Should NOT nag to upgrade habs for a single reserved high-tier Tachyon Prism, got: ' + c0.boostPlan.summary + ' | ' + c0.boostPlan.detail);
+  assert.ok(!(c0.boostPlan.summary || '').includes('←'), 'Summary must not contain ←');
+});
+
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
