@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { isLiveCoopContract } from '../js/api.js';
-import { SHARED_SOUL_P, sharedGussetVal, isGussetUseful, calcFarmPhysics } from '../js/farmMath.js';
+import { SHARED_SOUL_P, sharedGussetVal, isGussetUseful, getActiveBoostsWithLiveRemaining, calcFarmPhysics } from '../js/farmMath.js';
 import { analyzeArtifacts } from '../js/artifacts.js';
 import { getBoostTokenCost, analyzeContracts } from '../js/contracts.js';
 import { buildOptimalNextSteps } from '../js/optimizer.js';
@@ -713,6 +713,24 @@ await test('isGussetUseful, getMinNextResearchWait, and hasFastResearch behave c
   assert.equal(hasFastResearch({ affordableList: [], nextList: [{ activeWaitMins: 9 }, { activeWaitMins: 2 }] }), true);
   assert.equal(hasFastResearch({ affordableList: [], nextList: [{ activeWaitMins: 9 }, { activeWaitMins: 12 }] }), false);
   assert.equal(hasFastResearch({ affordableList: [{ r: { id: 'x' } }], nextList: [] }), true);
+});
+
+
+// 32. getActiveBoostsWithLiveRemaining subtracts elapsed time and drops expired boosts
+await test('getActiveBoostsWithLiveRemaining computes live remaining time and drops expired boosts', () => {
+  const nowSec = 1800000000;
+  const farm = {
+    lastStepTime: nowSec - 210, // 3.5 minutes elapsed since snapshot
+    activeBoosts: [
+      { boostId: 'jimbos_blue_v2', timeRemaining: 360 }, // 6m at snapshot -> 2.5m (150s) left
+      { boostId: 'tachyon_prism_blue', timeRemaining: 120 } // 2m at snapshot -> expired (-90s)
+    ]
+  };
+  const live = getActiveBoostsWithLiveRemaining(farm, { approxTime: nowSec - 210 }, nowSec);
+  assert.equal(live.length, 1, 'Expired boost should be dropped');
+  assert.equal(live[0].id, 'jimbos_blue_v2');
+  assert.equal(Math.round(live[0].timeRemaining), 150);
+  assert.equal(Math.round(live[0].endMs), (nowSec + 150) * 1000);
 });
 
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
