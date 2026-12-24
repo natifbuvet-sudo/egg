@@ -236,7 +236,7 @@ function describeHabUpgrade(cFarm, cPhys, neededSlots = 5e7, elv = {}, maxWaitMi
     } else break;
   }
   if (bestT > minT) {
-    return `שדרג ${HAB_NAMES[minT]} ← ${HAB_NAMES[bestT]} (${fmt(bestCost)})`;
+    return `שדרג מ-${HAB_NAMES[minT]} ל-${HAB_NAMES[bestT]} (${fmt(bestCost)})`;
   }
 
   // Cannot afford even the very next tier: only mention if reachable within maxWaitMin
@@ -244,7 +244,7 @@ function describeHabUpgrade(cFarm, cPhys, neededSlots = 5e7, elv = {}, maxWaitMi
   const nextCost = getHabUnitCost(habs, nextT, disc);
   const waitMin = rate > 0 ? (nextCost - cash) / rate / 60 : Infinity;
   if (waitMin <= maxWaitMin) {
-    return `שדרג ${HAB_NAMES[minT]} ← ${HAB_NAMES[nextT]} (חסרים ${fmt(nextCost - cash)}, ~${Math.max(1, Math.round(waitMin))} דק׳)`;
+    return `שדרג מ-${HAB_NAMES[minT]} ל-${HAB_NAMES[nextT]} (חסרים ${fmt(nextCost - cash)}, ~${Math.max(1, Math.round(waitMin))} דק׳)`;
   }
   return '';
 }
@@ -276,13 +276,13 @@ function describeVehUpgrade(cFarm, cPhys, backup, elv = {}, maxWaitMin = 60) {
       if (cost <= cash) { bestT = t; bestCost = cost; } else break;
     }
     if (bestT > minV) {
-      return `שדרג ${VEHICLE_NAMES[minV]} ← ${VEHICLE_NAMES[bestT]} (${fmt(bestCost)})`;
+      return `שדרג מ-${VEHICLE_NAMES[minV]} ל-${VEHICLE_NAMES[bestT]} (${fmt(bestCost)})`;
     }
     const nextT = minV + 1;
     const nextCost = getVehUnitCost(vehs, nextT, disc);
     const waitMin = rate > 0 ? (nextCost - cash) / rate / 60 : Infinity;
     if (waitMin <= maxWaitMin) {
-      return `שדרג ${VEHICLE_NAMES[minV]} ← ${VEHICLE_NAMES[nextT]} (חסרים ${fmt(nextCost - cash)}, ~${Math.max(1, Math.round(waitMin))} דק׳)`;
+      return `שדרג מ-${VEHICLE_NAMES[minV]} ל-${VEHICLE_NAMES[nextT]} (חסרים ${fmt(nextCost - cash)}, ~${Math.max(1, Math.round(waitMin))} דק׳)`;
     }
     return '';
   }
@@ -357,7 +357,7 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
     // Dynamic state-driven strategy (no hardcoded 50M cutoff)
     const isPrioContract = !!(!pointsOnly && c.contract?.seasonId);
     const canSpend1000xEarly = !!(best1000x && (isPrioContract ? best1000x.count > 1 : best1000x.count > 2));
-    const canSpend100xEarly = !!(best100x && (isPrioContract || best100x.count > 1));
+    const canSpend100xEarly = !!(best100x && best100x.count > 1);
     const popCapTarget = Math.max(1e6, Math.min(2.5e7, (cPhys.maxCap || 0) * 0.10));
     const popTooLowForMirror = !!(cPhys.habPct < 10 && cPhys.estPopNow < 2.5e7);
     const needsResearchCash = !!(cResPlan?.nextList?.length > 0 && !(cResPlan?.affordableList?.length > 0));
@@ -412,12 +412,12 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
       const fitsEarly = !isFinite(freeCapNow) || ihrOffNow <= 0 || estHatchEarly <= freeCapNow * 1.25;
       if (shipSatNow) {
         const vAdv = describeVehUpgrade(cFarm, cPhys, backup, elv);
-        summary = vAdv ? `${vAdv} ← ואז הפעל ${best100x.name}` : `שדרג משלוחים לפני ${best100x.name}`;
+        summary = vAdv ? `${vAdv} ואז הפעל ${best100x.name}` : `שדרג משלוחים לפני ${best100x.name}`;
         detail = `${resFirst}המשלוחים ב-${cPhys.rawShipUtilPct.toFixed(0)}% — הרחב קודם ואז הפעל ${best100x.name} וצא (${calmNote}).`;
       } else if (!fitsEarly) {
         const hAdv = describeHabUpgrade(cFarm, cPhys, Math.max(5e7, estHatchEarly - freeCapNow), elv);
         if (hAdv) {
-          summary = `${hAdv} ← ואז הפעל ${best100x.name}`;
+          summary = `${hAdv} ואז הפעל ${best100x.name}`;
           detail = `${resFirst}${best100x.name} יבקיע ~${fmt(estHatchEarly)} ויש ${fmt(freeCapNow)} פנויים — הרחב קודם כדי למנוע גלישה.`;
         } else {
           const realPowEarly = best100x.realPower || best100x.power || 100;
