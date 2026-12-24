@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { isLiveCoopContract } from '../js/api.js';
-import { SHARED_SOUL_P, sharedGussetVal, calcFarmPhysics } from '../js/farmMath.js';
+import { SHARED_SOUL_P, sharedGussetVal, isGussetUseful, calcFarmPhysics } from '../js/farmMath.js';
 import { analyzeArtifacts } from '../js/artifacts.js';
 import { getBoostTokenCost, analyzeContracts } from '../js/contracts.js';
 import { buildOptimalNextSteps } from '../js/optimizer.js';
 import { onRequestOptions } from '../functions/proxy.js';
 import { normalizeEid } from '../js/api.js';
-import { planCommonResearch, planEpicAndGE } from '../js/research.js';
+import { planCommonResearch, planEpicAndGE, getMinNextResearchWait, hasFastResearch } from '../js/research.js';
 import { getNextContractRelease } from '../js/contracts.js';
 import { calcVirtueShiftSECost } from '../js/optimizer.js';
 import { renderTabHome, renderTabContracts, renderTabShipsArt, renderTabEconomy } from '../js/ui.js';
@@ -699,6 +699,20 @@ await test('buildOptimalNextSteps does not allocate ORNATE_GUSSET to a low-hab c
   const c0 = plan.contracts.activeList.find(x => x.id === 'c-low-hab');
   assert.ok(c0, 'Expected c-low-hab contract');
   assert.ok(!c0.artSet.recommended.some(x => x.rawName === 'ORNATE_GUSSET'), 'Should NOT allocate ORNATE_GUSSET when habPct < 80%, got: ' + c0.artSet.recommended.map(x => x.rawName).join(', '));
+});
+
+
+// 31. Shared helper invariants (single source of truth)
+await test('isGussetUseful, getMinNextResearchWait, and hasFastResearch behave conservatively', () => {
+  assert.equal(isGussetUseful(undefined), false);
+  assert.equal(isGussetUseful(15), false);
+  assert.equal(isGussetUseful(80), true);
+  assert.equal(isGussetUseful(95), true);
+  assert.equal(getMinNextResearchWait({ nextList: [{ activeWaitMins: 9 }, { activeWaitMins: 1.5 }] }), 1.5);
+  assert.equal(getMinNextResearchWait({ nextList: [] }), Infinity);
+  assert.equal(hasFastResearch({ affordableList: [], nextList: [{ activeWaitMins: 9 }, { activeWaitMins: 2 }] }), true);
+  assert.equal(hasFastResearch({ affordableList: [], nextList: [{ activeWaitMins: 9 }, { activeWaitMins: 12 }] }), false);
+  assert.equal(hasFastResearch({ affordableList: [{ r: { id: 'x' } }], nextList: [] }), true);
 });
 
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
