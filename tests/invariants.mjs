@@ -1,3 +1,4 @@
+import { estimateOfflinePopulationGain } from '../js/farmMath.js';
 import { recommendActiveContract } from '../js/contracts.js';
 import assert from 'node:assert/strict';
 import { isLiveCoopContract } from '../js/api.js';
@@ -882,6 +883,55 @@ await test('analyzeContracts auto-sets primary contract online and others offlin
   const cPM = planMan.contracts.activeList.find(x => x.id === 'c-primary');
   assert.equal(planMan.contracts.focusPlan.primaryId, 'c-primary', 'Manual offline must not change recommendation');
   assert.equal(cPM.artSet.effectiveOffline, true, 'Explicit manual offline must be respected');
+});
+
+
+
+// 40. estimateOfflinePopulationGain integrates active Tachyon Prism and Boost Beacon intervals accurately
+await test('estimateOfflinePopulationGain integrates Tachyon + Boost Beacon intervals', () => {
+  // 20 min offline, 1000 IHR/min
+  // First 10 min: Tachyon 100x + Beacon 2x -> 200x * 1000 * 10 = 2,000,000
+  // Next 10 min: Beacon expires, Tachyon 100x still runs -> 100x * 1000 * 10 = 1,000,000
+  const gain = estimateOfflinePopulationGain(1200, 1000, [
+    { boostId: 'tachyon_prism_purple', timeRemaining: 1200 },
+    { boostId: 'boost_beacon_blue', timeRemaining: 600 }
+  ]);
+  assert.equal(Math.round(gain), 3000000);
+
+  // Without boosts: 20 min * 1000 = 20,000
+  assert.equal(Math.round(estimateOfflinePopulationGain(1200, 1000, [])), 20000);
+});
+
+
+// 41. calcFarmPhysics uses estPopNow for habPct so offline growth updates percentage immediately
+await test('calcFarmPhysics derives habPct from estPopNow including offline boost growth', () => {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const phys = calcFarmPhysics(
+    {
+      approxTime: nowSec - 600,
+      game: { soulEggsD: 1e8, eggsOfProphecy: 5, permitLevel: 0, epicResearch: [] },
+      farms: []
+    },
+    {
+      eggType: 'FUSION',
+      farmType: 'CONTRACT',
+      lastStepTime: nowSec - 600,
+      habPopulation: [100000, 0, 0, 0],
+      habs: [15, 15, 15, 15],
+      vehicles: [10],
+      trainLength: [0],
+      silosOwned: 2,
+      commonResearch: [{ id: 'internal_hatchery1', level: 5 }],
+      activeBoosts: [{ boostId: 'tachyon_prism_purple', timeRemaining: 600 }]
+    },
+    0,
+    [{ id: 'internal_hatchery1', name: 'Internal Hatcheries', type: 'common', tier: 1, categories: 'internal_hatchery_rate', levels: 10, prices: Array(10).fill(1e3), per_level: 2 }],
+    {},
+    {}
+  );
+  assert.ok(phys.estPopNow > 100000, 'estPopNow should grow during offline Tachyon');
+  const expectedPct = Math.min(100, (phys.estPopNow / phys.maxCap) * 100);
+  assert.ok(Math.abs(phys.habPct - expectedPct) < 0.001, `habPct (${phys.habPct}) must match estPopNow/maxCap (${expectedPct})`);
 });
 
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
