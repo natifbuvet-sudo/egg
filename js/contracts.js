@@ -396,18 +396,53 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
         summary = `קודם ${best10xFree.name} באופליין (לפני ${mirrorPick.name})`;
         detail = `${resFirst}שני הבוסטים קצרים (${tachDur} דק׳ מול ${mirrorDur} דק׳) — עדיף להפעיל קודם את ה-Tachyon ולצאת מהחווה לקבלת בונוס Calm מלא (~${fmt(estHatchEarly)} תרנגולות), ורק אז לחזור ולהפעיל ${mirrorPick.name} אונליין.`;
       }
-    } else if (!popTooLowForMirror && mirrorPick && needsResearchCash) {
-      // Population is already big enough (>=25M or >=10%) and research is stuck -> Soul Mirror shines!
-      stage = 'RESEARCH';
-      combo.push({ ...mirrorPick, useQty: 1, tokens: getBoostTokenCost(mirrorPick.id) });
-      summary = `הפעל ${mirrorPick.name} לשדרוג מחקרים (×${fmt(mirrorMult)})`;
-      detail = `באוכלוסייה של ${fmt(cPhys.estPopNow)}, הרץ תרנגולות עם ארטיפקטי הכנסות פעילה (Vial/Necklace/Ankh) והחלף ל-Puzzle Cube כשקונים מחקרים.`;
-    } else if (!popTooLowForMirror && feedPick && needsResearchCash && !canSpend100xEarly && !canSpend1000xEarly && !best10xFree) {
-      // No mirror available, research stuck, good pop -> Bird Feed
-      stage = 'RESEARCH';
-      combo.push({ ...feedPick, useQty: 1, tokens: getBoostTokenCost(feedPick.id) });
-      summary = `הפעל ${feedPick.name} להשלמת מחקרים`;
-      detail = `באוכלוסייה של ${fmt(cPhys.estPopNow)}, הרץ תרנגולות עם סט הכנסות פעילה וקנה מחקרים עם Puzzle Cube.`;
+    } else if (!popTooLowForMirror && (mirrorPick || feedPick) && needsResearchCash) {
+      const activeIncNow = Math.max(0, cPhys.activeIncomePerSec || 0);
+      const nextRes = cResPlan?.nextList?.[0] || null;
+      const nextCostGap = nextRes ? Math.max(0, Number(nextRes.cost || 0) - Number(cPhys.cash || 0)) : 0;
+      const waitShortForBoost = isFinite(nextActiveWaitMins) && nextActiveWaitMins <= 10;
+      const mirrorDurSec = (mirrorPick?.power || 10) * 60;
+      const estMirrorCash = activeIncNow * mirrorMult * mirrorDurSec;
+      const feedPower = feedPick ? (feedPick.power || 1) : 0;
+      const feedBeatsWeakMirror = !!(mirrorPick && feedPick && mirrorMult <= 15 && feedPower >= mirrorMult * 0.65 && (feedPick.count || 0) > 1);
+      const mirrorWorthROI = !!(
+        mirrorPick &&
+        !waitShortForBoost &&
+        !feedBeatsWeakMirror &&
+        nextCostGap > 0 &&
+        estMirrorCash >= nextCostGap * 0.5
+      );
+      const feedDurSec = (feedPower >= 50 ? 10 : feedPower >= 10 ? 15 : 20) * 60;
+      const estFeedCash = activeIncNow * feedPower * feedDurSec;
+      const feedWorthROI = !!(
+        feedPick &&
+        !waitShortForBoost &&
+        nextCostGap > 0 &&
+        estFeedCash >= nextCostGap * 0.5
+      );
+
+      if (mirrorWorthROI) {
+        stage = 'RESEARCH';
+        combo.push({ ...mirrorPick, useQty: 1, tokens: getBoostTokenCost(mirrorPick.id) });
+        summary = `הפעל ${mirrorPick.name} לשדרוג מחקרים (×${fmt(mirrorMult)})`;
+        detail = `הכנסה צפויה ~${fmt(estMirrorCash)} באוכלוסייה של ${fmt(cPhys.estPopNow)} — הרץ תרנגולות עם ארטיפקטי הכנסות פעילה והחלף ל-Puzzle Cube כשקונים מחקרים.`;
+      } else if (feedWorthROI && (!canSpend100xEarly && !canSpend1000xEarly && !best10xFree || feedBeatsWeakMirror)) {
+        stage = 'RESEARCH';
+        combo.push({ ...feedPick, useQty: 1, tokens: getBoostTokenCost(feedPick.id) });
+        summary = feedBeatsWeakMirror
+          ? `הפעל ${feedPick.name} (עדיף על Soul Mirror ×${fmt(mirrorMult)})`
+          : `הפעל ${feedPick.name} להשלמת מחקרים`;
+        detail = `הכנסה צפויה ~${fmt(estFeedCash)} באוכלוסייה של ${fmt(cPhys.estPopNow)} — הרץ תרנגולות עם סט הכנסות פעילה וקנה מחקרים עם Puzzle Cube.`;
+      } else if (waitShortForBoost) {
+        stage = 'RESEARCH';
+        summary = `המתן ~${Math.max(1, Math.round(nextActiveWaitMins))} דק׳ למחקר הבא (חבל לבזבז בוסט)`;
+        detail = `ההמתנה קצרה (≤10 דק׳) — עדיף להישאר פעיל ולשמור ${mirrorPick ? mirrorPick.name : feedPick.name} למחקרים כבדים יותר.`;
+      } else {
+        stage = 'WAIT_POP';
+        const bName = mirrorPick ? mirrorPick.name : feedPick.name;
+        summary = `המתן לגדילת לולים לפני ${bName} (הבוסט לא מכסה את המחקר הבא)`;
+        detail = `גם עם ${bName}${mirrorPick ? ` (×${fmt(mirrorMult)})` : ''} הפער למחקר הבא גדול מדי — עדיף לצאת לאופליין עם Chalice/Lunar (Calm ×${(1 + 0.1 * calmLv).toFixed(1)}) ולחזור כשהאוכלוסייה גדולה יותר.`;
+      }
     } else if (popTooLowForMirror && !best10xFree && canSpend100xEarly && !fastActiveProgress) {
       // Low pop, no free 10x, spare 100x -> boost population BEFORE another Soul Mirror
       stage = 'WAIT_POP';
