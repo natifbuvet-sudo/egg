@@ -28,6 +28,51 @@ export function getActiveBoostsWithLiveRemaining(farm, backup, nowSec = Date.now
     .filter(ab => ab.id && ab.timeRemaining > 0);
 }
 
+
+export function estimateOfflinePopulationGain(awaySec, ihrOfflinePerMin, activeBoostsAtSnap = []) {
+  const durSec = Math.max(0, Number(awaySec) || 0);
+  const ihrMin = Math.max(0, Number(ihrOfflinePerMin) || 0);
+  if (durSec <= 0 || ihrMin <= 0) return 0;
+
+  const hBoosts = [];
+  for (const ab of (activeBoostsAtSnap || [])) {
+    const id = String(ab?.boostId || ab?.id || '');
+    const rem = Number(ab?.timeRemaining || 0);
+    if (!id || !(rem > 0)) continue;
+    const isOr = id.includes('orange'), isPu = id.includes('purple'), isBig = id.includes('big');
+    if (id.startsWith('tachyon')) {
+      hBoosts.push({ kind: 'tachyon', power: isOr ? 1000 : isPu ? 100 : 10, endSec: Math.min(durSec, rem) });
+    } else if (id.startsWith('boost_beacon') || id.startsWith('boost_')) {
+      hBoosts.push({ kind: 'beacon', power: isOr ? 50 : (isPu ? 10 : (isBig ? 5 : 2)), endSec: Math.min(durSec, rem) });
+    }
+  }
+
+  if (!hBoosts.length) {
+    return (durSec / 60) * ihrMin;
+  }
+
+  const cuts = new Set([0, durSec]);
+  for (const hb of hBoosts) cuts.add(hb.endSec);
+  const pts = Array.from(cuts).sort((a, b) => a - b);
+
+  let gain = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const t0 = pts[i], t1 = pts[i + 1];
+    const dtMin = (t1 - t0) / 60;
+    if (dtMin <= 0) continue;
+    let tachSum = 0, beacSum = 0;
+    for (const hb of hBoosts) {
+      if (hb.endSec > t0) {
+        if (hb.kind === 'tachyon') tachSum += hb.power;
+        else beacSum += hb.power;
+      }
+    }
+    const mult = (tachSum > 0 ? tachSum : 1) * (beacSum > 0 ? beacSum : 1);
+    gain += dtMin * ihrMin * mult;
+  }
+  return gain;
+}
+
 export function isGussetUseful(habPct, threshold = 80) {
   const pct = Number(habPct);
   return Number.isFinite(pct) && pct >= threshold;
@@ -445,7 +490,6 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
       }
     }
   }
-  const habPct = maxCap > 0 ? Math.min(100, (pop / maxCap) * 100) : 0;
 
   // IHR & Silos & Offline Population Estimate
   const activeHabs = Math.max(1, 4 - emptyHabSlots);
@@ -463,8 +507,10 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   const nowSec = Date.now() / 1000;
   const refTime = Number(farm.lastStepTime || backup.approxTime || 0);
   const backupAgeSec = refTime > 1e9 ? Math.max(0, nowSec - refTime) : 0;
-  const awayMins = Math.min(maxSiloMins, backupAgeSec / 60);
-  const estPopNow = Math.min(maxCap, Math.floor(pop + awayMins * ihrOfflinePerMin));
+  const awaySec = Math.min(maxSiloMins * 60, backupAgeSec);
+  const offlinePopGain = estimateOfflinePopulationGain(awaySec, ihrOfflinePerMin, farm.activeBoosts);
+  const estPopNow = Math.min(maxCap, Math.floor(pop + offlinePopGain));
+  const habPct = maxCap > 0 ? Math.min(100, (estPopNow / maxCap) * 100) : 0;
   const minsToFullHabs = estPopNow < maxCap && ihrOfflinePerMin > 0 ? (maxCap - estPopNow) / ihrOfflinePerMin : 0;
 
   // Laying Rate
