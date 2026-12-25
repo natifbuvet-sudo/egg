@@ -921,7 +921,6 @@ export function recommendActiveContract(activeList = [], opts = {}) {
     const cp = c.physics || null;
     const rp = c.researchPlan || null;
     const lc = c.liveCoop || null;
-    const manualOffline = !!c.artSet?.manualOffline;
     const affCount = rp?.affordableList?.length || 0;
     const minWait = rp ? getMinNextResearchWait(rp) : Infinity;
     const fastRes = rp ? hasFastResearch(rp) : false;
@@ -940,12 +939,7 @@ export function recommendActiveContract(activeList = [], opts = {}) {
     let label = 'אפשר באופליין';
     let reason = 'אין פעולה דחופה כרגע — השאר באופליין וחזור למחקרים או טוקנים.';
 
-    if (manualOffline) {
-      score = -200 + tie;
-      mode = 'OFFLINE';
-      label = 'אופליין (ידני)';
-      reason = 'סימנת ידנית מצב אופליין לחוזה הזה.';
-    } else if (bp.stage === 'ACTIVE_EARNINGS_BOOST') {
+    if (bp.stage === 'ACTIVE_EARNINGS_BOOST') {
       score = 1000 + tie;
       mode = 'ACTIVE';
       label = 'להיות פעיל כאן עכשיו';
