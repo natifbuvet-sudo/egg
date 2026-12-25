@@ -335,7 +335,7 @@ export function renderTabContracts(plan) {
     if (!!a.waitingCoop !== !!b.waitingCoop) return a.waitingCoop ? 1 : -1;
     if (a.id === pinnedCid && b.id !== pinnedCid) return -1;
     if (b.id === pinnedCid && a.id !== pinnedCid) return 1;
-    return 0;
+    return (b.focus?.score ?? -999) - (a.focus?.score ?? -999);
   });
   const activeWorkCount = orderedActive.filter(x => !x.waitingCoop).length;
 
@@ -419,13 +419,16 @@ export function renderTabContracts(plan) {
         const coBtn = !c.waitingCoop
           ? `<button type="button" class="btn-sm btn-ghost btn-icon btn-contract-offline" data-cid="${esc(c.id)}" aria-label="${co ? 'חוזה באופליין (לחץ למעבר לאונליין)' : 'חוזה באונליין (לחץ למעבר לאופליין)'}" aria-pressed="${co ? 'true' : 'false'}" title="${co ? 'חוזה באופליין — לחץ לחזור לאונליין' : 'חוזה באונליין — לחץ למצב אופליין'}" style="${co ? 'border-color:var(--acc);color:#b8cbff;background:#1e2a4a;' : ''}">${co ? '🌙' : '☀️'}</button>`
           : '';
+        const fBadge = (!c.waitingCoop && c.focus && (activeWorkCount > 1 || c.focus.mode === 'OFFLINE'))
+          ? `<span class="badge ${c.focus.mode === 'FIX_NOW' ? 'y' : c.focus.mode === 'OFFLINE' ? '' : c.focus.isPrimary ? 'ok' : 'acc'}" style="${c.focus.mode === 'OFFLINE' ? 'opacity:.82;' : ''}">${c.focus.isPrimary ? '🎯 ' : c.focus.mode === 'OFFLINE' ? '🌙 ' : c.focus.mode === 'FIX_NOW' ? '⚠ ' : ''}${esc(c.focus.label)}</span>`
+          : '';
         const pinBtn = activeWorkCount > 1
           ? `<button type="button" class="btn btn-sm btn-ghost btn-pin-contract" data-cid="${esc(c.id)}" style="${isPinned ? 'border-color:var(--acc);color:#b8cbff;background:#1e2a4a;' : ''}">${isPinned ? '📌 עובד עליו עכשיו' : '📌 הצמד לראש'}</button>`
           : '';
         return `
-          <div class="item-box" style="${isPinned ? 'border-color:var(--acc);' : ''}">
+          <div class="item-box" style="${isPinned || (c.focus?.isPrimary && activeWorkCount > 1) ? 'border-color:var(--acc);' : ''}">
             <div class="item-top">
-              <b>${esc(c.name)} <span class="badge">${esc(c.grade || '?')}</span></b>
+              <b>${esc(c.name)} <span class="badge">${esc(c.grade || '?')}</span> ${fBadge}</b>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 ${coBtn}
                 ${pinBtn}
@@ -513,6 +516,18 @@ export function renderTabContracts(plan) {
         ${barHtml(seasPct, '', true)}
       </div>
     </div>
+
+    ${(() => {
+      const fp = cData.focusPlan;
+      if (!fp || fp.recommendedAction === 'NONE') return '';
+      if (activeWorkCount < 2 && fp.recommendedAction !== 'LEAVE_ALL_OFFLINE') return '';
+      const cls = fp.recommendedAction === 'LEAVE_ALL_OFFLINE' ? 'warn' : 'do';
+      const icon = fp.recommendedAction === 'LEAVE_ALL_OFFLINE' ? '🌙' : '🎯';
+      return `<div class="banner ${cls}" style="margin:0 0 9px; padding:8px 10px;">
+        <b>${icon} ${esc(fp.headline)}</b>
+        <small>${esc(fp.detail)}</small>
+      </div>`;
+    })()}
 
     <div class="card">
       <h3>חוזים פעילים (${cData.activeList.length})</h3>

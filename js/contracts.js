@@ -675,6 +675,7 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
       totGoals,
       waitingCoop,
       pointsOnly,
+      seasonId: c.contract?.seasonId || k?.seasonId || '',
       hasPE: rew.hasPE,
       rewardsText: rew.text,
       physics: cPhys,
@@ -875,7 +876,14 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
   if (bestReplay) bestReplay.isBestReplay = true;
 
 
+  const focusPlan = recommendActiveContract(activeList, { calmLv: elv.int_hatch_calm || 0 });
+  const focusById = Object.fromEntries(focusPlan.ranked.map(x => [x.id, x]));
+  for (const c of activeList) {
+    if (!c.waitingCoop && focusById[c.id]) c.focus = focusById[c.id];
+  }
+
   return {
+    focusPlan,
     slots: { maxSlots, slotsUsed, slotsFree, reserveNeeded, dropImminent, ...sched },
     seasonal: {
       seasonName: season?.name || seasonId,
@@ -887,5 +895,174 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
     },
     activeList,
     availList
+  };
+}
+
+
+// --- Multi-Contract Focus Recommender (Active vs Offline / Calm) ---
+export function recommendActiveContract(activeList = [], opts = {}) {
+  const calmLv = Number(opts.calmLv || 0);
+  const calmMultStr = calmLv > 0 ? `×${(1 + 0.1 * calmLv).toFixed(1)}` : '';
+  const live = activeList.filter(c => c && !c.waitingCoop);
+
+  if (!live.length) {
+    return {
+      recommendedAction: 'NONE',
+      primaryId: null,
+      primaryName: '',
+      headline: '',
+      detail: '',
+      ranked: []
+    };
+  }
+
+  const ranked = live.map(c => {
+    const bp = c.boostPlan || {};
+    const cp = c.physics || null;
+    const rp = c.researchPlan || null;
+    const lc = c.liveCoop || null;
+    const manualOffline = !!c.artSet?.manualOffline;
+    const affCount = rp?.affordableList?.length || 0;
+    const minWait = rp ? getMinNextResearchWait(rp) : Infinity;
+    const fastRes = rp ? hasFastResearch(rp) : false;
+    const hasMirrorOrFeedCombo = bp.stage === 'RESEARCH' && Array.isArray(bp.combo) && bp.combo.some(x => x.cat === 'mirror' || x.cat === 'feed');
+    const offlineBeatsActive = !!(cp && cp.lunarMult > cp.maxRCB && !fastRes);
+
+    // Tie-breakers (keep small so they never override major state buckets)
+    let tie = 0;
+    if (c.hasPE) tie += 25;
+    if (!c.pointsOnly && c.seasonId) tie += 15;
+    else if (!c.pointsOnly) tie += 8;
+    if ((lc?.pctDone || 0) >= 75) tie += 10;
+
+    let score = 0;
+    let mode = 'OFFLINE';
+    let label = 'אפשר באופליין';
+    let reason = 'אין פעולה דחופה כרגע — השאר באופליין וחזור למחקרים או טוקנים.';
+
+    if (manualOffline) {
+      score = -200 + tie;
+      mode = 'OFFLINE';
+      label = 'אופליין (ידני)';
+      reason = 'סימנת ידנית מצב אופליין לחוזה הזה.';
+    } else if (bp.stage === 'ACTIVE_EARNINGS_BOOST') {
+      score = 1000 + tie;
+      mode = 'ACTIVE';
+      label = 'להיות פעיל כאן עכשיו';
+      reason = 'בוסט הכנסות פעיל — הרצת תרנגולות מכפילה את הכסף והמחקרים (אל תצא!).';
+    } else if (bp.stage === 'ACTIVE_HATCHERY_BOOST') {
+      if (cp?.shipBottleneck) {
+        score = 750 + tie;
+        mode = 'FIX_NOW';
+        label = 'תקן משלוחים וצא';
+        reason = `משלוחים ב-${cp.rawShipUtilPct.toFixed(0)}% בזמן בוסט בקיעה — הרחב רכבים וצא מיד ל-Calm.`;
+      } else {
+        score = -100 + tie;
+        mode = 'OFFLINE';
+        label = 'להשאיר באופליין (Calm)';
+        reason = `בוסט בקיעה פעיל — צא מחוות החוזה כדי לנצל Calm${calmMultStr ? ' (' + calmMultStr + ')' : ''}.`;
+      }
+    } else if (!c.coop) {
+      score = 850 + tie;
+      mode = 'JOIN_COOP';
+      label = 'הצטרף לקו-אופ';
+      reason = 'עדיין ללא קו-אופ — הצטרף לקבוצה פעילה כדי לא לבזבז זמן.';
+    } else if (cp && (cp.shipBottleneck || cp.rawShipUtilPct >= 95)) {
+      score = 780 + Math.min(40, (cp.rawShipUtilPct || 0) * 0.3) + tie;
+      mode = 'FIX_NOW';
+      label = 'תקן משלוחים דחוף';
+      reason = `משלוחים ב-${cp.rawShipUtilPct.toFixed(0)}% — ביצים הולכות לאיבוד עד שתרחיב רכבים או מחקר.`;
+    } else if ((bp.unclaimedTokens || 0) > 0) {
+      score = 620 + Math.min(50, bp.unclaimedTokens * 10) + tie;
+      mode = 'ACTIVE';
+      label = 'אסוף טוקנים';
+      reason = `ממתינים ${bp.unclaimedTokens} טוקנים לאיסוף בחווה.`;
+    } else if (affCount > 0) {
+      score = 520 + Math.min(40, affCount * 5) + tie;
+      mode = 'ACTIVE';
+      label = 'פעיל — מחקר זמין';
+      reason = `${affCount} מחקרים זמינים עכשיו — הרץ תרנגולות וקנה עם Puzzle Cube.`;
+    } else if (fastRes && isFinite(minWait)) {
+      score = 420 + Math.max(0, (5 - minWait) * 10) + tie;
+      mode = 'ACTIVE';
+      label = 'פעיל — התקדמות מהירה';
+      reason = `המחקר הבא נפתח בעוד ~${Math.max(1, Math.round(minWait))} דק׳ — שווה להישאר בחווה.`;
+    } else if (hasMirrorOrFeedCombo) {
+      const names = bp.combo.map(x => x.name).join(' + ');
+      score = 380 + tie;
+      mode = 'ACTIVE';
+      label = 'פעיל — בוסט מחקר זמין';
+      reason = `מוכן להפעיל ${names} — בצע אונליין עם סט הכנסות.`;
+    } else if (!cp) {
+      score = 250 + tie;
+      mode = 'ACTIVE';
+      label = 'היכנס לסנכרון';
+      reason = 'היכנס לחוות החוזה פעם אחת במשחק כדי לסנכרן מחקר ובוסטים.';
+    } else if (cp.habPct >= 80) {
+      score = 40 + tie;
+      mode = 'OFFLINE';
+      label = 'להשאיר באופליין (ייצור)';
+      reason = `הלולים ב-${cp.habPct.toFixed(0)}% ואין מחקר מהיר — עדיף באופליין עם סט ייצור/Deflector.`;
+    } else if (bp.stage === 'WAIT_POP' || offlineBeatsActive) {
+      score = -20 + tie;
+      mode = 'OFFLINE';
+      label = 'להשאיר באופליין (Calm)';
+      reason = `ללא מחקר מהיר כרגע — עדיף לצאת לאופליין עם Chalice/Lunar ולתת ל-Calm${calmMultStr ? ' (' + calmMultStr + ')' : ''} לעבוד.`;
+    } else {
+      score = 100 + tie;
+      mode = 'OFFLINE';
+      label = 'אפשר באופליין';
+      reason = 'אין פעולה דחופה כרגע — השאר באופליין וחזור למחקרים או טוקנים.';
+    }
+
+    return {
+      id: c.id,
+      name: c.name,
+      mode,
+      score: Math.round(score),
+      label,
+      reason,
+      isPrimary: false
+    };
+  });
+
+  ranked.sort((a, b) => b.score - a.score);
+  const top = ranked[0];
+  const wantsActive = top && top.mode !== 'OFFLINE';
+  let recommendedAction = 'LEAVE_ALL_OFFLINE';
+  let primaryId = null;
+  let primaryName = '';
+  let headline = '';
+  let detail = '';
+
+  if (!wantsActive) {
+    recommendedAction = 'LEAVE_ALL_OFFLINE';
+    headline = ranked.length > 1
+      ? 'השאר את כל החוזים באופליין כרגע'
+      : `צא מ-${top.name} לאופליין כרגע`;
+    detail = ranked.length > 1
+      ? 'אין כרגע חוזה שדורש פעילות מיידית — עבוד בחווה הראשית או סגור את האפליקציה לניצול Calm.'
+      : top.reason;
+  } else {
+    top.isPrimary = true;
+    primaryId = top.id;
+    primaryName = top.name;
+    recommendedAction = ranked.length > 1 ? 'STAY_CONTRACT' : 'SINGLE';
+    const othersOffline = ranked.slice(1).filter(x => x.mode === 'OFFLINE');
+    headline = ranked.length > 1
+      ? `מומלץ עכשיו להיות ב-${top.name}`
+      : top.label;
+    detail = ranked.length > 1
+      ? `${top.reason}${othersOffline.length ? ` • שאר החוזים יכולים להישאר באופליין (${othersOffline.map(x => x.name).join(', ')}).` : ''}`
+      : top.reason;
+  }
+
+  return {
+    recommendedAction,
+    primaryId,
+    primaryName,
+    headline,
+    detail,
+    ranked
   };
 }

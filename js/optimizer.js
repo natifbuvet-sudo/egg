@@ -582,14 +582,29 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     });
   }
 
-  // Active running contracts
+  // Active running contracts (aligned with focusPlan active-vs-offline recommendation)
+  const fpPrimaryId = contracts.focusPlan?.primaryId || null;
   for (const c of contracts.activeList) {
     if (c.waitingCoop) continue;
+    const fMode = c.focus?.mode || '';
+    const isPrimary = !!(fpPrimaryId && c.id === fpPrimaryId);
+    const cPrio = c.boostPlan?.stage === 'ACTIVE_EARNINGS_BOOST'
+      ? 8
+      : c.physics?.shipBottleneck
+        ? 13
+        : (isPrimary && fMode !== 'OFFLINE')
+          ? 16
+          : fMode === 'OFFLINE'
+            ? 32
+            : (c.hasPE ? 20 : 26);
+    const tag = (contracts.activeList.filter(x => !x.waitingCoop).length > 1 && c.focus?.label)
+      ? ` [${c.focus.label}]`
+      : '';
     actions.push({
-      prio: c.physics?.shipBottleneck ? 15 : (c.hasPE ? 20 : 26),
+      prio: cPrio,
       sec: 'contracts',
-      title: `חוזה ${c.name}: ${c.nextStep}`,
-      detail: `יעדים: ${c.achieved}/${c.totGoals}${c.liveCoop ? ` • קבוצה ${c.liveCoop.pctDone.toFixed(0)}%` : ''}`
+      title: `חוזה ${c.name}${tag}: ${c.nextStep}`,
+      detail: `יעדים: ${c.achieved}/${c.totGoals}${c.liveCoop ? ` • קבוצה ${c.liveCoop.pctDone.toFixed(0)}%` : ''}${c.focus?.reason && isPrimary ? ` • ${c.focus.reason}` : ''}`
     });
   }
 
