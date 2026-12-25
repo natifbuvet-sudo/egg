@@ -183,17 +183,6 @@ function clearContractOfflineOverrides() {
   try { localStorage.removeItem('egg_v2_contract_offline'); } catch (_) {}
 }
 
-function getPinnedContract() {
-  try { return localStorage.getItem('egg_v2_pinned_contract') || ''; } catch (_) { return ''; }
-}
-
-function setPinnedContract(cid) {
-  try {
-    if (cid) localStorage.setItem('egg_v2_pinned_contract', cid);
-    else localStorage.removeItem('egg_v2_pinned_contract');
-  } catch (_) {}
-}
-
 function getSavedTab() {
   try {
     const t = localStorage.getItem('egg_v2_tab') || 'home';
@@ -341,11 +330,8 @@ export function renderTabContracts(plan) {
   const seasTarget = seas.earnedCS >= seas.peTargetCS ? seas.maxTargetCS : seas.peTargetCS;
   const seasPct = Math.min(100, (seas.earnedCS / Math.max(1, seasTarget)) * 100);
 
-  const pinnedCid = getPinnedContract();
   const orderedActive = [...cData.activeList].sort((a, b) => {
     if (!!a.waitingCoop !== !!b.waitingCoop) return a.waitingCoop ? 1 : -1;
-    if (a.id === pinnedCid && b.id !== pinnedCid) return -1;
-    if (b.id === pinnedCid && a.id !== pinnedCid) return 1;
     return (b.focus?.score ?? -999) - (a.focus?.score ?? -999);
   });
   const activeWorkCount = orderedActive.filter(x => !x.waitingCoop).length;
@@ -362,7 +348,6 @@ export function renderTabContracts(plan) {
             </div>
           `;
         }
-        const isPinned = c.id === pinnedCid;
         const manMods = getManualContractMods()[c.id] || {};
         const manShip = manMods.SHIPPING_CAPACITY ?? 1;
         const manRes = manMods.RESEARCH_COST ?? 1;
@@ -435,16 +420,12 @@ export function renderTabContracts(plan) {
         const fBadge = (!c.waitingCoop && c.focus && (activeWorkCount > 1 || c.focus.mode === 'OFFLINE'))
           ? `<span class="badge ${c.focus.mode === 'FIX_NOW' ? 'y' : c.focus.mode === 'OFFLINE' ? '' : c.focus.isPrimary ? 'ok' : 'acc'}" style="${c.focus.mode === 'OFFLINE' ? 'opacity:.82;' : ''}">${c.focus.isPrimary ? '🎯 ' : c.focus.mode === 'OFFLINE' ? '🌙 ' : c.focus.mode === 'FIX_NOW' ? '⚠ ' : ''}${esc(c.focus.label)}</span>`
           : '';
-        const pinBtn = activeWorkCount > 1
-          ? `<button type="button" class="btn btn-sm btn-ghost btn-pin-contract" data-cid="${esc(c.id)}" style="${isPinned ? 'border-color:var(--acc);color:#b8cbff;background:#1e2a4a;' : ''}">${isPinned ? '📌 עובד עליו עכשיו' : '📌 הצמד לראש'}</button>`
-          : '';
         return `
-          <div class="item-box" style="${isPinned || (c.focus?.isPrimary && activeWorkCount > 1) ? 'border-color:var(--acc);' : ''}">
+          <div class="item-box" style="${c.focus?.isPrimary && activeWorkCount > 1 ? 'border-color:var(--acc);' : ''}">
             <div class="item-top">
               <b>${esc(c.name)} <span class="badge">${esc(c.grade || '?')}</span> ${fBadge}</b>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 ${coBtn}
-                ${pinBtn}
                 <span class="badge ${c.waitingCoop ? 'ok' : c.hasPE ? 'y' : ''}">${c.waitingCoop ? 'ממתין לסגירה' : `${c.achieved}/${c.totGoals} יעדים`}</span>
               </div>
             </div>
@@ -740,7 +721,6 @@ function captureFocusKey() {
   if (!ae || !appEl || !appEl.contains(ae)) return null;
   if (ae.id) return { type: 'id', val: ae.id };
   if (ae.dataset?.tab) return { type: 'tab', val: ae.dataset.tab };
-  if (ae.dataset?.cid && ae.classList.contains('btn-pin-contract')) return { type: 'pin', val: ae.dataset.cid };
   if (ae.dataset?.cid && ae.classList.contains('hide-replay')) return { type: 'hide', val: ae.dataset.cid };
   if (ae.classList.contains('btn-home-offline')) return { type: 'offline', val: '1' };
   if (ae.dataset?.cid && ae.classList.contains('btn-contract-offline')) return { type: 'coff', val: ae.dataset.cid };
@@ -757,7 +737,6 @@ function restoreFocusKey(fk) {
   let target = null;
   if (fk.type === 'id') target = $(fk.val);
   else if (fk.type === 'tab') target = appEl.querySelector(`.tab[data-tab="${CSS.escape(fk.val)}"]`);
-  else if (fk.type === 'pin') target = appEl.querySelector(`.btn-pin-contract[data-cid="${CSS.escape(fk.val)}"]`);
   else if (fk.type === 'hide') target = appEl.querySelector(`.hide-replay[data-cid="${CSS.escape(fk.val)}"]`);
   else if (fk.type === 'offline') target = appEl.querySelector('.btn-home-offline');
   else if (fk.type === 'coff') target = appEl.querySelector(`.btn-contract-offline[data-cid="${CSS.escape(fk.val)}"]`);
@@ -877,14 +856,6 @@ function renderAll(state) {
       }
       for (const b2 of $('app').querySelectorAll('.tab')) { b2.classList.toggle('active', b2 === btn); b2.setAttribute('aria-selected', String(b2 === btn)); }
       for (const pn of $('app').querySelectorAll('.pane')) pn.classList.toggle('active', pn.id === `pane-${activeTab}`);
-    };
-  }
-
-  for (const btn of $('app').querySelectorAll('.btn-pin-contract')) {
-    btn.onclick = () => {
-      const cid = btn.dataset.cid;
-      setPinnedContract(getPinnedContract() === cid ? '' : cid);
-      if (lastState) renderAll(lastState);
     };
   }
 
