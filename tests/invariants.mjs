@@ -1,3 +1,4 @@
+import { calcBestVehicleOption } from '../js/farmMath.js';
 import { estimateOfflinePopulationGain } from '../js/farmMath.js';
 import { recommendActiveContract } from '../js/contracts.js';
 import assert from 'node:assert/strict';
@@ -8,7 +9,7 @@ import { getBoostTokenCost, analyzeContracts } from '../js/contracts.js';
 import { buildOptimalNextSteps } from '../js/optimizer.js';
 import { onRequestOptions } from '../functions/proxy.js';
 import { normalizeEid } from '../js/api.js';
-import { planCommonResearch, planEpicAndGE, getMinNextResearchWait, hasFastResearch } from '../js/research.js';
+import { planCommonResearch, planInfrastructure, planEpicAndGE, getMinNextResearchWait, hasFastResearch } from '../js/research.js';
 import { getNextContractRelease } from '../js/contracts.js';
 import { calcVirtueShiftSECost } from '../js/optimizer.js';
 import { renderTabHome, renderTabContracts, renderTabShipsArt, renderTabEconomy } from '../js/ui.js';
@@ -932,6 +933,55 @@ await test('calcFarmPhysics derives habPct from estPopNow including offline boos
   assert.ok(phys.estPopNow > 100000, 'estPopNow should grow during offline Tachyon');
   const expectedPct = Math.min(100, (phys.estPopNow / phys.maxCap) * 100);
   assert.ok(Math.abs(phys.habPct - expectedPct) < 0.001, `habPct (${phys.habPct}) must match estPopNow/maxCap (${expectedPct})`);
+});
+
+
+
+// 42. calcBestVehicleOption gives exact vehicle name, count, and cost; planInfrastructure displays it
+await test('calcBestVehicleOption recommends exact vehicle type/count and planInfrastructure uses it', () => {
+  const vp = calcBestVehicleOption(
+    { vehicles: [10] },
+    { cash: 1e30, vehCostMods: 1, shipCapPerMin: 1e6, layRatePerMin: 2.5e6, unusedVehSlots: 4 },
+    { game: { hyperloopStation: false } },
+    {}
+  );
+  assert.ok(vp && vp.type === 'BUY', 'Expected BUY recommendation');
+  assert.ok(vp.count >= 1 && vp.count <= 4);
+  assert.ok(vp.name && vp.label.includes(vp.name), `Expected vehicle name in label, got: ${vp.label}`);
+  const alerts = planInfrastructure({ shipBottleneck: true, rawShipUtilPct: 110, unusedVehSlots: 4, hasHoverVeh: true, vehPlan: vp, emptyHabSlots: 0, cash: 1e30, isVirt: false, minsToFullHabs: 0, maxSiloMins: 120, habPct: 50, estPopNow: 1e6, silosOwned: 2, maxPossibleSilos: 2 });
+  assert.ok(alerts[0].detail.includes(vp.name), `Alert should include exact vehicle name: ${alerts[0].detail}`);
+});
+
+
+// 43. planCommonResearch suppresses shipping_capacity research when affordable vehicles give better ROI
+await test('planCommonResearch skips shipping_capacity research when affordable vehicles are cheaper per cap', () => {
+  const resDef = [
+    { id: 'leaf_shipping', name: 'Leafspring Shipping', type: 'common', tier: 1, categories: 'shipping_capacity', levels: 5, prices: [1e10, 2e10, 4e10, 8e10, 16e10], per_level: 0.1 },
+    { id: 'egg_val', name: 'Nutritional Supplements', type: 'common', tier: 1, categories: 'egg_value', levels: 5, prices: [1e10, 2e10, 4e10, 8e10, 16e10], per_level: 0.25 }
+  ];
+  const farm = { commonResearch: [] };
+  const basePhys = {
+    cash: 1.5e10,
+    shipBottleneck: true,
+    rawShipUtilPct: 105,
+    unusedVehSlots: 3,
+    shipCapPerMin: 1e7,
+    habPct: 50,
+    estPopNow: 1e7,
+    offlineMode: false,
+    lunarMult: 1,
+    maxRCB: 10,
+    isEnl: false,
+    isContract: true
+  };
+  // With a very cheap, full-coverage vehPlan -> should prefer egg_value over shipping_capacity
+  const planWithVeh = planCommonResearch(resDef, farm, {}, {
+    ...basePhys,
+    vehPlan: { type: 'BUY', count: 2, totalCost: 1e6, addedCapPerMin: 2e7, costPerCap: 0.05, covered: true, label: 'קנה 2× Quantum Transporter' }
+  }, {});
+  const boughtIdsWithVeh = planWithVeh.affordableList.map(x => x.r.id);
+  assert.ok(boughtIdsWithVeh.includes('egg_val'), 'Should buy egg_val when cheap vehicles cover shipping');
+  assert.ok(!boughtIdsWithVeh.includes('leaf_shipping'), 'Should NOT waste cash on shipping research when cheap vehicles cover it');
 });
 
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
