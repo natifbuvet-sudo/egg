@@ -827,4 +827,16 @@ await test('recommendActiveContract favors fast research over stalled WAIT_POP a
   assert.equal(fp.ranked.find(x => x.id === 'c3').mode, 'OFFLINE');
 });
 
+
+
+// 38. Manual offline toggle (🌙/☀️) must NOT override game-state focus recommendation
+await test('recommendActiveContract ignores manualOffline so recommendation reflects actual game state', () => {
+  const c1 = { id: 'c1', name: 'Urgent Ship', coop: 'x', artSet: { manualOffline: true }, boostPlan: { stage: 'PRODUCTION' }, physics: { habPct: 60, shipBottleneck: true, rawShipUtilPct: 105 }, researchPlan: { affordableList: [], nextList: [] } };
+  const c2 = { id: 'c2', name: 'Idle Prod', coop: 'y', artSet: { manualOffline: false }, boostPlan: { stage: 'PRODUCTION' }, physics: { habPct: 90, shipBottleneck: false, rawShipUtilPct: 40 }, researchPlan: { affordableList: [], nextList: [] } };
+  const fp = recommendActiveContract([c1, c2]);
+  assert.equal(fp.recommendedAction, 'STAY_CONTRACT');
+  assert.equal(fp.primaryId, 'c1', 'Manual offline toggle must not hide a shipping bottleneck or shift focus to an idle contract');
+  assert.equal(fp.ranked.find(x => x.id === 'c1').mode, 'FIX_NOW');
+});
+
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
