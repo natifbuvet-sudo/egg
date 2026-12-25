@@ -166,10 +166,21 @@ function setContractOffline(cid, val) {
   if (!cid) return;
   try {
     const m = getContractOfflineMap();
-    if (val) m[cid] = true;
-    else delete m[cid];
+    m[cid] = !!val;
     localStorage.setItem('egg_v2_contract_offline', JSON.stringify(m));
   } catch (_) {}
+}
+
+function setAllContractsOffline(cids) {
+  try {
+    const m = {};
+    for (const cid of cids) { if (cid) m[cid] = true; }
+    localStorage.setItem('egg_v2_contract_offline', JSON.stringify(m));
+  } catch (_) {}
+}
+
+function clearContractOfflineOverrides() {
+  try { localStorage.removeItem('egg_v2_contract_offline'); } catch (_) {}
 }
 
 function getPinnedContract() {
@@ -415,9 +426,11 @@ export function renderTabContracts(plan) {
           ? `<div style="margin-top:6px"><div class="sub" style="margin-bottom:2px"><b>מחקרים מומלצים בחוזה:</b></div>${renderResearchRows(cRes, 'אין כרגע מחקר משתלם בתקציב החוזה.', cNext, c.researchPlan?.totalSpent || 0)}</div>`
           : '';
 
-        const co = !!getContractOfflineMap()[c.id];
+        const co = (c.artSet && typeof c.artSet.effectiveOffline === 'boolean') ? c.artSet.effectiveOffline : !!getContractOfflineMap()[c.id];
+        const coAuto = c.artSet?.isAutoOffline !== false;
+        const coModeTxt = coAuto ? 'אוטומטי' : 'ידני';
         const coBtn = !c.waitingCoop
-          ? `<button type="button" class="btn-sm btn-ghost btn-icon btn-contract-offline" data-cid="${esc(c.id)}" aria-label="${co ? 'חוזה באופליין (לחץ למעבר לאונליין)' : 'חוזה באונליין (לחץ למעבר לאופליין)'}" aria-pressed="${co ? 'true' : 'false'}" title="${co ? 'חוזה באופליין — לחץ לחזור לאונליין' : 'חוזה באונליין — לחץ למצב אופליין'}" style="${co ? 'border-color:var(--acc);color:#b8cbff;background:#1e2a4a;' : ''}">${co ? '🌙' : '☀️'}</button>`
+          ? `<button type="button" class="btn-sm btn-ghost btn-icon btn-contract-offline" data-cid="${esc(c.id)}" aria-label="${co ? `חוזה באופליין (${coModeTxt}, לחץ למעבר לאונליין)` : `חוזה באונליין (${coModeTxt}, לחץ למעבר לאופליין)`}" aria-pressed="${co ? 'true' : 'false'}" title="${co ? `אופליין (${coModeTxt}) — לחץ למעבר לאונליין` : `אונליין (${coModeTxt}) — לחץ למעבר לאופליין`}" style="${co ? 'border-color:var(--acc);color:#b8cbff;background:#1e2a4a;' : ''}">${co ? '🌙' : '☀️'}</button>`
           : '';
         const fBadge = (!c.waitingCoop && c.focus && (activeWorkCount > 1 || c.focus.mode === 'OFFLINE'))
           ? `<span class="badge ${c.focus.mode === 'FIX_NOW' ? 'y' : c.focus.mode === 'OFFLINE' ? '' : c.focus.isPrimary ? 'ok' : 'acc'}" style="${c.focus.mode === 'OFFLINE' ? 'opacity:.82;' : ''}">${c.focus.isPrimary ? '🎯 ' : c.focus.mode === 'OFFLINE' ? '🌙 ' : c.focus.mode === 'FIX_NOW' ? '⚠ ' : ''}${esc(c.focus.label)}</span>`
@@ -523,9 +536,17 @@ export function renderTabContracts(plan) {
       if (activeWorkCount < 2 && fp.recommendedAction !== 'LEAVE_ALL_OFFLINE') return '';
       const cls = fp.recommendedAction === 'LEAVE_ALL_OFFLINE' ? 'warn' : 'do';
       const icon = fp.recommendedAction === 'LEAVE_ALL_OFFLINE' ? '🌙' : '🎯';
-      return `<div class="banner ${cls}" style="margin:0 0 9px; padding:8px 10px;">
-        <b>${icon} ${esc(fp.headline)}</b>
-        <small>${esc(fp.detail)}</small>
+      const hasManual = Object.keys(getContractOfflineMap()).length > 0;
+      const liveIdsAttr = orderedActive.filter(x => !x.waitingCoop).map(x => x.id).join(',');
+      return `<div class="banner ${cls}" style="margin:0 0 9px; padding:8px 10px; display:flex; justify-content:space-between; align-items:flex-start; gap:8px; flex-wrap:wrap;">
+        <div style="flex:1; min-width:180px;">
+          <b>${icon} ${esc(fp.headline)}</b>
+          <small>${esc(fp.detail)}</small>
+        </div>
+        <div style="display:flex; gap:5px; align-items:center; flex-shrink:0;">
+          <button type="button" class="btn-sm btn-ghost btn-contracts-all-offline" data-cids="${esc(liveIdsAttr)}" title="סמן את כל החוזים כאופליין (למשל כשיוצאים מהמשחק)">🌙 הכל אופליין</button>
+          ${hasManual ? `<button type="button" class="btn-sm btn-ghost btn-contracts-auto-mode" title="חזור למצב אוטומטי לפי ההמלצה">↺ אוטומטי</button>` : ''}
+        </div>
       </div>`;
     })()}
 
@@ -877,8 +898,24 @@ function renderAll(state) {
   for (const btn of $('app').querySelectorAll('.btn-contract-offline')) {
     btn.onclick = () => {
       const cid = btn.dataset.cid;
-      const cur = !!getContractOfflineMap()[cid];
+      const cur = btn.getAttribute('aria-pressed') === 'true';
       setContractOffline(cid, !cur);
+      if (lastState) renderAll(lastState);
+    };
+  }
+
+  for (const btn of $('app').querySelectorAll('.btn-contracts-all-offline')) {
+    btn.onclick = () => {
+      const cids = (btn.dataset.cids || '').split(',').filter(Boolean);
+      setAllContractsOffline(cids);
+      setHomeOffline(true);
+      if (lastState) renderAll(lastState);
+    };
+  }
+
+  for (const btn of $('app').querySelectorAll('.btn-contracts-auto-mode')) {
+    btn.onclick = () => {
+      clearContractOfflineOverrides();
       if (lastState) renderAll(lastState);
     };
   }

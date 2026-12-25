@@ -632,7 +632,8 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
       }) : [];
       const eqSig = equipped.map(x => `${x.rawName}:${x.score}`).sort().join('|');
       const recSig = recommended.map(x => `${x.rawName}:${x.score}`).sort().join('|');
-      artSet = { stage: artStage, isEarnBoost, manualOffline, equipped, recommended, needsChange: !!(recommended.length && eqSig !== recSig) };
+      const hasManualOffline = Object.prototype.hasOwnProperty.call(contractOffline || {}, cid) && typeof contractOffline[cid] === 'boolean';
+      artSet = { stage: artStage, activeStage: (cPhys.habPct >= 80 ? 'prod' : (isLeavingWithTachyon ? 'ihr' : (boostPlan?.stage === 'RESEARCH' || boostPlan?.stage === 'ACTIVE_EARNINGS_BOOST' || (!hasIhrArt && cPhys.habPct < 80)) ? 'research' : 'prod')), isEarnBoost, manualOffline, hasManualOffline, effectiveOffline: manualOffline, isAutoOffline: !hasManualOffline, equipped, recommended, needsChange: !!(recommended.length && eqSig !== recSig) };
 
       if (!c.coopIdentifier) nextStep = 'הצטרף לקו-אופ דרך קוד קבוצה פעילה (Discord / Reddit)';
       else if (boostPlan.stage === 'ACTIVE_HATCHERY_BOOST' || boostPlan.stage === 'ACTIVE_EARNINGS_BOOST') nextStep = boostPlan.summary;
@@ -879,7 +880,28 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
   const focusPlan = recommendActiveContract(activeList, { calmLv: elv.int_hatch_calm || 0 });
   const focusById = Object.fromEntries(focusPlan.ranked.map(x => [x.id, x]));
   for (const c of activeList) {
-    if (!c.waitingCoop && focusById[c.id]) c.focus = focusById[c.id];
+    if (c.waitingCoop || !focusById[c.id]) continue;
+    c.focus = focusById[c.id];
+    if (c.artSet && c.physics) {
+      const autoOff = c.focus.mode === 'OFFLINE' || !!(focusPlan.primaryId && c.id !== focusPlan.primaryId);
+      const effOff = c.artSet.hasManualOffline ? !!c.artSet.manualOffline : autoOff;
+      c.artSet.effectiveOffline = effOff;
+      c.artSet.isAutoOffline = !c.artSet.hasManualOffline;
+      const desiredStage = effOff ? (c.physics.habPct < 80 ? 'ihr' : 'prod') : (c.artSet.activeStage || c.artSet.stage);
+      if (desiredStage !== c.artSet.stage) {
+        c.artSet.stage = desiredStage;
+        const rec = art?.getContractSetFor ? art.getContractSetFor(c.id, desiredStage, c.physics.baseMaxRCB, {
+          eggBasePerSec: c.physics.eggActiveBasePerSec || 0,
+          droneBasePerSec: c.physics.droneCashBasePerSec || 0,
+          isEarnBoost: c.artSet.isEarnBoost,
+          habPct: c.physics.habPct || 0
+        }) : [];
+        const eqSig = (c.artSet.equipped || []).map(x => `${x.rawName}:${x.score}`).sort().join('|');
+        const recSig = rec.map(x => `${x.rawName}:${x.score}`).sort().join('|');
+        c.artSet.recommended = rec;
+        c.artSet.needsChange = !!(rec.length && eqSig !== recSig);
+      }
+    }
   }
 
   return {
