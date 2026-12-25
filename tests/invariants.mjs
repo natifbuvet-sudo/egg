@@ -656,7 +656,7 @@ await test('contractOffline toggle forces offline ihr stage per contract indepen
     }
   };
   const art = analyzeArtifacts(st.backup, st.researches, st.backup.farms[0], { activeIncomePerSec: 1e30, eggActivePerSec: 1e30, droneCashRealisticBasePerSec: 1e30, baseMaxRCB: 70, maxRCB: 70, lunarMult: 50, offlineMode: false, isEnl: false });
-  const res = analyzeContracts(st, art, { eggValue: 1, layRate: 1, shippingCap: 1, habCap: 1, ihr: 1 }, { isVirt: false }, { 'c-moon': true });
+  const res = analyzeContracts(st, art, { eggValue: 1, layRate: 1, shippingCap: 1, habCap: 1, ihr: 1 }, { isVirt: false }, { 'c-moon': true, 'c-sun': false });
   const cm = res.activeList.find(x => x.id === 'c-moon');
   const cs = res.activeList.find(x => x.id === 'c-sun');
   assert.equal(cm.artSet.stage, 'ihr', 'c-moon should switch to offline ihr stage');
@@ -837,6 +837,51 @@ await test('recommendActiveContract ignores manualOffline so recommendation refl
   assert.equal(fp.recommendedAction, 'STAY_CONTRACT');
   assert.equal(fp.primaryId, 'c1', 'Manual offline toggle must not hide a shipping bottleneck or shift focus to an idle contract');
   assert.equal(fp.ranked.find(x => x.id === 'c1').mode, 'FIX_NOW');
+});
+
+
+
+// 39. Auto-sync effectiveOffline with focusPlan (primary = online, others = offline) while keeping manual overrides respected
+await test('analyzeContracts auto-sets primary contract online and others offline in auto mode', () => {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const mkState = (contractOffline) => ({
+    fetchedAt: nowSec,
+    researches: [],
+    periodicals: { events: {}, serverContracts: [], contractNames: {} },
+    archive: [],
+    coopStatuses: {},
+    manualOpts: { contractOffline },
+    backup: {
+      approxTime: nowSec - 30,
+      game: { soulEggsD: 1e9, eggsOfProphecy: 8, permitLevel: 0, boosts: [] },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', cashEarned: 1e35, cashSpent: 0, habPopulation: [1e6, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-primary', cashEarned: 1e20, cashSpent: 0, habPopulation: [5e6, 5e6, 0, 0], habs: [10,10,10,10], vehicles: [1], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [{ boostId: 'soul_mirror_blue', timeRemaining: 300 }] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-other', cashEarned: 1e20, cashSpent: 0, habPopulation: [5e7, 5e7, 0, 0], habs: [10,10,10,10], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] }
+      ],
+      artifactsDb: { inventoryItems: [], activeArtifactSets: [{ slots: [] }, { slots: [] }] },
+      contracts: {
+        contracts: [
+          { contract: { identifier: 'c-primary', name: 'Primary', egg: 'FUSION', gradeSpecs: [{ grade: 1, goals: [{ targetAmount: 1e12 }] }] }, coopIdentifier: 'p1', accepted: true, cancelled: false, coopContributionFinalized: false, coopSimulationEndTime: 0 },
+          { contract: { identifier: 'c-other', name: 'Other', egg: 'FUSION', gradeSpecs: [{ grade: 1, goals: [{ targetAmount: 1e12 }] }] }, coopIdentifier: 'o1', accepted: true, cancelled: false, coopContributionFinalized: false, coopSimulationEndTime: 0 }
+        ]
+      }
+    }
+  });
+
+  const sAuto = mkState({});
+  const planAuto = buildOptimalNextSteps(sAuto, { contractOffline: {} });
+  const cP = planAuto.contracts.activeList.find(x => x.id === 'c-primary');
+  const cO = planAuto.contracts.activeList.find(x => x.id === 'c-other');
+  assert.equal(planAuto.contracts.focusPlan.primaryId, 'c-primary');
+  assert.equal(cP.artSet.effectiveOffline, false, 'Primary recommended contract must auto-switch to online');
+  assert.equal(cO.artSet.effectiveOffline, true, 'Non-primary contract must auto-switch to offline');
+
+  const sMan = mkState({ 'c-primary': true });
+  const planMan = buildOptimalNextSteps(sMan, { contractOffline: { 'c-primary': true } });
+  const cPM = planMan.contracts.activeList.find(x => x.id === 'c-primary');
+  assert.equal(planMan.contracts.focusPlan.primaryId, 'c-primary', 'Manual offline must not change recommendation');
+  assert.equal(cPM.artSet.effectiveOffline, true, 'Explicit manual offline must be respected');
 });
 
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
