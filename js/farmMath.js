@@ -610,10 +610,17 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   const maxSiloMins = silosOwned * (60 + 6 * siloCapLv);
 
   const nowSec = Date.now() / 1000;
-  const refTime = Number(farm.lastStepTime || backup.approxTime || 0);
+  let ownStepTime = Number(farm.lastStepTime || 0);
+  if (ownStepTime > 1e12) ownStepTime /= 1000;
+  let bTime = Number(backup.approxTime || 0);
+  if (bTime > 1e12) bTime /= 1000;
+  const hasOwnStepTime = ownStepTime > 1e9;
+  const refTime = hasOwnStepTime ? ownStepTime : bTime;
   const backupAgeSec = refTime > 1e9 ? Math.max(0, nowSec - refTime) : 0;
   const awaySec = Math.min(maxSiloMins * 60, backupAgeSec);
-  const offlinePopGain = estimateOfflinePopulationGain(awaySec, ihrOfflinePerMin, farm.activeBoosts);
+  const awayMins = awaySec / 60;
+  // Only extrapolate activeBoosts when the farm has its own synchronized lastStepTime
+  const offlinePopGain = estimateOfflinePopulationGain(awaySec, ihrOfflinePerMin, hasOwnStepTime ? farm.activeBoosts : []);
   const estPopNow = Math.min(maxCap, Math.floor(pop + offlinePopGain));
   const habPct = maxCap > 0 ? Math.min(100, (estPopNow / maxCap) * 100) : 0;
   const minsToFullHabs = estPopNow < maxCap && ihrOfflinePerMin > 0 ? (maxCap - estPopNow) / ihrOfflinePerMin : 0;
@@ -825,6 +832,9 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
     vehCostMods: cm.vehCost * cMods.vehCost,
     habCostMods: cm.habCost * cMods.habCost,
     popSnapshot: pop,
+    rawPop: pop,
+    awayMins,
+    offlinePopGain,
     estPopNow,
     maxCap,
     habPct,
