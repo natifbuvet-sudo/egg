@@ -1,7 +1,7 @@
 import {
   EGG_ORDER, EGG_NAMES, EGG_BASE_VAL, EGG_FV_COEFF,
   EGG_DISCOVER_FV, EGG_UPGRADE_FV, VIRTUE_KEYS,
-  HAB_BASE, VEH_BASE, COLLEGG_FALLBACK
+  HAB_BASE, VEH_BASE, VEHICLE_NAMES, VEHICLE_BASE_PRICES, COLLEGG_FALLBACK, fmt
 } from './constants.js';
 
 export const SHARED_CLARITY_VAL = { INFERIOR: 0.25, LESSER: 0.5, NORMAL: 1.0 };
@@ -71,6 +71,111 @@ export function estimateOfflinePopulationGain(awaySec, ihrOfflinePerMin, activeB
     gain += dtMin * ihrMin * mult;
   }
   return gain;
+}
+
+
+export function calcBestVehicleOption(farm, physics, backup = {}, elv = {}) {
+  const vehs = (Array.isArray(farm?.vehicles) ? farm.vehicles : []).filter(v => v >= 0);
+  const maxVehTier = backup?.game?.hyperloopStation ? (VEHICLE_NAMES.length - 1) : (VEHICLE_NAMES.length - 2);
+  const cash = Math.max(0, Number(physics?.cash || 0));
+  const disc = (1 - 0.05 * Math.min(10, elv?.bust_unions || 0)) * (physics?.vehCostMods || 1);
+  const curShipCap = Math.max(0, Number(physics?.shipCapPerMin || 0));
+  const layMin = Math.max(0, Number(physics?.layRatePerMin || 0));
+  const unused = Math.max(0, Number(physics?.unusedVehSlots || 0));
+  if (cash <= 0 || !VEH_BASE.length) return null;
+
+  // Estimate effective multiplier per unit from current fleet ratio (conservative fallback = 1)
+  let rawBaseSum = 0;
+  for (const v of vehs) {
+    if (v >= 0 && v < VEH_BASE.length) rawBaseSum += VEH_BASE[v] * (v === 11 ? 5 : 1);
+  }
+  const effMult = (rawBaseSum > 0 && curShipCap > 0) ? (curShipCap / rawBaseSum) : 1;
+  const unitCost = (tier, ownedArr) => {
+    const base = VEHICLE_BASE_PRICES?.[tier];
+    if (base === undefined) return Infinity;
+    const owned = ownedArr.filter(v => v === tier).length;
+    return base * Math.pow(2.2, Math.min(16, owned)) * disc;
+  };
+  const targetCap = layMin * 1.15;
+
+  if (unused > 0) {
+    // Pick the best affordable tier to add (highest capacity/cost that meaningfully helps)
+    let bestTier = -1;
+    let bestCost = 0;
+    for (let t = maxVehTier; t >= 0; t--) {
+      const c = unitCost(t, vehs);
+      if (c <= cash) { bestTier = t; bestCost = c; break; }
+    }
+    if (bestTier < 0) return null;
+
+    // Simulate buying copies of bestTier while affordable and still needed to cover layRate*1.15
+    const simVehs = [...vehs];
+    let remCash = cash;
+    let count = 0;
+    let totalCost = 0;
+    let addedCap = 0;
+    const unitCap = (VEH_BASE[bestTier] || 0) * effMult;
+    const maxBuy = unused;
+
+    while (count < maxBuy) {
+      const c = unitCost(bestTier, simVehs);
+      if (c > remCash) break;
+      // Stop buying extra copies once we comfortably cover laying rate (always buy at least 1 if shipping >= 75%)
+      if (count >= 1 && targetCap > 0 && (curShipCap + addedCap) >= targetCap) break;
+      simVehs.push(bestTier);
+      remCash -= c;
+      totalCost += c;
+      addedCap += unitCap;
+      count++;
+    }
+    if (count === 0) return null;
+    const projUtilPct = (curShipCap + addedCap) > 0 ? (layMin / (curShipCap + addedCap)) * 100 : 0;
+    const covered = targetCap <= 0 || (curShipCap + addedCap) >= targetCap;
+    const name = VEHICLE_NAMES[bestTier];
+    const label = count > 1
+      ? `קנה ${count}× ${name} (${fmt(totalCost)})`
+      : `קנה ${name} במקום פנוי (${fmt(totalCost)})`;
+    return {
+      type: 'BUY',
+      tier: bestTier,
+      name,
+      count,
+      totalCost,
+      addedCapPerMin: addedCap,
+      costPerCap: addedCap > 0 ? totalCost / addedCap : Infinity,
+      projUtilPct,
+      covered,
+      label
+    };
+  }
+
+  // No free slots: evaluate upgrading the weakest owned vehicle
+  const upgradeable = vehs.filter(v => v < maxVehTier);
+  if (!upgradeable.length) return null;
+  const minV = Math.min(...upgradeable);
+  let bestT = -1, bestCost = 0;
+  for (let t = minV + 1; t <= maxVehTier; t++) {
+    const c = unitCost(t, vehs);
+    if (c <= cash) { bestT = t; bestCost = c; } else break;
+  }
+  if (bestT <= minV) return null;
+  const addedCap = Math.max(0, ((VEH_BASE[bestT] || 0) - (VEH_BASE[minV] || 0)) * effMult);
+  const projUtilPct = (curShipCap + addedCap) > 0 ? (layMin / (curShipCap + addedCap)) * 100 : 0;
+  const covered = targetCap <= 0 || (curShipCap + addedCap) >= targetCap;
+  return {
+    type: 'UPGRADE',
+    fromTier: minV,
+    fromName: VEHICLE_NAMES[minV],
+    tier: bestT,
+    name: VEHICLE_NAMES[bestT],
+    count: 1,
+    totalCost: bestCost,
+    addedCapPerMin: addedCap,
+    costPerCap: addedCap > 0 ? bestCost / addedCap : Infinity,
+    projUtilPct,
+    covered,
+    label: `שדרג מ-${VEHICLE_NAMES[minV]} ל-${VEHICLE_NAMES[bestT]} (${fmt(bestCost)})`
+  };
 }
 
 export function isGussetUseful(habPct, threshold = 80) {
@@ -699,7 +804,12 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   const reqUpgradeFV = nextEgg ? (EGG_UPGRADE_FV[eggIdx + 1] || 0) : 0;
   const nextEggPct = reqUpgradeFV > 0 ? Math.min(100, (farmValue / reqUpgradeFV) * 100) : 100;
 
+  const vehPlan = (!isContract || unusedVehSlots > 0 || shipBottleneck || rawShipUtilPct >= 75)
+    ? calcBestVehicleOption(farm, { cash: farmCash(farm), vehCostMods: cm.vehCost * cMods.vehCost, shipCapPerMin: totalShipCap, layRatePerMin, unusedVehSlots }, backup, elv)
+    : null;
+
   return {
+    vehPlan,
     eggType,
     eggName: EGG_NAMES[eggType] || eggType,
     isContract,

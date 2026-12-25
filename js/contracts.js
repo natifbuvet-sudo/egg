@@ -256,6 +256,9 @@ function describeVehUpgrade(cFarm, cPhys, backup, elv = {}, maxWaitMin = 60) {
   const disc = vehDiscount(elv, cPhys);
   const rate = getBestIncomePerSec(cPhys);
 
+  if (cPhys?.vehPlan?.type === 'BUY' && cPhys.vehPlan.count > 1) {
+    return cPhys.vehPlan.label;
+  }
   if ((cPhys?.unusedVehSlots || 0) > 0) {
     let bestT = -1, bestCost = 0;
     for (let t = 0; t <= maxVehTier; t++) {

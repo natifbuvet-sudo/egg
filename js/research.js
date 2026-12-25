@@ -120,12 +120,24 @@ function marginalGain(r, L, ctx, price) {
     const nearShipCap = ctx.shipBottleneck || ctx.shipUtilPct >= 90;
 
     if (cat === 'fleet_size') {
-      w = (ctx.unusedVehSlots === 0 && nearShipCap) ? 1.8 : 0;
+      if (ctx.vehPlan && ctx.vehPlan.type === 'UPGRADE' && ctx.vehPlan.covered) w = 0.02;
+      else w = (ctx.unusedVehSlots === 0 && nearShipCap) ? 1.8 : 0;
     } else if (cat === 'shipping_capacity') {
       if (hardShipCap) w = 3.2;
       else if (nearShipCap) w = 2.6;
       else if (ctx.shipUtilPct >= 85) w = 1.15;
       else w = 0;
+
+      // Compare vehicle buy/upgrade cost per capacity vs this shipping research level
+      if (w > 0 && ctx.vehPlan && ctx.vehPlan.totalCost <= ctx.cash && isFinite(ctx.vehPlan.costPerCap)) {
+        const resAddedCap = (ctx.shipCapPerMin || 0) * Math.max(0, Math.exp(g) - 1);
+        const resCostPerCap = resAddedCap > 0 ? price / resAddedCap : Infinity;
+        if (ctx.vehPlan.covered && ctx.vehPlan.costPerCap < resCostPerCap * 0.95) {
+          w = 0.02; // Affordable vehicles fully solve shipping more cheaply -> save cash for real progress!
+        } else if (ctx.vehPlan.costPerCap < resCostPerCap * 0.8) {
+          w = 0.05; // Vehicles give strictly better shipping ROI per bock right now
+        }
+      }
     } else if (cat === 'egg_laying_rate' || cat === 'egg_laying_rate,egg_value') {
       // When trucks are already 100% full, extra laying rate produces ZERO extra shipped eggs/cash
       if (hardShipCap) w = cat === 'egg_laying_rate,egg_value' ? 1.6 : 0.001;
@@ -191,6 +203,8 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
     shipBottleneck: physics.shipBottleneck,
     shipUtilPct: physics.rawShipUtilPct,
     unusedVehSlots: physics.unusedVehSlots,
+    shipCapPerMin: physics.shipCapPerMin || 0,
+    vehPlan: physics.vehPlan || null,
     hasHoverVeh: !!physics.hasHoverVeh,
     hasHyperVeh: !!physics.hasHyperVeh,
     habPct: physics.habPct,
@@ -340,10 +354,13 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
 
 export function planInfrastructure(physics) {
   const alerts = [];
+  const vp = physics.vehPlan;
   if (physics.shipBottleneck) {
     let detail = 'הרכבים מלאים — שדרג רכבים (ל-Hover/Quantum) או מחקרי Shipping.';
-    if (physics.unusedVehSlots > 0) {
-      detail = `יש ${physics.unusedVehSlots} מקומות פנויים לרכבים — הוסף משאית/Hover/Hyperloop או שדרג Shipping.`;
+    if (vp) {
+      detail = `${vp.label} — יוריד עומס לכ-${Math.round(vp.projUtilPct)}%${vp.covered ? ' (מייתר מחקר Shipping כרגע)' : ''}.`;
+    } else if (physics.unusedVehSlots > 0) {
+      detail = `יש ${physics.unusedVehSlots} מקומות פנויים לרכבים — חסוך לרכב הבא או שדרג Shipping.`;
     } else if (!physics.hasHoverVeh) {
       detail = 'כל הסלוטים תפוסים במשאיות רגילות — שדרג משאיות ל-Hover Semi / Quantum Transporter, או חסוך למחקר Shipping/Fleet.';
     }
@@ -356,7 +373,9 @@ export function planInfrastructure(physics) {
     alerts.push({
       level: 'warn',
       title: `עומס משלוחים מתקרב (${physics.rawShipUtilPct.toFixed(0)}%)`,
-      detail: `יש ${physics.unusedVehSlots} סלוטים פנויים לרכבים — כדאי להוסיף רכב.`
+      detail: vp
+        ? `${vp.label} (${physics.unusedVehSlots} סלוטים פנויים, יוריד עומס לכ-${Math.round(vp.projUtilPct)}%).`
+        : `יש ${physics.unusedVehSlots} סלוטים פנויים לרכבים — כדאי להוסיף רכב.`
     });
   }
 
