@@ -1057,4 +1057,25 @@ await test('analyzeContracts skips Soul Mirror when next research is within 10 m
   assert.ok(!c0.boostPlan.combo.some(x => x.cat === 'mirror'), 'Should NOT waste Soul Mirror when next research is <= 10 min away');
 });
 
+
+
+// 46. calcFarmPhysics normalizes ms timestamps and ignores activeBoosts when farm.lastStepTime is missing
+await test('calcFarmPhysics normalizes ms lastStepTime and does not extrapolate boosts without own lastStepTime', () => {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const resDef = [{ id: 'internal_hatchery1', name: 'IH', type: 'common', tier: 1, categories: 'internal_hatchery_rate', levels: 10, prices: Array(10).fill(1e3), per_level: 10 }];
+  const physNoOwn = calcFarmPhysics(
+    { approxTime: nowSec - 600, game: { soulEggsD: 1e8, eggsOfProphecy: 5, permitLevel: 0, epicResearch: [] }, farms: [] },
+    { eggType: 'FUSION', farmType: 'CONTRACT', habPopulation: [100000, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [{ id: 'internal_hatchery1', level: 10 }], activeBoosts: [{ boostId: 'tachyon_prism_orange', timeRemaining: 600 }] },
+    0, resDef, {}, {}
+  );
+  const physMs = calcFarmPhysics(
+    { approxTime: (nowSec - 600) * 1000, game: { soulEggsD: 1e8, eggsOfProphecy: 5, permitLevel: 0, epicResearch: [] }, farms: [] },
+    { eggType: 'FUSION', farmType: 'CONTRACT', lastStepTime: (nowSec - 600) * 1000, habPopulation: [100000, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [{ id: 'internal_hatchery1', level: 10 }], activeBoosts: [{ boostId: 'tachyon_prism_orange', timeRemaining: 600 }] },
+    0, resDef, {}, {}
+  );
+  assert.ok(physNoOwn.offlinePopGain < physMs.offlinePopGain * 0.05, 'Without own lastStepTime, boosts must NOT be extrapolated');
+  assert.equal(physMs.rawPop, 100000);
+  assert.ok(physMs.awayMins >= 9.5 && physMs.awayMins <= 11.5, `Expected ~10m awayMins, got ${physMs.awayMins}`);
+});
+
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
