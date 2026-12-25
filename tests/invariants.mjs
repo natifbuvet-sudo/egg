@@ -984,4 +984,77 @@ await test('planCommonResearch skips shipping_capacity research when affordable 
   assert.ok(!boughtIdsWithVeh.includes('leaf_shipping'), 'Should NOT waste cash on shipping research when cheap vehicles cover it');
 });
 
+
+
+// 44. Soul Mirror ROI gate: skip Soul Mirror when expected cash does not cover >=50% of next research gap
+await test('analyzeContracts skips Soul Mirror when expected earnings fall far short of next research cost', () => {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const st = {
+    fetchedAt: nowSec,
+    researches: [
+      { id: 'res_big', name: 'Neural Linking', type: 'common', tier: 1, categories: 'internal_hatchery_rate', levels: 5, prices: [1e42, 2e42, 4e42, 8e42, 16e42], per_level: 50 }
+    ],
+    periodicals: { events: {}, serverContracts: [], contractNames: {} },
+    archive: [],
+    coopStatuses: {
+      'c-mir-poor:mp1': { memberCount: 2, mySoulPower: 8, maxOtherSoulPower: 9.52 } // ~33x
+    },
+    backup: {
+      approxTime: nowSec - 10,
+      game: { soulEggsD: 1e8, eggsOfProphecy: 8, permitLevel: 0, boosts: [{ id: 'soul_mirror_blue', count: 5 }], epicResearch: [{ id: 'int_hatch_calm', level: 20 }] },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', cashEarned: 1e35, cashSpent: 0, habPopulation: [1e7, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-mir-poor', cashEarned: 1e20, cashSpent: 0, habPopulation: [1.5e6, 1.5e6, 1.5e6, 1.5e6], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] }
+      ],
+      artifactsDb: { inventoryItems: [], activeArtifactSets: [{ slots: [] }, { slots: [] }] },
+      contracts: {
+        contracts: [
+          { contract: { identifier: 'c-mir-poor', name: 'Poor Mirror', egg: 'FUSION', gradeSpecs: [{ grade: 1, goals: [{ targetAmount: 1e12 }] }] }, coopIdentifier: 'mp1', accepted: true, cancelled: false, coopContributionFinalized: false, coopSimulationEndTime: 0 }
+        ]
+      }
+    }
+  };
+  const art = analyzeArtifacts(st.backup, st.researches, st.backup.farms[0], { activeIncomePerSec: 1e20, eggActivePerSec: 1e20, droneCashRealisticBasePerSec: 1e20, baseMaxRCB: 50, maxRCB: 50, lunarMult: 1, offlineMode: false, isEnl: false });
+  const res = analyzeContracts(st, art, {}, { isVirt: false, ebPercent: 1e10 });
+  const c0 = res.activeList.find(x => x.id === 'c-mir-poor');
+  assert.ok(c0, 'Expected c-mir-poor contract');
+  assert.ok(!c0.boostPlan.combo.some(x => x.cat === 'mirror'), 'Should NOT recommend Soul Mirror when it cannot bridge the gap to next research');
+  assert.equal(c0.boostPlan.stage, 'WAIT_POP');
+});
+
+
+// 45. Soul Mirror ROI gate: skip boost when next research is <= 10 minutes away naturally
+await test('analyzeContracts skips Soul Mirror when next research is within 10 minutes', () => {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const st = {
+    fetchedAt: nowSec,
+    researches: [
+      { id: 'res_fast', name: 'Comfort Nests', type: 'common', tier: 1, categories: 'egg_value', levels: 5, prices: [1.0001e20, 1.0002e20, 1.0003e20, 1.0004e20, 1.0005e20], per_level: 0.25 }
+    ],
+    periodicals: { events: {}, serverContracts: [], contractNames: {} },
+    archive: [],
+    coopStatuses: {
+      'c-mir-fast:mf1': { memberCount: 2, mySoulPower: 8, maxOtherSoulPower: 10 } // 100x
+    },
+    backup: {
+      approxTime: nowSec - 10,
+      game: { soulEggsD: 1e8, eggsOfProphecy: 8, permitLevel: 0, boosts: [{ id: 'soul_mirror_blue', count: 5 }] },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', cashEarned: 1e35, cashSpent: 0, habPopulation: [1e7, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-mir-fast', cashEarned: 1e20, cashSpent: 0, habPopulation: [1.5e6, 1.5e6, 1.5e6, 1.5e6], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] }
+      ],
+      artifactsDb: { inventoryItems: [], activeArtifactSets: [{ slots: [] }, { slots: [] }] },
+      contracts: {
+        contracts: [
+          { contract: { identifier: 'c-mir-fast', name: 'Fast Mirror', egg: 'FUSION', gradeSpecs: [{ grade: 1, goals: [{ targetAmount: 1e12 }] }] }, coopIdentifier: 'mf1', accepted: true, cancelled: false, coopContributionFinalized: false, coopSimulationEndTime: 0 }
+        ]
+      }
+    }
+  };
+  const art = analyzeArtifacts(st.backup, st.researches, st.backup.farms[0], { activeIncomePerSec: 1e20, eggActivePerSec: 1e20, droneCashRealisticBasePerSec: 1e20, baseMaxRCB: 50, maxRCB: 50, lunarMult: 1, offlineMode: false, isEnl: false });
+  const res = analyzeContracts(st, art, {}, { isVirt: false, ebPercent: 1e10 });
+  const c0 = res.activeList.find(x => x.id === 'c-mir-fast');
+  assert.ok(!c0.boostPlan.combo.some(x => x.cat === 'mirror'), 'Should NOT waste Soul Mirror when next research is <= 10 min away');
+});
+
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
