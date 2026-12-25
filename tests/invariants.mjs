@@ -1,3 +1,4 @@
+import { recommendActiveContract } from '../js/contracts.js';
 import assert from 'node:assert/strict';
 import { isLiveCoopContract } from '../js/api.js';
 import { SHARED_SOUL_P, sharedGussetVal, isGussetUseful, getActiveBoostsWithLiveRemaining, calcFarmPhysics } from '../js/farmMath.js';
@@ -775,6 +776,55 @@ await test('No RTL arrow flip and single reserved big Tachyon does not trigger t
   assert.ok(c0, 'Expected c-single-tach contract');
   assert.ok(!(c0.boostPlan.detail || '').includes('והבוסט יבקיע'), 'Should NOT nag to upgrade habs for a single reserved high-tier Tachyon Prism, got: ' + c0.boostPlan.summary + ' | ' + c0.boostPlan.detail);
   assert.ok(!(c0.boostPlan.summary || '').includes('←'), 'Summary must not contain ←');
+});
+
+
+
+// 34. Multi-contract focus: active earnings boost beats Tachyon-only and normal production
+await test('recommendActiveContract picks active earnings boost over Tachyon-only and production', () => {
+  const fp = recommendActiveContract([
+    { id: 'c1', name: 'Mirror Farm', coop: 'x', hasPE: false, pointsOnly: false, boostPlan: { stage: 'ACTIVE_EARNINGS_BOOST' }, physics: { habPct: 30, rawShipUtilPct: 40 }, researchPlan: { affordableList: [], nextList: [] } },
+    { id: 'c2', name: 'Tach Farm', coop: 'y', hasPE: true, pointsOnly: false, boostPlan: { stage: 'ACTIVE_HATCHERY_BOOST' }, physics: { habPct: 30, rawShipUtilPct: 40 }, researchPlan: { affordableList: [], nextList: [] } },
+    { id: 'c3', name: 'Prod Farm', coop: 'z', hasPE: false, pointsOnly: true, boostPlan: { stage: 'PRODUCTION' }, physics: { habPct: 90, rawShipUtilPct: 50 }, researchPlan: { affordableList: [], nextList: [] } }
+  ], { calmLv: 20 });
+  assert.equal(fp.recommendedAction, 'STAY_CONTRACT');
+  assert.equal(fp.primaryId, 'c1');
+  assert.equal(fp.ranked.find(x => x.id === 'c2').mode, 'OFFLINE');
+  assert.equal(fp.ranked.find(x => x.id === 'c3').mode, 'OFFLINE');
+});
+
+
+// 35. Multi-contract focus: all Tachyon / Calm contracts -> LEAVE_ALL_OFFLINE
+await test('recommendActiveContract returns LEAVE_ALL_OFFLINE when all contracts benefit from offline Calm', () => {
+  const fp = recommendActiveContract([
+    { id: 'c1', name: 'Tach 1', coop: 'x', boostPlan: { stage: 'ACTIVE_HATCHERY_BOOST' }, physics: { habPct: 40, shipBottleneck: false, rawShipUtilPct: 50 }, researchPlan: { affordableList: [], nextList: [] } },
+    { id: 'c2', name: 'Wait Pop', coop: 'y', boostPlan: { stage: 'WAIT_POP' }, physics: { habPct: 20, shipBottleneck: false, rawShipUtilPct: 20 }, researchPlan: { affordableList: [], nextList: [{ activeWaitMins: 25 }] } }
+  ], { calmLv: 20 });
+  assert.equal(fp.recommendedAction, 'LEAVE_ALL_OFFLINE');
+  assert.equal(fp.primaryId, null);
+});
+
+
+// 36. Multi-contract focus: shipping bottleneck beats affordable research and production
+await test('recommendActiveContract prioritizes shipping bottleneck over normal research/production', () => {
+  const fp = recommendActiveContract([
+    { id: 'c1', name: 'Res Farm', coop: 'x', hasPE: true, boostPlan: { stage: 'RESEARCH' }, physics: { habPct: 30, shipBottleneck: false, rawShipUtilPct: 40 }, researchPlan: { affordableList: [{ r: { id: 'a' } }], nextList: [] } },
+    { id: 'c2', name: 'Ship Farm', coop: 'y', hasPE: false, boostPlan: { stage: 'PRODUCTION' }, physics: { habPct: 60, shipBottleneck: true, rawShipUtilPct: 105 }, researchPlan: { affordableList: [], nextList: [] } }
+  ]);
+  assert.equal(fp.primaryId, 'c2');
+  assert.equal(fp.ranked.find(x => x.id === 'c2').mode, 'FIX_NOW');
+});
+
+
+// 37. Multi-contract focus: fast research beats stalled WAIT_POP; PE tie-breaks equal states
+await test('recommendActiveContract favors fast research over stalled WAIT_POP and uses PE as tie-breaker', () => {
+  const fp = recommendActiveContract([
+    { id: 'c1', name: 'Fast Res B', coop: 'x', hasPE: false, pointsOnly: true, boostPlan: { stage: 'RESEARCH' }, physics: { habPct: 20, shipBottleneck: false, rawShipUtilPct: 30 }, researchPlan: { affordableList: [], nextList: [{ activeWaitMins: 2 }] } },
+    { id: 'c2', name: 'Fast Res PE', coop: 'y', hasPE: true, pointsOnly: false, seasonId: 'fall_2026', boostPlan: { stage: 'RESEARCH' }, physics: { habPct: 20, shipBottleneck: false, rawShipUtilPct: 30 }, researchPlan: { affordableList: [], nextList: [{ activeWaitMins: 2 }] } },
+    { id: 'c3', name: 'Stalled', coop: 'z', hasPE: true, boostPlan: { stage: 'WAIT_POP' }, physics: { habPct: 20, shipBottleneck: false, rawShipUtilPct: 30 }, researchPlan: { affordableList: [], nextList: [{ activeWaitMins: 30 }] } }
+  ]);
+  assert.equal(fp.primaryId, 'c2');
+  assert.equal(fp.ranked.find(x => x.id === 'c3').mode, 'OFFLINE');
 });
 
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
