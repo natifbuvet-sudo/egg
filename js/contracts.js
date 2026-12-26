@@ -397,12 +397,13 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
         detail = `${resFirst}שני הבוסטים קצרים (${tachDur} דק׳ מול ${mirrorDur} דק׳) — עדיף להפעיל קודם את ה-Tachyon ולצאת מהחווה לקבלת בונוס Calm מלא (~${fmt(estHatchEarly)} תרנגולות), ורק אז לחזור ולהפעיל ${mirrorPick.name} אונליין.`;
       }
     } else if (!popTooLowForMirror && (mirrorPick || feedPick) && needsResearchCash) {
-      const activeIncNow = Math.max(0, cPhys.activeIncomePerSec || 0);
+      // Use reliable egg-running income (NOT high-variance drones/boxes/ads) for short 10-20m boost ROI!
+      const reliableIncNow = Math.max(0, cPhys.eggActivePerSec || 0);
       const nextRes = cResPlan?.nextList?.[0] || null;
       const nextCostGap = nextRes ? Math.max(0, Number(nextRes.cost || 0) - Number(cPhys.cash || 0)) : 0;
       const waitShortForBoost = isFinite(nextActiveWaitMins) && nextActiveWaitMins <= 10;
       const mirrorDurSec = (mirrorPick?.power || 10) * 60;
-      const estMirrorCash = activeIncNow * mirrorMult * mirrorDurSec;
+      const estMirrorCash = reliableIncNow * mirrorMult * mirrorDurSec;
       const feedPower = feedPick ? (feedPick.power || 1) : 0;
       const feedBeatsWeakMirror = !!(mirrorPick && feedPick && mirrorMult <= 15 && feedPower >= mirrorMult * 0.65 && (feedPick.count || 0) > 1);
       const mirrorWorthROI = !!(
@@ -413,7 +414,7 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
         estMirrorCash >= nextCostGap * 0.5
       );
       const feedDurSec = (feedPower >= 50 ? 10 : feedPower >= 10 ? 15 : 20) * 60;
-      const estFeedCash = activeIncNow * feedPower * feedDurSec;
+      const estFeedCash = reliableIncNow * feedPower * feedDurSec;
       const feedWorthROI = !!(
         feedPick &&
         !waitShortForBoost &&
@@ -425,14 +426,14 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
         stage = 'RESEARCH';
         combo.push({ ...mirrorPick, useQty: 1, tokens: getBoostTokenCost(mirrorPick.id) });
         summary = `הפעל ${mirrorPick.name} לשדרוג מחקרים (×${fmt(mirrorMult)})`;
-        detail = `הכנסה צפויה ~${fmt(estMirrorCash)} באוכלוסייה של ${fmt(cPhys.estPopNow)} — הרץ תרנגולות עם ארטיפקטי הכנסות פעילה והחלף ל-Puzzle Cube כשקונים מחקרים.`;
+        detail = `הכנסה יציבה צפויה ~${fmt(estMirrorCash)} (ללא רחפנים/מתנות) באוכלוסייה של ${fmt(cPhys.estPopNow)} — הרץ תרנגולות עם ארטיפקטי הכנסות פעילה והחלף ל-Puzzle Cube כשקונים מחקרים.`;
       } else if (feedWorthROI && (!canSpend100xEarly && !canSpend1000xEarly && !best10xFree || feedBeatsWeakMirror)) {
         stage = 'RESEARCH';
         combo.push({ ...feedPick, useQty: 1, tokens: getBoostTokenCost(feedPick.id) });
         summary = feedBeatsWeakMirror
           ? `הפעל ${feedPick.name} (עדיף על Soul Mirror ×${fmt(mirrorMult)})`
           : `הפעל ${feedPick.name} להשלמת מחקרים`;
-        detail = `הכנסה צפויה ~${fmt(estFeedCash)} באוכלוסייה של ${fmt(cPhys.estPopNow)} — הרץ תרנגולות עם סט הכנסות פעילה וקנה מחקרים עם Puzzle Cube.`;
+        detail = `הכנסה יציבה צפויה ~${fmt(estFeedCash)} (ללא רחפנים/מתנות) באוכלוסייה של ${fmt(cPhys.estPopNow)} — הרץ תרנגולות עם סט הכנסות פעילה וקנה מחקרים עם Puzzle Cube.`;
       } else if (waitShortForBoost) {
         stage = 'RESEARCH';
         summary = `המתן ~${Math.max(1, Math.round(nextActiveWaitMins))} דק׳ למחקר הבא (חבל לבזבז בוסט)`;
