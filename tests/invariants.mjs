@@ -1078,4 +1078,14 @@ await test('calcFarmPhysics normalizes ms lastStepTime and does not extrapolate 
   assert.ok(physMs.awayMins >= 9.5 && physMs.awayMins <= 11.5, `Expected ~10m awayMins, got ${physMs.awayMins}`);
 });
 
+
+
+// 47. Soul Mirror ROI uses reliable eggActivePerSec (not inflated drone/gift/video activeIncomePerSec)
+await test('contracts.js computes Soul Mirror ROI from eggActivePerSec instead of activeIncomePerSec', async () => {
+  const fs = await import('node:fs');
+  const cSrc = fs.readFileSync(new URL('../js/contracts.js', import.meta.url), 'utf8');
+  assert.ok(cSrc.includes('const reliableIncNow = Math.max(0, cPhys.eggActivePerSec || 0);'), 'Expected eggActivePerSec to drive Soul Mirror ROI');
+  assert.ok(!cSrc.includes('const activeIncNow = Math.max(0, cPhys.activeIncomePerSec || 0);'), 'Should not use inflated activeIncomePerSec for 10m boost ROI');
+});
+
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
