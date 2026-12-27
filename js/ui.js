@@ -354,12 +354,23 @@ export function renderTabContracts(plan) {
         const coopPctTxt = c.liveCoop
           ? (c.liveCoop.pctDone >= 10 ? c.liveCoop.pctDone.toFixed(0) : c.liveCoop.pctDone >= 1 ? c.liveCoop.pctDone.toFixed(1) : c.liveCoop.pctDone > 0 ? (c.liveCoop.pctDone < 0.01 ? '<0.01' : c.liveCoop.pctDone.toFixed(2)) : '0')
           : '0';
-        const coopRateTxt = c.liveCoop?.totalRate > 0 ? ` • ${fmt(c.liveCoop.totalRate * 3600)}/ש׳` : '';
+        const lcRate = c.liveCoop?.effectiveTotalRate || c.liveCoop?.totalRate || 0;
+        const rateTitle = (c.liveCoop?.myRateDelta || 0) > 0 ? ' title="כולל הקצב העדכני שלך לפני סנכרון שרת"' : '';
+        const coopRateTxt = lcRate > 0 ? ` • <span${rateTitle}>${fmt(lcRate * 3600)}/ש׳</span>` : '';
+        const coopEtaTxt = c.liveCoop?.etaSec > 0 ? ` • סיום משוער בעוד ${hrs(c.liveCoop.etaSec)}` : '';
+        const coopDeadlineTxt = c.liveCoop?.deadlineSec > 0 ? ` • נותרו ${hrs(c.liveCoop.deadlineSec)}` : '';
+        const coopPaceBadge = c.liveCoop?.onTrack === true
+          ? ' • <span style="color:var(--ok)">✓ בזמן</span>'
+          : c.liveCoop?.onTrack === false
+            ? (c.liveCoop.behindBySec > 0
+              ? ` • <span style="color:var(--warn)">⚠ בפיגור של ${hrs(c.liveCoop.behindBySec)}</span>`
+              : ' • <span style="color:var(--warn)">⚠ לא יספיק בקצב הנוכחי</span>')
+            : '';
         const coopProgTxt = c.liveCoop?.finalGoal > 0
           ? `${coopPctTxt}% (${fmt(c.liveCoop.totalAmount)}/${fmt(c.liveCoop.finalGoal)})`
           : `${fmt(c.liveCoop?.totalAmount || 0)} ביצים${c.liveCoop?.goalDebug ? ` [${esc(c.liveCoop.goalDebug)}]` : ''}`;
         const coopLine = c.liveCoop
-          ? `<div class="sub">קו-אופ <b>${esc(c.coop)}</b>: ${coopProgTxt}${coopRateTxt}${c.liveCoop.etaSec > 0 ? ` • סיום משוער בעוד ${hrs(c.liveCoop.etaSec)}` : ''}</div>${barHtml(c.liveCoop.pctDone, '', true)}`
+          ? `<div class="sub">קו-אופ <b>${esc(c.coop)}</b>: ${coopProgTxt}${coopRateTxt}${coopEtaTxt}${coopDeadlineTxt}${coopPaceBadge}</div>${barHtml(c.liveCoop.pctDone, '', true)}`
           : (c.coop ? `<div class="sub">קו-אופ: <b>${esc(c.coop)}</b></div>` : '<div class="sub">עדיין ללא קו-אופ</div>');
 
         const cp = c.physics;

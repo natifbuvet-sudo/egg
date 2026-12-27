@@ -690,17 +690,46 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
 
     let liveCoop = null;
     if (csRaw) {
-      const totalAmount = Math.max(csRaw.totalAmount || 0, Number(cFarm?.eggsLaid || 0));
+      const myFarmEggs = Number(cFarm?.eggsLaid || 0);
+      const hasMyReportedAmt = csRaw.myReportedAmount !== null && csRaw.myReportedAmount !== undefined;
+      const myUnsyncedEggs = hasMyReportedAmt ? Math.max(0, myFarmEggs - Number(csRaw.myReportedAmount || 0)) : 0;
+      const totalAmount = hasMyReportedAmt
+        ? Math.max((Number(csRaw.totalAmount) || 0) + myUnsyncedEggs, myFarmEggs)
+        : Math.max(Number(csRaw.totalAmount) || 0, myFarmEggs);
+
+      const reportedRate = Math.max(0, Number(csRaw.totalRate || 0));
+      const myLiveRate = cPhys ? Math.max(0, Math.min(Number(cPhys.layRatePerSec || 0), Number(cPhys.shipCapPerSec || 0))) : 0;
+      const myReportedRate = csRaw.myReportedRate !== null && csRaw.myReportedRate !== undefined ? Math.max(0, Number(csRaw.myReportedRate || 0)) : null;
+      const myRateDelta = (myReportedRate !== null && myLiveRate > myReportedRate) ? (myLiveRate - myReportedRate) : 0;
+      const effectiveTotalRate = reportedRate + myRateDelta;
+
       const remEggs = finalGoal > 0 ? Math.max(0, finalGoal - totalAmount) : 0;
-      const etaSec = remEggs > 0 && csRaw.totalRate > 0 ? remEggs / csRaw.totalRate : 0;
+      const etaSec = remEggs > 0 && effectiveTotalRate > 0 ? remEggs / effectiveTotalRate : 0;
+      const deadlineSec = Math.max(0, Number(csRaw.secondsRemaining || 0));
+      const onTrack = (finalGoal > 0 && deadlineSec > 0)
+        ? (remEggs <= 0 || (effectiveTotalRate > 0 && etaSec <= deadlineSec))
+        : null;
+      const behindBySec = (onTrack === false && effectiveTotalRate > 0) ? Math.max(0, etaSec - deadlineSec) : 0;
+      const marginSec = (onTrack === true && remEggs > 0 && effectiveTotalRate > 0) ? Math.max(0, deadlineSec - etaSec) : 0;
+      const atRisk = onTrack === false;
+      const urgentDeadline = (finalGoal > 0 && deadlineSec > 0 && deadlineSec <= 86400 && remEggs > 0);
       const pctDone = finalGoal > 0 ? Math.min(100, (totalAmount / finalGoal) * 100) : 0;
       const goalDebug = finalGoal > 0 ? '' : `g=${resolvedGrade},gl=${goals.length},srv=${serverContracts.length},keys=${Object.keys(k || {}).slice(0,6).join('+')}`;
       liveCoop = {
         ...csRaw,
         totalAmount,
+        reportedRate,
+        effectiveTotalRate,
+        myRateDelta,
         finalGoal,
         pctDone,
         etaSec,
+        deadlineSec,
+        onTrack,
+        behindBySec,
+        marginSec,
+        atRisk,
+        urgentDeadline,
         goalDebug,
         tokenSinkRisk: pctDone >= 80 || csRaw.allGoalsAchieved || (cPhys?.habPct >= 85)
       };
@@ -994,6 +1023,8 @@ export function recommendActiveContract(activeList = [], opts = {}) {
     if (!c.pointsOnly && c.seasonId) tie += 15;
     else if (!c.pointsOnly) tie += 8;
     if ((lc?.pctDone || 0) >= 75) tie += 10;
+    if (!c.pointsOnly && lc?.atRisk) tie += 45;
+    else if (!c.pointsOnly && lc?.urgentDeadline) tie += 25;
 
     let score = 0;
     let mode = 'OFFLINE';
@@ -1070,13 +1101,23 @@ export function recommendActiveContract(activeList = [], opts = {}) {
       reason = 'אין פעולה דחופה כרגע — השאר באופליין וחזור למחקרים או טוקנים.';
     }
 
+    const fmtShort = sec => {
+      const s = Math.max(0, Number(sec) || 0);
+      if (s < 3600) return `${Math.max(1, Math.round(s / 60))} דק׳`;
+      if (s < 86400) return `${(s / 3600).toFixed(1)} ש׳`;
+      return `${(s / 86400).toFixed(1)} ימים`;
+    };
+    const finalReason = (!c.pointsOnly && lc?.atRisk && lc?.deadlineSec > 0)
+      ? `${reason} • בפיגור מול הדדליין (נותרו ${fmtShort(lc.deadlineSec)}, סיום משוער ${fmtShort(lc.etaSec)}).`
+      : reason;
+
     return {
       id: c.id,
       name: c.name,
       mode,
       score: Math.round(score),
       label,
-      reason,
+      reason: finalReason,
       isPrimary: false
     };
   });

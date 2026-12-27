@@ -64,12 +64,19 @@ function base64ToBytes(b64) {
   return u;
 }
 
-async function postProxy(url, b64, encodeParam = true) {
-  return fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: 'data=' + (encodeParam ? encodeURIComponent(b64) : b64)
-  });
+async function postProxy(url, b64, encodeParam = true, timeoutMs = 10000) {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  try {
+    return await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'data=' + (encodeParam ? encodeURIComponent(b64) : b64),
+      ...(ctrl ? { signal: ctrl.signal } : {})
+    });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 async function inflateBytes(buf) {
@@ -358,6 +365,8 @@ export async function fetchCoopStatusesWithMeta(eid, backup) {
         let rate = 0;
         let sumAmount = 0;
         let myTokens = null;
+        let myReportedRate = null;
+        let myReportedAmount = null;
         let mySP = -Infinity;
         let maxOtherSP = -Infinity;
         let teamLayBuff = 0;
@@ -371,6 +380,8 @@ export async function fetchCoopStatusesWithMeta(eid, backup) {
           const isMe = cleanEid && (m.userId === cleanEid || m.uuid === cleanEid);
           if (isMe) {
             myTokens = Number(m.boostTokens || 0);
+            myReportedRate = Number(m.contributionRate || 0);
+            myReportedAmount = Number(m.contributionAmount || 0);
             if (isFinite(sp)) mySP = sp;
           } else {
             if (isFinite(sp) && sp > maxOtherSP) maxOtherSP = sp;
@@ -391,6 +402,8 @@ export async function fetchCoopStatusesWithMeta(eid, backup) {
         results[`${cid}:${coop}`] = {
           totalAmount: Math.max(Number(dec.totalAmount || 0), sumAmount),
           totalRate: rate,
+          myReportedRate,
+          myReportedAmount,
           memberCount,
           mySoulPower: isFinite(mySP) ? mySP : null,
           maxOtherSoulPower: isFinite(maxOtherSP) ? maxOtherSP : null,
