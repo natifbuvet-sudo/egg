@@ -272,9 +272,7 @@ export function renderTabHome(plan, state) {
       })()
     : '';
 
-  const fuelWarn = ep.stopForFuel
-    ? `<div class="banner warn"><b>עצירת דלק מתוכננת: ${esc(ep.stopForFuel.eggName)}</b><small>${esc(ep.stopForFuel.reason)}</small></div>`
-    : '';
+  const fuelWarn = '';
 
   const resTop = readyToAdvanceEgg ? [] : (plan.homeResPlan?.affordableList || []);
   const resNext = readyToAdvanceEgg ? [] : (plan.homeResPlan?.nextList || []);

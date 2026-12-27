@@ -811,7 +811,9 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
         if (cPhys.rawShipUtilPct > 0 && cPhys.rawShipUtilPct < 80) return 'איזון אבנים: יש עודף משלוח — החלף אבן Quantum ל-Tachyon.';
         return '';
       })(),
-      nextStep
+      nextStep: (liveCoop?.paceStatus === 'UNREALISTIC' && !liveCoop?.nextReachableGoal?.hasPE && boostPlan?.stage !== 'ACTIVE_EARNINGS_BOOST')
+        ? 'פער לא ריאלי ליעד האחרון — השאר באופליין ואל תבזבז בוסטים.'
+        : nextStep
     };
   });
 
@@ -1099,6 +1101,11 @@ export function recommendActiveContract(activeList = [], opts = {}) {
         label = 'להשאיר באופליין (Calm)';
         reason = `בוסט בקיעה פעיל — צא מחוות החוזה כדי לנצל Calm${calmMultStr ? ' (' + calmMultStr + ')' : ''}.`;
       }
+    } else if (!c.pointsOnly && lc?.paceStatus === 'UNREALISTIC' && !lc?.nextReachableGoal?.hasPE) {
+      score = -200 + tie;
+      mode = 'OFFLINE';
+      label = 'אופליין (לא ריאלי)';
+      reason = 'היעד האחרון לא ריאלי בקצב המקסימלי — השאר באופליין ואל תבזבז בוסטים יקרים.';
     } else if (!c.coop) {
       score = 850 + tie;
       mode = 'JOIN_COOP';
