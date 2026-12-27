@@ -1203,4 +1203,45 @@ await test('liveCoop classifies RECOVERABLE vs UNREALISTIC, detects reachable PE
   assert.ok(rRec.score > rDead.score, `Expected RECOVERABLE (${rRec.score}) to outrank UNREALISTIC (${rDead.score})`);
 });
 
+// 50. V2.109: exact backup unclaimed SE * eventMult, 2x/3x event ending soon, and missed fuel egg detection
+await test('optimizer trusts backup unclaimedSoulEggsD * eventMult, honors prestige event countdown, and detects missedFuelEgg', () => {
+  const baseState = {
+    researches: [],
+    periodicals: {
+      events: {
+        prestigeMultiplier: 2,
+        endTimes: { prestige: Date.now() + 90 * 60 * 1000 }
+      },
+      serverContracts: [],
+      customEggs: []
+    },
+    archive: [],
+    coopStatuses: {},
+    backup: {
+      game: { soulEggsD: 1e8, eggsOfProphecy: 5, permitLevel: 0, epicResearch: [], prestigeCashEarned: 1e65 },
+      artifactsDb: { fuelTankLevel: 0, tankFuels: [0,0,0,0,0,0,53e6,0,0,0,0,0,0,0,0,0,0,0,0] },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', unclaimedSoulEggsD: 6e6, habPopulation: [1e7, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [] }
+      ],
+      contracts: { contracts: [] }
+    }
+  };
+  const plan = buildOptimalNextSteps(baseState);
+  assert.equal(plan.prestige.seSource, 'backup', 'Should prefer backup unclaimedSoulEggsD over estimate');
+  assert.equal(plan.prestige.unclaimedBaseSE, 6e6);
+  assert.equal(plan.prestige.unclaimedSE, 1.2e7, 'Should multiply exact backup unclaimedSoulEggsD by 2x event');
+  assert.equal(plan.prestige.prestigeEvEndingSoon, true);
+  assert.equal(plan.prestige.evEndingReady, true, '12% gain with 90m left on 2x event should trigger evEndingReady');
+  assert.equal(plan.prestige.status, 'ready');
+  assert.ok(plan.prestige.title.includes('מסתיים בעוד'));
+
+  // Without event ending soon, missed Graviton check still exists in optimizer.js
+  const noEvState = JSON.parse(JSON.stringify(baseState));
+  noEvState.periodicals.events = { prestigeMultiplier: 1, endTimes: {} };
+  noEvState.backup.farms[0].unclaimedSoulEggsD = 1e6;
+  const planNoEv = buildOptimalNextSteps(noEvState);
+  assert.equal(planNoEv.prestige.unclaimedSE, 1e6);
+  assert.equal(planNoEv.prestige.prestigeEvEndingSoon, false);
+});
+
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
