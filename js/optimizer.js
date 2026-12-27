@@ -1,4 +1,4 @@
-import { EGG_ORDER, EGG_NAMES, EGG_DISCOVER_FV, EGG_UPGRADE_FV, VIRTUE_KEYS, fmt, fmtWait } from './constants.js';
+import { EGG_ORDER, EGG_NAMES, EGG_DISCOVER_FV, EGG_UPGRADE_FV, HAB_NAMES, HAB_BASE_PRICES, VIRTUE_KEYS, fmt, fmtWait } from './constants.js';
 import { lvMap, calcFarmPhysics, getActiveBoostsWithLiveRemaining } from './farmMath.js';
 import { planCommonResearch, planInfrastructure, planEpicAndGE, hasFastResearch } from './research.js';
 import { analyzeArtifacts } from './artifacts.js';
@@ -173,7 +173,32 @@ function analyzeEggProgression(backup, homePhys, ships) {
   };
 }
 
-function analyzePrestige(backup, homeFarm, homePhys, homeResPlan, eggProg, ships, events, elv) {
+function findCheapHabForFV(homeFarm, homePhys, eggProg, elv) {
+  if (!homePhys || homePhys.isEnl || homePhys.isVirt) return null;
+  if (!eggProg?.nextEgg || eggProg.canUpgradeEgg || eggProg.pct < 50 || eggProg.pct >= 100) return null;
+  const habs = Array.isArray(homeFarm?.habs) ? homeFarm.habs : [];
+  const maxTier = Math.min(HAB_BASE_PRICES.length - 1, HAB_NAMES.length - 1);
+  const disc = Math.pow(0.95, Math.min(10, Number(elv?.cheaper_contractors || 0))) * Number(homePhys.habCostMods || 1);
+  const cash = Number(homePhys.cash || 0);
+  if (cash <= 0) return null;
+  let best = null;
+  for (let i = 0; i < Math.min(4, habs.length); i++) {
+    const raw = Number(habs[i]);
+    if (raw === 19 || !isFinite(raw)) continue;
+    const curTier = Math.max(0, Math.floor(raw));
+    if (curTier >= maxTier) continue;
+    const nextTier = curTier + 1;
+    const baseCost = Number(HAB_BASE_PRICES[nextTier] || 0);
+    if (baseCost <= 0) continue;
+    const cost = baseCost * disc;
+    if (cost <= cash * 0.5 && (!best || cost < best.cost)) {
+      best = { slot: i + 1, curTier, nextTier, fromName: HAB_NAMES[curTier] || `Tier ${curTier}`, name: HAB_NAMES[nextTier] || `Tier ${nextTier}`, cost };
+    }
+  }
+  return best;
+}
+
+function analyzePrestige(backup, homeFarm, homePhys, homeResPlan, eggProg, ships, events, elv, art = null) {
   const g = backup.game || {};
   const curSE = Number(g.soulEggsD || g.soulEggs || 0);
   const pMultEv = Number(events?.prestigeMultiplier || 1);
@@ -255,9 +280,24 @@ function analyzePrestige(backup, homeFarm, homePhys, homeResPlan, eggProg, ships
     title = `בצע Prestige עכשיו לפתיחת כן השיגור! (+${fmt(unclaimedSE)} SE)`;
     reason = `ביצוע Prestige יחצה את רף 10K SE ויפתח שיגור ספינות.`;
   } else if (evEndingReady) {
+    const bestLens = (art?.setDrones || []).find(x => x.rawName === 'MERCURYS_LENS') ||
+      (art?.equippedHome || []).find(x => x.rawName === 'MERCURYS_LENS') || null;
+    const curLensMult = Math.max(1, Number(homePhys?.mercurysLensMult || 1));
+    const estLensMult = bestLens ? Math.max(curLensMult, 1.10) : curLensMult;
+    const fvWithLens = Number(homePhys?.farmValue || 0) * (estLensMult / curLensMult);
+    const lensCanUnlockNextEgg = !!(eggProg?.nextEgg && !eggProg.canUpgradeEgg && bestLens && curLensMult < estLensMult && fvWithLens >= Number(eggProg.reqUpgradeFV || Infinity));
+    const nearNextEggAtEnd = !!(eggProg?.nextEgg && !eggProg.canUpgradeEgg && eggProg.pct >= 75);
     status = 'ready';
-    title = `אוונט ×${pMult} מסתיים בעוד ~${fmtWait(prestigeEvRemSec / 60)} — בצע Prestige עכשיו (+${fmt(unclaimedSE)} SE • +${gainPct.toFixed(0)}%)`;
-    reason = `נותר מעט זמן למכפיל ה-×${pMult} — עדיף לנעול רווח של +${gainPct.toFixed(0)}% עכשיו במקום להפסיד את האוונט.`;
+    if (lensCanUnlockNextEgg) {
+      title = `שים Mercury's Lens עכשיו ועלה ל-${eggProg.nextName} לפני ש-×${pMult} נגמר!`;
+      reason = `השווי שלך (${fmt(homePhys.farmValue)}) קרוב מאוד ל-${fmt(eggProg.reqUpgradeFV)} — הרכבת העדשה תקפיץ אותך לביצה הבאה מיד. בצע Prestige לפני סיום ה-×${pMult} (בעוד ~${fmtWait(prestigeEvRemSec / 60)}).`;
+    } else if (nearNextEggAtEnd) {
+      title = `אוונט ×${pMult} מסתיים בעוד ~${fmtWait(prestigeEvRemSec / 60)} — בצע Prestige עכשיו (+${fmt(unclaimedSE)} SE • +${gainPct.toFixed(0)}%)`;
+      reason = `אתה כבר ב-${eggProg.pct.toFixed(0)}% ל-${eggProg.nextName}, אבל אם לא תספיק לעלות (אפילו עם Mercury's Lens) לפני סוף האוונט תפסיד מכפיל ×${pMult} ותצטרך פי ${pMult} רווח רק כדי לחזור לאותה נקודה.`;
+    } else {
+      title = `אוונט ×${pMult} מסתיים בעוד ~${fmtWait(prestigeEvRemSec / 60)} — בצע Prestige עכשיו (+${fmt(unclaimedSE)} SE • +${gainPct.toFixed(0)}%)`;
+      reason = `נותר מעט זמן למכפיל ה-×${pMult} — עדיף לנעול רווח של +${gainPct.toFixed(0)}% עכשיו במקום להפסיד את האוונט.`;
+    }
   } else if ((hitTimeWall && gainPct >= minGainPct) || bigGainReady) {
     status = 'ready';
     title = evBigReady && !(hitTimeWall && gainPct >= minGainPct)
@@ -454,7 +494,8 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   });
   const contracts = analyzeContracts(state, art, collegg, homePhys, manualOpts.contractOffline || {});
   const eggProg = analyzeEggProgression(b, homePhys, ships);
-  const prestige = analyzePrestige(b, homeFarm, homePhys, homeResPlan, eggProg, ships, events, elv);
+  const prestige = analyzePrestige(b, homeFarm, homePhys, homeResPlan, eggProg, ships, events, elv, art);
+  const cheapHabForFV = findCheapHabForFV(homeFarm, homePhys, eggProg, elv);
   const endgame = analyzeEndgameAndVirtue(b, homePhys, art, collegg);
 
   // Unified priority queue (lower prio = do first!)
@@ -508,6 +549,16 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
       ? `אחרי סיום הבוסטים: בצע Prestige (+${fmt(prestige.unclaimedSE)} SE • +${prestige.gainPct.toFixed(0)}%)`
       : prestige.title;
     actions.push({ prio: 12, sec: 'prestige', title: pTitle, detail: prestige.reason });
+  }
+
+  // Cheap habitat upgrade to boost Farm Value toward next egg
+  if (cheapHabForFV) {
+    actions.push({
+      prio: 13,
+      sec: 'home',
+      title: `שדרג לול ${cheapHabForFV.fromName} ל-${cheapHabForFV.name} (${fmt(cheapHabForFV.cost)}) לדחיפת Farm Value`,
+      detail: `אתה ב-${eggProg.pct.toFixed(0)}% מ-${eggProg.nextName} — הגדלת קיבולת לולים זולה מעלה את ה-Farm Value (וגם כסף מרחפנים ומתנות) גם כשיש עדיין מקום פנוי.`
+    });
   }
 
   // Returned ships or ready launches
