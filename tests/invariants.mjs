@@ -1131,12 +1131,15 @@ await test('liveCoop computes effectiveTotalRate, deadlineSec, onTrack/atRisk an
   });
 
   const st = mkState(1e3, 1e13, 1e4, 2e13, 3600, 1.5e13, 1e7);
+  st.backup.contracts.contracts[0].contract.gradeSpecs[0].goals[0].targetAmount = 2.5e13 + 1e10;
+  st.coopStatuses['c-risk:coop1'].secondsRemaining = 3600;
   const res = analyzeContracts(st, null, null, {}, {});
   const cRisk = res.activeList.find(c => c.id === 'c-risk');
   const cOk = res.activeList.find(c => c.id === 'c-ok');
   assert.ok(cRisk.liveCoop.myRateDelta > 0, 'Expected live shipping rate delta to raise effectiveTotalRate');
   assert.ok(cRisk.liveCoop.effectiveTotalRate > cRisk.liveCoop.reportedRate, 'effectiveTotalRate should exceed stale reportedRate');
   assert.equal(cRisk.liveCoop.totalAmount, 2.5e13, 'Expected unsynced user eggs (0.5e13) added to coop totalAmount');
+  assert.equal(cRisk.liveCoop.paceStatus, 'RECOVERABLE', `Expected RECOVERABLE, got ${cRisk.liveCoop.paceStatus}`);
   assert.equal(cRisk.liveCoop.deadlineSec, 3600);
   assert.equal(cRisk.liveCoop.onTrack, false);
   assert.equal(cRisk.liveCoop.atRisk, true);
@@ -1148,7 +1151,56 @@ await test('liveCoop computes effectiveTotalRate, deadlineSec, onTrack/atRisk an
   const rRisk = focus.ranked.find(x => x.id === 'c-risk');
   const rOk = focus.ranked.find(x => x.id === 'c-ok');
   assert.ok(rRisk.score > rOk.score, `Expected at-risk contract (${rRisk.score}) to outrank safe contract (${rOk.score})`);
-  assert.ok(rRisk.reason.includes('בפיגור מול הדדליין'), 'Expected delay explanation in focus reason');
+  assert.ok(rRisk.reason.includes('בפיגור') || rRisk.reason.includes('לא ריאלי'), 'Expected delay/achievability explanation in focus reason');
+});
+
+// 49. Achievability model: RECOVERABLE vs UNREALISTIC + intermediate reachable PE goal + boost suppression
+await test('liveCoop classifies RECOVERABLE vs UNREALISTIC, detects reachable PE goal, and suppresses expensive boosts', () => {
+  const st = {
+    researches: [],
+    periodicals: { events: {}, serverContracts: [], currentSeason: null },
+    archive: [],
+    coopStatuses: {
+      'c-rec:r1': { totalAmount: 1e11, totalRate: 1e6, myReportedRate: 1e6, myReportedAmount: 1e11, memberCount: 2, secondsRemaining: 86400, allGoalsAchieved: false },
+      'c-dead:d1': { totalAmount: 1e11, totalRate: 1e7, myReportedRate: 1e7, myReportedAmount: 1e11, memberCount: 2, secondsRemaining: 3600, allGoalsAchieved: false },
+      'c-midpe:m1': { totalAmount: 1e11, totalRate: 1e7, myReportedRate: 1e7, myReportedAmount: 1e11, memberCount: 2, secondsRemaining: 3600, allGoalsAchieved: false }
+    },
+    backup: {
+      game: { soulEggsD: 1e9, eggsOfProphecy: 10, permitLevel: 0, epicResearch: [] },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', habPopulation: [1e6, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [] },
+        // Low hab pop (10k out of 315M) -> huge ceiling rate -> RECOVERABLE
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-rec', eggsLaid: 1e11, habPopulation: [1e4, 0, 0, 0], habs: [15,15,15,15], vehicles: [10,10,10,10,10], trainLength: [0,0,0,0,0], silosOwned: 2, commonResearch: [] },
+        // Full habs (315M out of 315M), 1h left, huge remaining goal -> UNREALISTIC
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-dead', eggsLaid: 1e11, habPopulation: [3.15e8, 0, 0, 0], habs: [15,15,15,15], vehicles: [10,10,10,10,10], trainLength: [0,0,0,0,0], silosOwned: 2, commonResearch: [] },
+        // Full habs, final goal impossible, but goal #2 is PE and reachable right now
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-midpe', eggsLaid: 1e11, habPopulation: [3.15e8, 0, 0, 0], habs: [15,15,15,15], vehicles: [10,10,10,10,10], trainLength: [0,0,0,0,0], silosOwned: 2, commonResearch: [] }
+      ],
+      contracts: {
+        contracts: [
+          { accepted: true, contractIdentifier: 'c-rec', coopIdentifier: 'r1', grade: 'GRADE_C', contract: { identifier: 'c-rec', name: 'Rec', gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 3e11, rewardType: 'BOOST', rewardAmount: 1 }] }] } },
+          { accepted: true, contractIdentifier: 'c-dead', coopIdentifier: 'd1', grade: 'GRADE_C', contract: { identifier: 'c-dead', name: 'Dead', gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 1e18, rewardType: 'BOOST', rewardAmount: 1 }] }] } },
+          { accepted: true, numGoalsAchieved: 0, contractIdentifier: 'c-midpe', coopIdentifier: 'm1', grade: 'GRADE_C', contract: { identifier: 'c-midpe', name: 'MidPE', gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 1.01e11, rewardType: 'EGGS_OF_PROPHECY', rewardAmount: 1 }, { targetAmount: 1e18, rewardType: 'BOOST', rewardAmount: 1 }] }] } }
+        ]
+      }
+    }
+  };
+  const res = analyzeContracts(st, null, null, {}, {});
+  const cRec = res.activeList.find(c => c.id === 'c-rec');
+  const cDead = res.activeList.find(c => c.id === 'c-dead');
+  const cMid = res.activeList.find(c => c.id === 'c-midpe');
+
+  assert.equal(cRec.liveCoop.paceStatus, 'RECOVERABLE', `Expected RECOVERABLE, got ${cRec.liveCoop.paceStatus}`);
+  assert.equal(cDead.liveCoop.paceStatus, 'UNREALISTIC', `Expected UNREALISTIC, got ${cDead.liveCoop.paceStatus}`);
+  assert.equal(cDead.boostPlan?.suppressExpensive, true, 'Expected expensive boosts suppressed on UNREALISTIC without PE');
+  assert.equal(cMid.liveCoop.paceStatus, 'UNREALISTIC');
+  assert.ok(cMid.liveCoop.nextReachableGoal?.hasPE, 'Expected intermediate PE goal to be detected as reachable');
+  assert.ok(!cMid.boostPlan?.suppressExpensive, 'Should NOT suppress boosts when an intermediate PE goal is reachable');
+
+  const focus = recommendActiveContract(res.activeList);
+  const rRec = focus.ranked.find(x => x.id === 'c-rec');
+  const rDead = focus.ranked.find(x => x.id === 'c-dead');
+  assert.ok(rRec.score > rDead.score, `Expected RECOVERABLE (${rRec.score}) to outrank UNREALISTIC (${rDead.score})`);
 });
 
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
