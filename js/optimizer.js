@@ -52,7 +52,7 @@ function analyzeEggProgression(backup, homePhys, ships) {
       isCurrentEgg: true,
       holdForActivePad: true,
       highestName: targetName,
-      reason: `יש ספינת ${ships.activePadShipName} באמצע תדלוק על כן השיגור שחסרים לה עוד ${fmt(ships.padMissingCurEgg)} ${EGG_NAMES[curEgg] || curEgg} — סיים לתדלק אותה לפני קפיצה ל-${targetName}.`
+      reason: `יש ספינת ${ships.activePadShipName} באמצע תדלוק על כן השיגור שחסרים לה עוד ${fmt(ships.padMissingCurEgg)} ${EGG_NAMES[curEgg] || curEgg} — סיים לתדלק אותה${(ships.hasFuelTank && (ships.tank?.freeSpace || 0) >= 1e7) ? ` (ואם נשאר מקום במיכל, מלא עוד ${EGG_NAMES[curEgg] || curEgg})` : ''} לפני קפיצה ל-${targetName}.`
     };
   }
   if (!stopForFuel && highestIdx > curIdx && ships.hasFuelTank && ships.tankFillPlan?.targets?.length) {

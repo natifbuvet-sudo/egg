@@ -441,22 +441,23 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
     }
   }
 
-  const padShipKey = fuelingPadMission ? normShipKey(fuelingPadMission.ship) : '';
-  const padDurKey = fuelingPadMission
-    ? ((fuelingPadMission.durationType === 'EPIC' || fuelingPadMission.durationType === 'EXTENDED' || fuelingPadMission.durationType === 2) ? 'EXTENDED'
-      : ((fuelingPadMission.durationType === 'LONG' || fuelingPadMission.durationType === 'STANDARD' || fuelingPadMission.durationType === 1) ? 'STANDARD' : 'SHORT'))
+  const padMission = fuelingPadMission || db.fuelingMission || backup?.artifacts?.fuelingMission || null;
+  const padShipKey = padMission ? normShipKey(padMission.ship) : '';
+  const padDurKey = padMission
+    ? ((padMission.durationType === 'EPIC' || padMission.durationType === 'EXTENDED' || padMission.durationType === 2) ? 'EXTENDED'
+      : ((padMission.durationType === 'LONG' || padMission.durationType === 'STANDARD' || padMission.durationType === 1) ? 'STANDARD' : 'SHORT'))
     : '';
   const padReqFuels = (padShipKey && SHIP_META[padShipKey]?.fuels?.[padDurKey]) || {};
   const normEggKey = e => typeof e === 'number' ? (EGG_ORDER[e - 1] || '') : String(e || '').toUpperCase();
   const padLoadedMap = {};
-  for (const f of (fuelingPadMission?.fuel || [])) {
+  for (const f of (padMission?.fuel || [])) {
     const ek = normEggKey(f?.egg);
     if (ek) padLoadedMap[ek] = (padLoadedMap[ek] || 0) + Number(f.amount || 0);
   }
-  const padMissingCurEgg = fuelingPadMission && (padReqFuels[curEgg] || 0) > 0
+  const padMissingCurEgg = padMission && (padReqFuels[curEgg] || 0) > 0
     ? Math.max(0, (padReqFuels[curEgg] || 0) - (padLoadedMap[curEgg] || 0))
     : 0;
-  const activePadNeedsCurEgg = !!(fuelingPadMission && padMissingCurEgg > 1e5);
+  const activePadNeedsCurEgg = !!(padMission && padMissingCurEgg > 1e5);
   const activePadShipName = padShipKey ? (SHIP_META[padShipKey]?.name || SHIP_NAMES[padShipKey] || padShipKey) : '';
 
   return {
