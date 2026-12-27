@@ -359,13 +359,18 @@ export function renderTabContracts(plan) {
         const coopRateTxt = lcRate > 0 ? ` • <span${rateTitle}>${fmt(lcRate * 3600)}/ש׳</span>` : '';
         const coopEtaTxt = c.liveCoop?.etaSec > 0 ? ` • סיום משוער בעוד ${hrs(c.liveCoop.etaSec)}` : '';
         const coopDeadlineTxt = c.liveCoop?.deadlineSec > 0 ? ` • נותרו ${hrs(c.liveCoop.deadlineSec)}` : '';
-        const coopPaceBadge = c.liveCoop?.onTrack === true
+        const gReachTxt = c.liveCoop?.nextReachableGoal
+          ? ` (יעד ${c.liveCoop.nextReachableGoal.index} בר השגה${c.liveCoop.nextReachableGoal.hasPE ? ' — PE' : ''})`
+          : '';
+        const coopPaceBadge = c.liveCoop?.paceStatus === 'ON_TRACK'
           ? ' • <span style="color:var(--ok)">✓ בזמן</span>'
-          : c.liveCoop?.onTrack === false
-            ? (c.liveCoop.behindBySec > 0
-              ? ` • <span style="color:var(--warn)">⚠ בפיגור של ${hrs(c.liveCoop.behindBySec)}</span>`
-              : ' • <span style="color:var(--warn)">⚠ לא יספיק בקצב הנוכחי</span>')
-            : '';
+          : c.liveCoop?.paceStatus === 'RECOVERABLE'
+            ? ` • <span style="color:var(--warn)">⚠ בפיגור של ${hrs(c.liveCoop.behindBySec)} — בר השגה</span>`
+            : c.liveCoop?.paceStatus === 'TEAM_DEPENDENT'
+              ? ` • <span style="color:var(--warn)">⚠ בפיגור של ${hrs(c.liveCoop.behindBySec)} — תלוי בקבוצה</span>`
+              : c.liveCoop?.paceStatus === 'UNREALISTIC'
+                ? ` • <span style="color:var(--bad,#ff6b6b)">✕ פער לא ריאלי (${hrs(c.liveCoop.behindBySec)} פיגור)${gReachTxt}</span>`
+                : '';
         const coopProgTxt = c.liveCoop?.finalGoal > 0
           ? `${coopPctTxt}% (${fmt(c.liveCoop.totalAmount)}/${fmt(c.liveCoop.finalGoal)})`
           : `${fmt(c.liveCoop?.totalAmount || 0)} ביצים${c.liveCoop?.goalDebug ? ` [${esc(c.liveCoop.goalDebug)}]` : ''}`;

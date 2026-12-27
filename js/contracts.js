@@ -713,6 +713,43 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
       const marginSec = (onTrack === true && remEggs > 0 && effectiveTotalRate > 0) ? Math.max(0, deadlineSec - etaSec) : 0;
       const atRisk = onTrack === false;
       const urgentDeadline = (finalGoal > 0 && deadlineSec > 0 && deadlineSec <= 86400 && remEggs > 0);
+      const neededRate = (finalGoal > 0 && deadlineSec > 0 && remEggs > 0) ? (remEggs / deadlineSec) : 0;
+      const othersRate = myReportedRate !== null
+        ? Math.max(0, reportedRate - myReportedRate)
+        : Math.max(0, reportedRate - myLiveRate);
+      const myRawLayRate = cPhys ? Math.max(0, Number(cPhys.layRatePerSec || 0)) : 0;
+      const estPop = cPhys ? Math.max(0, Number(cPhys.estPopNow || 0)) : 0;
+      const maxCap = cPhys ? Math.max(0, Number(cPhys.maxCap || 0)) : 0;
+      const popFactor = (estPop > 0 && maxCap > estPop) ? (maxCap / estPop) : 1;
+      const myCeilingRate = Math.max(myLiveRate, myRawLayRate * popFactor);
+      const ceilingTotalRate = myCeilingRate + othersRate;
+      const neededMult = (effectiveTotalRate > 0 && neededRate > 0) ? (neededRate / effectiveTotalRate) : 0;
+      const ceilingRatio = (ceilingTotalRate > 0 && neededRate > 0) ? (neededRate / ceilingTotalRate) : 0;
+      let paceStatus = null;
+      if (finalGoal > 0 && deadlineSec > 0 && remEggs > 0) {
+        if (onTrack === true) paceStatus = 'ON_TRACK';
+        else if (ceilingTotalRate > 0 && ceilingTotalRate >= neededRate) paceStatus = 'RECOVERABLE';
+        else if (ceilingTotalRate > 0 && ceilingRatio <= 2.0) paceStatus = 'TEAM_DEPENDENT';
+        else paceStatus = 'UNREALISTIC';
+      }
+      let nextReachableGoal = null;
+      if (deadlineSec > 0 && goals.length > 1 && ceilingTotalRate > 0) {
+        for (let gi = achieved; gi < goals.length - 1; gi++) {
+          const gObj = goals[gi];
+          const gTarget = Number(gObj?.targetAmount ?? gObj?.target_amount ?? 0);
+          if (gTarget <= totalAmount) continue;
+          const gNeeded = (gTarget - totalAmount) / deadlineSec;
+          if (ceilingTotalRate >= gNeeded) {
+            nextReachableGoal = {
+              index: gi + 1,
+              target: gTarget,
+              rewardType: gObj?.rewardType || '',
+              hasPE: gObj?.rewardType === 'EGGS_OF_PROPHECY',
+              onTrackNow: effectiveTotalRate >= gNeeded
+            };
+          }
+        }
+      }
       const pctDone = finalGoal > 0 ? Math.min(100, (totalAmount / finalGoal) * 100) : 0;
       const goalDebug = finalGoal > 0 ? '' : `g=${resolvedGrade},gl=${goals.length},srv=${serverContracts.length},keys=${Object.keys(k || {}).slice(0,6).join('+')}`;
       liveCoop = {
@@ -721,6 +758,13 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
         reportedRate,
         effectiveTotalRate,
         myRateDelta,
+        neededRate,
+        neededMult,
+        myCeilingRate,
+        ceilingTotalRate,
+        ceilingRatio,
+        paceStatus,
+        nextReachableGoal,
         finalGoal,
         pctDone,
         etaSec,
@@ -750,7 +794,9 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
       physics: cPhys,
       researchPlan: cResPlan,
       infraAlerts: cInfra,
-      boostPlan,
+      boostPlan: (liveCoop?.paceStatus === 'UNREALISTIC' && !liveCoop?.nextReachableGoal?.hasPE && boostPlan)
+        ? { ...boostPlan, suppressExpensive: true, reason: `${boostPlan.reason ? boostPlan.reason + ' • ' : ''}אזהרה: היעד האחרון לא ריאלי בקצב המקסימלי — אל תבזבז בוסטים יקרים.` }
+        : boostPlan,
       artSet,
       liveCoop,
       runCap: Math.min(Math.max(0, Number(k?.maxCoopSize || c.contract?.maxCoopSize || 0) - 1), 20),
@@ -1023,7 +1069,12 @@ export function recommendActiveContract(activeList = [], opts = {}) {
     if (!c.pointsOnly && c.seasonId) tie += 15;
     else if (!c.pointsOnly) tie += 8;
     if ((lc?.pctDone || 0) >= 75) tie += 10;
-    if (!c.pointsOnly && lc?.atRisk) tie += 45;
+    if (!c.pointsOnly && lc?.paceStatus === 'RECOVERABLE') tie += 45;
+    else if (!c.pointsOnly && lc?.paceStatus === 'TEAM_DEPENDENT') tie += 20;
+    else if (!c.pointsOnly && lc?.paceStatus === 'UNREALISTIC') {
+      if (lc?.nextReachableGoal?.hasPE) tie += 30;
+      else if (!lc?.nextReachableGoal) tie -= 50;
+    }
     else if (!c.pointsOnly && lc?.urgentDeadline) tie += 25;
 
     let score = 0;
@@ -1107,9 +1158,19 @@ export function recommendActiveContract(activeList = [], opts = {}) {
       if (s < 86400) return `${(s / 3600).toFixed(1)} ש׳`;
       return `${(s / 86400).toFixed(1)} ימים`;
     };
-    const finalReason = (!c.pointsOnly && lc?.atRisk && lc?.deadlineSec > 0)
-      ? `${reason} • בפיגור מול הדדליין (נותרו ${fmtShort(lc.deadlineSec)}, סיום משוער ${fmtShort(lc.etaSec)}).`
-      : reason;
+    let finalReason = reason;
+    if (!c.pointsOnly && lc?.deadlineSec > 0) {
+      if (lc.paceStatus === 'RECOVERABLE') {
+        finalReason = `${reason} • בפיגור (נותרו ${fmtShort(lc.deadlineSec)}, סיום משוער ${fmtShort(lc.etaSec)}) — בר השגה אם תמלא לולים ומשלוחים.`;
+      } else if (lc.paceStatus === 'TEAM_DEPENDENT') {
+        finalReason = `${reason} • בפיגור (נותרו ${fmtShort(lc.deadlineSec)}, סיום משוער ${fmtShort(lc.etaSec)}) — תלוי בחברי הקבוצה לסגירת הפער.`;
+      } else if (lc.paceStatus === 'UNREALISTIC') {
+        const gNote = lc.nextReachableGoal
+          ? ` יעד ${lc.nextReachableGoal.index}${lc.nextReachableGoal.hasPE ? ' (PE)' : ''} עדיין בר השגה.`
+          : ' עדיף לא לבזבז בוסטים יקרים.';
+        finalReason = `${reason} • היעד האחרון לא ריאלי (נותרו ${fmtShort(lc.deadlineSec)}, סיום משוער ${fmtShort(lc.etaSec)}, דרוש פי ${lc.ceilingRatio.toFixed(1)} מהתקרה).${gNote}`;
+      }
+    }
 
     return {
       id: c.id,
