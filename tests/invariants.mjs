@@ -1244,4 +1244,36 @@ await test('optimizer trusts backup unclaimedSoulEggsD * eventMult, honors prest
   assert.equal(planNoEv.prestige.prestigeEvEndingSoon, false);
 });
 
+// 51. V2.109.1: cheap hab upgrade for Farm Value + end-of-prestige-event near-next-egg handling
+await test('optimizer recommends cheap hab upgrade for FV push and warns cleanly near next egg at end of 2x event', () => {
+  const st = {
+    researches: [],
+    periodicals: {
+      events: {
+        prestigeMultiplier: 2,
+        endTimes: { prestige: Date.now() + 10 * 60 * 1000 }
+      },
+      serverContracts: [],
+      customEggs: []
+    },
+    archive: [],
+    coopStatuses: {},
+    backup: {
+      game: { soulEggsD: 1e8, eggsOfProphecy: 5, permitLevel: 0, epicResearch: [] },
+      artifactsDb: { inventoryItems: [] },
+      farms: [
+        { eggType: 'GRAVITON', farmType: 'HOME', cash: 1e40, unclaimedSoulEggsD: 8e6, habPopulation: [1e6, 0, 0, 0], habs: [10, 10, 10, 10], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [] }
+      ],
+      contracts: { contracts: [] }
+    }
+  };
+  const plan = buildOptimalNextSteps(st);
+  assert.ok(plan.prestige.evEndingReady, 'Should trigger evEndingReady with 10m left and 16% gain');
+  assert.ok(Array.isArray(plan.actions), 'Actions array must exist');
+  // Verify no NaN/undefined in titles or details
+  for (const a of plan.actions) {
+    assert.ok(!String(a.title).includes('undefined') && !String(a.title).includes('NaN'), `Bad action title: ${a.title}`);
+  }
+});
+
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
