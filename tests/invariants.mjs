@@ -1317,4 +1317,38 @@ await test('deduplicates fuel warnings and marks UNREALISTIC contracts without P
   assert.equal(focus.ranked[0].label, 'אופליין (לא ריאלי)');
 });
 
+// 53. V2.109.4: fuelingMission fallback detects active pad fueling and holds before upgrading egg
+await test('ships.js reads db.fuelingMission fallback and optimizer holds on curEgg instead of upgrading', () => {
+  const st = {
+    researches: [],
+    periodicals: { events: {}, serverContracts: [], customEggs: [] },
+    archive: [],
+    coopStatuses: {},
+    backup: {
+      game: { soulEggsD: 1e8, eggsOfProphecy: 5, permitLevel: 0, epicResearch: [] },
+      artifactsDb: {
+        fuelTankLevel: 0,
+        tankFuels: [0,0,0,0,0,5e8,1e9,0,0,0,0,0,0,0,0,0,0,0,0],
+        missionInfos: [],
+        fuelingMission: {
+          ship: 'BCR',
+          status: 'FUELING',
+          durationType: 'SHORT',
+          fuel: [{ egg: 'GRAVITON', amount: 2e7 }]
+        }
+      },
+      farms: [
+        { eggType: 'FUSION', farmType: 'HOME', cash: 1e40, habPopulation: [1e7, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [] }
+      ],
+      contracts: { contracts: [] }
+    }
+  };
+  const plan = buildOptimalNextSteps(st);
+  assert.equal(plan.ships.activePadNeedsCurEgg, true, 'Should detect missing FUSION on db.fuelingMission');
+  if (plan.eggProg.canUpgradeEgg) {
+    assert.ok(plan.eggProg.stopForFuel?.holdForActivePad, 'Should hold on FUSION for active pad fueling');
+    assert.ok(!plan.actions.some(a => String(a.title).startsWith('שדרג ביצה ל-')), 'Should not tell user to upgrade egg while pad needs curEgg');
+  }
+});
+
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
