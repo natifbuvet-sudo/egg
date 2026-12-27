@@ -1088,4 +1088,67 @@ await test('contracts.js computes Soul Mirror ROI from eggActivePerSec instead o
   assert.ok(!cSrc.includes('const activeIncNow = Math.max(0, cPhys.activeIncomePerSec || 0);'), 'Should not use inflated activeIncomePerSec for 10m boost ROI');
 });
 
+// 48. Co-op deadline vs ETA uses live rate delta, unsynced eggs, and flags at-risk contracts in focus ranking
+await test('liveCoop computes effectiveTotalRate, deadlineSec, onTrack/atRisk and boosts atRisk priority', () => {
+  const mkState = (myRate, myAmt, totalRate, totalAmt, secRem, farmEggs, pop) => ({
+    researches: [],
+    periodicals: { events: {}, serverContracts: [], currentSeason: null },
+    archive: [],
+    coopStatuses: {
+      'c-risk:coop1': {
+        totalAmount: totalAmt,
+        totalRate,
+        myReportedRate: myRate,
+        myReportedAmount: myAmt,
+        memberCount: 2,
+        secondsRemaining: secRem,
+        allGoalsAchieved: false
+      },
+      'c-ok:coop2': {
+        totalAmount: 5e14,
+        totalRate: 1e11,
+        myReportedRate: 5e10,
+        myReportedAmount: 2e14,
+        memberCount: 2,
+        secondsRemaining: 100000,
+        allGoalsAchieved: false
+      }
+    },
+    backup: {
+      game: { soulEggsD: 1e9, eggsOfProphecy: 10, permitLevel: 0, epicResearch: [] },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', habPopulation: [1e6, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-risk', eggsLaid: farmEggs, habPopulation: [pop, 0, 0, 0], habs: [15,15,15,15], vehicles: [10,10,10,10,10], trainLength: [0,0,0,0,0], silosOwned: 2, commonResearch: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-ok', eggsLaid: 2e14, habPopulation: [pop, 0, 0, 0], habs: [15,15,15,15], vehicles: [10,10,10,10,10], trainLength: [0,0,0,0,0], silosOwned: 2, commonResearch: [] }
+      ],
+      contracts: {
+        contracts: [
+          { accepted: true, contractIdentifier: 'c-risk', coopIdentifier: 'coop1', grade: 'GRADE_C', contract: { identifier: 'c-risk', name: 'Risky', gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 1e15, rewardType: 'BOOST', rewardAmount: 1 }] }] } },
+          { accepted: true, contractIdentifier: 'c-ok', coopIdentifier: 'coop2', grade: 'GRADE_C', contract: { identifier: 'c-ok', name: 'Safe', gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 1e15, rewardType: 'BOOST', rewardAmount: 1 }] }] } }
+        ]
+      }
+    }
+  });
+
+  const st = mkState(1e3, 1e13, 1e4, 2e13, 3600, 1.5e13, 1e7);
+  const res = analyzeContracts(st, null, null, {}, {});
+  const cRisk = res.activeList.find(c => c.id === 'c-risk');
+  const cOk = res.activeList.find(c => c.id === 'c-ok');
+  assert.ok(cRisk.liveCoop.myRateDelta > 0, 'Expected live shipping rate delta to raise effectiveTotalRate');
+  assert.ok(cRisk.liveCoop.effectiveTotalRate > cRisk.liveCoop.reportedRate, 'effectiveTotalRate should exceed stale reportedRate');
+  assert.equal(cRisk.liveCoop.totalAmount, 2.5e13, 'Expected unsynced user eggs (0.5e13) added to coop totalAmount');
+  assert.equal(cRisk.liveCoop.deadlineSec, 3600);
+  assert.equal(cRisk.liveCoop.onTrack, false);
+  assert.equal(cRisk.liveCoop.atRisk, true);
+  assert.ok(cRisk.liveCoop.behindBySec > 0);
+  assert.equal(cOk.liveCoop.onTrack, true);
+  assert.equal(cOk.liveCoop.atRisk, false);
+
+  const focus = recommendActiveContract(res.activeList);
+  const rRisk = focus.ranked.find(x => x.id === 'c-risk');
+  const rOk = focus.ranked.find(x => x.id === 'c-ok');
+  assert.ok(rRisk.score > rOk.score, `Expected at-risk contract (${rRisk.score}) to outrank safe contract (${rOk.score})`);
+  assert.ok(rRisk.reason.includes('בפיגור מול הדדליין'), 'Expected delay explanation in focus reason');
+});
+
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
