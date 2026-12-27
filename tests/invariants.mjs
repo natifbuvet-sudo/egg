@@ -1281,4 +1281,40 @@ await test('optimizer recommends cheap hab upgrade for FV push and warns cleanly
   }
 });
 
+// 52. V2.109.3: no duplicate fuel warnings on Home; UNREALISTIC contract gets OFFLINE mode and passive nextStep
+await test('deduplicates fuel warnings and marks UNREALISTIC contracts without PE as OFFLINE passive', async () => {
+  const fs = await import('node:fs');
+  const uiSrc = fs.readFileSync(new URL('../js/ui.js', import.meta.url), 'utf8');
+  const optSrc = fs.readFileSync(new URL('../js/optimizer.js', import.meta.url), 'utf8');
+  assert.ok(!uiSrc.includes('עצירת דלק מתוכננת:'), 'Duplicate fuelWarn banner must be removed from ui.js');
+  assert.ok(optSrc.includes('!eggProg.stopForFuel && !eggProg.missedFuelEgg'), 'optimizer.js must suppress duplicate prio 21 REFUEL');
+
+  const st = {
+    researches: [],
+    periodicals: { events: {}, serverContracts: [], currentSeason: null },
+    archive: [],
+    coopStatuses: {
+      'c-dead:d1': { totalAmount: 1e11, totalRate: 1e7, myReportedRate: 1e7, myReportedAmount: 1e11, memberCount: 2, secondsRemaining: 3600, allGoalsAchieved: false }
+    },
+    backup: {
+      game: { soulEggsD: 1e9, eggsOfProphecy: 10, permitLevel: 0, epicResearch: [] },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', habPopulation: [1e6, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-dead', eggsLaid: 1e11, habPopulation: [3.15e8, 0, 0, 0], habs: [15,15,15,15], vehicles: [10,10,10,10,10], trainLength: [0,0,0,0,0], silosOwned: 2, commonResearch: [] }
+      ],
+      contracts: {
+        contracts: [
+          { accepted: true, contractIdentifier: 'c-dead', coopIdentifier: 'd1', grade: 'GRADE_C', contract: { identifier: 'c-dead', name: 'Dead', gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 1e18, rewardType: 'BOOST', rewardAmount: 1 }] }] } }
+        ]
+      }
+    }
+  };
+  const res = analyzeContracts(st, null, null, {}, {});
+  const cDead = res.activeList[0];
+  assert.ok(cDead.nextStep.includes('לא ריאלי') && cDead.nextStep.includes('אופליין'), `Expected passive nextStep, got: ${cDead.nextStep}`);
+  const focus = recommendActiveContract(res.activeList);
+  assert.equal(focus.ranked[0].mode, 'OFFLINE');
+  assert.equal(focus.ranked[0].label, 'אופליין (לא ריאלי)');
+});
+
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
