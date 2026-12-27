@@ -1210,7 +1210,7 @@ await test('optimizer trusts backup unclaimedSoulEggsD * eventMult, honors prest
     periodicals: {
       events: {
         prestigeMultiplier: 2,
-        endTimes: { prestige: Date.now() + 90 * 60 * 1000 }
+        endTimes: { prestige: Date.now() + 35 * 60 * 1000 }
       },
       serverContracts: [],
       customEggs: []
@@ -1231,7 +1231,7 @@ await test('optimizer trusts backup unclaimedSoulEggsD * eventMult, honors prest
   assert.equal(plan.prestige.unclaimedBaseSE, 6e6);
   assert.equal(plan.prestige.unclaimedSE, 1.2e7, 'Should multiply exact backup unclaimedSoulEggsD by 2x event');
   assert.equal(plan.prestige.prestigeEvEndingSoon, true);
-  assert.equal(plan.prestige.evEndingReady, true, '12% gain with 90m left on 2x event should trigger evEndingReady');
+  assert.equal(plan.prestige.evEndingReady, true, '12% gain with 35m left on 2x event should trigger evEndingReady');
   assert.equal(plan.prestige.status, 'ready');
   assert.ok(plan.prestige.title.includes('מסתיים בעוד'));
 
@@ -1242,6 +1242,11 @@ await test('optimizer trusts backup unclaimedSoulEggsD * eventMult, honors prest
   const planNoEv = buildOptimalNextSteps(noEvState);
   assert.equal(planNoEv.prestige.unclaimedSE, 1e6);
   assert.equal(planNoEv.prestige.prestigeEvEndingSoon, false);
+  // 90m left should NOT trigger premature end-of-event prestige
+  const earlyEvState = JSON.parse(JSON.stringify(baseState));
+  earlyEvState.periodicals.events.endTimes.prestige = Date.now() + 90 * 60 * 1000;
+  const planEarlyEv = buildOptimalNextSteps(earlyEvState);
+  assert.equal(planEarlyEv.prestige.prestigeEvEndingSoon, false, '90m left must not trigger 45m end-of-event warning');
 });
 
 // 51. V2.109.1: cheap hab upgrade for Farm Value + end-of-prestige-event near-next-egg handling
