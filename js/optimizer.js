@@ -137,6 +137,25 @@ function analyzeEggProgression(backup, homePhys, ships) {
     }
   }
 
+  // Detect if user already upgraded past a required fuel tank egg with <1 launch stored
+  let missedFuelEgg = null;
+  if (ships?.hasFuelTank && ships?.tankFillPlan?.targets?.length) {
+    const tankLaunches = Number(ships.tankFillPlan.tankOnlyLaunches ?? ships.tankOnlyLaunches ?? 0);
+    if (tankLaunches < 1) {
+      const missed = ships.tankFillPlan.targets.find(t => {
+        const tIdx = EGG_ORDER.indexOf(t.egg);
+        return tIdx >= 0 && tIdx < curIdx && Number(t.toAdd || 0) > 0;
+      });
+      if (missed) {
+        missedFuelEgg = {
+          egg: missed.egg,
+          name: missed.name || EGG_NAMES[missed.egg] || missed.egg,
+          toAdd: Number(missed.toAdd || 0)
+        };
+      }
+    }
+  }
+
   return {
     curEgg,
     curIdx,
@@ -149,19 +168,21 @@ function analyzeEggProgression(backup, homePhys, ships) {
     reqDiscoverFV,
     reqUpgradeFV,
     pct,
-    stopForFuel
+    stopForFuel,
+    missedFuelEgg
   };
 }
 
 function analyzePrestige(backup, homeFarm, homePhys, homeResPlan, eggProg, ships, events, elv) {
   const g = backup.game || {};
   const curSE = Number(g.soulEggsD || g.soulEggs || 0);
-  const rawUnclaimed = Number(homeFarm.unclaimedSoulEggsD || homeFarm.unclaimedSoulEggs || g.unclaimedSoulEggsD || g.unclaimedSoulEggs || 0);
+  const pMultEv = Number(events?.prestigeMultiplier || 1);
+  const rawUnclaimedBase = Math.max(0, Number(homeFarm.unclaimedSoulEggsD || homeFarm.unclaimedSoulEggs || g.unclaimedSoulEggsD || g.unclaimedSoulEggs || 0));
   const prestigeCash = Math.max(Number(g.prestigeCashEarned || 0), Number(homeFarm.cashEarned || 0));
   const prestigeMult = 1 + 0.10 * (elv.prestige_bonus || 0);
 
   let estSE = 0;
-  if (!homePhys.isEnl && !homePhys.isVirt && prestigeCash > 1e6) {
+  if (!homePhys.isEnl && !homePhys.isVirt && rawUnclaimedBase <= 0 && prestigeCash > 1e6) {
     const x = prestigeCash;
     let term = 0;
     term += Math.max(0, Math.pow(1e-6 * Math.min(x, 1e12), 0.15) - Math.pow(1e-6, 0.15));
@@ -171,10 +192,14 @@ function analyzePrestige(backup, homeFarm, homePhys, homeResPlan, eggProg, ships
     term += Math.max(0, Math.pow(1e-6 * Math.min(x, 1e48), 0.19) - Math.pow(1e33, 0.19));
     term += Math.max(0, Math.pow(1e-6 * Math.min(x, 1e60), 0.20) - Math.pow(1e42, 0.20));
     term += Math.max(0, Math.pow(1e-6 * x, 0.21) - Math.pow(1e54, 0.21));
-    estSE = Math.floor(prestigeMult * (events.prestigeMultiplier || 1) * term);
+    estSE = Math.floor(prestigeMult * pMultEv * term);
   }
 
-  const unclaimedSE = (homePhys.isEnl || homePhys.isVirt) ? 0 : Math.max(rawUnclaimed, estSE);
+  const unclaimedBaseSE = (homePhys.isEnl || homePhys.isVirt) ? 0 : Math.floor(rawUnclaimedBase);
+  const seSource = rawUnclaimedBase > 0 ? 'backup' : 'estimate';
+  const unclaimedSE = (homePhys.isEnl || homePhys.isVirt)
+    ? 0
+    : (rawUnclaimedBase > 0 ? Math.floor(rawUnclaimedBase * pMultEv) : estSE);
   const totalAfter = curSE + unclaimedSE;
   const gainPct = curSE > 0 ? (unclaimedSE / curSE) * 100 : 0;
 
@@ -198,6 +223,11 @@ function analyzePrestige(backup, homeFarm, homePhys, homeResPlan, eggProg, ships
   const wallIdleMin = homePhys.habPct < 35 ? 120 : 60;
   const hitTimeWall = homePhys.estPopNow >= 1000 && !hasAffordable && !withinReach && cheapestNext && eggProg.pct < 88 && (activeMinsToCheapest >= wallActMin || idleMinsToCheapest >= wallIdleMin);
   const pMult = events.prestigeMultiplier || 1;
+  const prestigeEndMs = Number(events?.endTimes?.prestige || 0);
+  const prestigeEvRemSec = (pMult > 1 && prestigeEndMs > 0) ? Math.max(0, (prestigeEndMs - Date.now()) / 1000) : null;
+  const prestigeEvEndingSoon = prestigeEvRemSec !== null && prestigeEvRemSec > 0 && prestigeEvRemSec <= 3 * 3600;
+  const evEndingMinPct = pMult >= 3 ? 5 : 8;
+  const evEndingReady = prestigeEvEndingSoon && unclaimedSE > 0 && gainPct >= evEndingMinPct;
   const bigGainThreshold = pMult > 1 ? 25 : 35;
   const evBigReady = pMult > 1 && homePhys.estPopNow >= 1000 && !hasAffordable && eggProg.pct < 80 && (
     (pMult >= 3 && gainPct >= 50) || (gainPct >= 40 && activeMinsToCheapest >= 3)
@@ -224,6 +254,10 @@ function analyzePrestige(backup, homeFarm, homePhys, homeResPlan, eggProg, ships
     status = 'ready';
     title = `בצע Prestige עכשיו לפתיחת כן השיגור! (+${fmt(unclaimedSE)} SE)`;
     reason = `ביצוע Prestige יחצה את רף 10K SE ויפתח שיגור ספינות.`;
+  } else if (evEndingReady) {
+    status = 'ready';
+    title = `אוונט ×${pMult} מסתיים בעוד ~${fmtWait(prestigeEvRemSec / 60)} — בצע Prestige עכשיו (+${fmt(unclaimedSE)} SE • +${gainPct.toFixed(0)}%)`;
+    reason = `נותר מעט זמן למכפיל ה-×${pMult} — עדיף לנעול רווח של +${gainPct.toFixed(0)}% עכשיו במקום להפסיד את האוונט.`;
   } else if ((hitTimeWall && gainPct >= minGainPct) || bigGainReady) {
     status = 'ready';
     title = evBigReady && !(hitTimeWall && gainPct >= minGainPct)
@@ -232,6 +266,10 @@ function analyzePrestige(backup, homeFarm, homePhys, homeResPlan, eggProg, ships
     reason = cheapestNext
       ? `השדרוג הזול הקרוב (${cheapestNext.r.name}) בעוד ~${fmtWait(activeMinsToCheapest)} אקטיבי — ${pMult > 1 ? `עדיף כבר לנצל ×${pMult} SE` : `וכבר צברת תוספת יפה של SE (+${gainPct.toFixed(0)}%)`}.`
       : `צברת תוספת יפה של SE (+${gainPct.toFixed(0)}%).`;
+  } else if (eggProg.missedFuelEgg && !withinReach) {
+    status = 'ready';
+    title = `פרסטיז׳ מוקדם לתדלוק ${eggProg.missedFuelEgg.name} (+${fmt(unclaimedSE)} SE)`;
+    reason = `עלית מעל ${eggProg.missedFuelEgg.name} בלי למלא את המיכל (חסרים ${fmt(eggProg.missedFuelEgg.toAdd)}), ואין מספיק דלק לשיגור אחד — עדיף לרדת עכשיו כדי לא להשאיר את הספינות מושבתות.`;
   } else if (withinReach) {
     title = `המשך בריצה — שדרוג בהישג יד (${cheapestNext.r.name})`;
     reason = `השדרוג הקרוב במרחק ~${fmtWait(activeMinsToCheapest)} אקטיבי • צבור בריצה: +${fmt(unclaimedSE)} SE (+${gainPct.toFixed(1)}%).`;
@@ -242,7 +280,7 @@ function analyzePrestige(backup, homeFarm, homePhys, homeResPlan, eggProg, ships
   const blockingNext = cheapestNext && isFinite(activeMinsToCheapest)
     ? { name: cheapestNext.r.name, activeWaitMins: activeMinsToCheapest, cost: cheapestNext.cost }
     : null;
-  return { curSE, unclaimedSE, totalAfter, gainPct, status, title, reason, unlocksNextShip, hitTimeWall, withinReach, evBigReady, blockingNext };
+  return { curSE, unclaimedSE, unclaimedBaseSE, seSource, totalAfter, gainPct, status, title, reason, unlocksNextShip, hitTimeWall, withinReach, evBigReady, evEndingReady, prestigeEvRemSec, prestigeEvEndingSoon, missedFuelEgg: eggProg.missedFuelEgg || null, blockingNext };
 }
 
 function analyzeEndgameAndVirtue(backup, homePhys, art, collegg) {
