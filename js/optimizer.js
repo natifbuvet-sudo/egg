@@ -250,7 +250,7 @@ function analyzePrestige(backup, homeFarm, homePhys, homeResPlan, eggProg, ships
   const pMult = events.prestigeMultiplier || 1;
   const prestigeEndMs = Number(events?.endTimes?.prestige || 0);
   const prestigeEvRemSec = (pMult > 1 && prestigeEndMs > 0) ? Math.max(0, (prestigeEndMs - Date.now()) / 1000) : null;
-  const prestigeEvEndingSoon = prestigeEvRemSec !== null && prestigeEvRemSec > 0 && prestigeEvRemSec <= 3 * 3600;
+  const prestigeEvEndingSoon = prestigeEvRemSec !== null && prestigeEvRemSec > 0 && prestigeEvRemSec <= 45 * 60;
   const evEndingMinPct = pMult >= 3 ? 5 : 8;
   const evEndingReady = prestigeEvEndingSoon && unclaimedSE > 0 && gainPct >= evEndingMinPct;
   const bigGainThreshold = pMult > 1 ? 25 : 35;
