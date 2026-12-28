@@ -1415,4 +1415,33 @@ await test('contracts.js marks expired contract as waitingCoop and brand-new con
   assert.ok(!focus.ranked.some(x => x.id === 'c-exp'), 'Expired waitingCoop contract must be excluded from live focus ranking');
 });
 
+// 56. V2.110.2: full starter habs (e.g. 42k maxCap) recommend EXPAND_HABS instead of PRODUCTION
+await test('contracts.js recommends hab upgrades (EXPAND_HABS) when non-maxed habs are full', () => {
+  const st = {
+    researches: [],
+    periodicals: { events: {}, serverContracts: [], customEggs: [] },
+    archive: [],
+    coopStatuses: {
+      'ski:s1': { totalAmount: 1e9, totalRate: 1e5, myReportedRate: 1e5, myReportedAmount: 1e9, memberCount: 2, secondsRemaining: 4 * 86400, allGoalsAchieved: false }
+    },
+    backup: {
+      game: { soulEggsD: 3e8, eggsOfProphecy: 9, permitLevel: 0, epicResearch: [] },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', habPopulation: [1e7, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'ski', cash: 2.2e29, habPopulation: [42000, 0, 0, 0], habs: [4, 4, 4, 4], vehicles: [4, 4], trainLength: [0, 0], silosOwned: 2, commonResearch: [] }
+      ],
+      contracts: {
+        contracts: [
+          { accepted: true, contractIdentifier: 'ski', coopIdentifier: 's1', grade: 'GRADE_C', contract: { identifier: 'ski', name: 'Fast Slopes', gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 1e14, rewardType: 'BOOST', rewardAmount: 1 }] }] } }
+        ]
+      }
+    }
+  };
+  const res = analyzeContracts(st, null, null, {}, {});
+  const cSki = res.activeList[0];
+  assert.equal(cSki.boostPlan.stage, 'EXPAND_HABS', `Expected EXPAND_HABS, got ${cSki.boostPlan.stage}`);
+  assert.ok(cSki.boostPlan.summary.includes('שדרג') || cSki.boostPlan.summary.includes('לול'), `Expected hab upgrade text, got: ${cSki.boostPlan.summary}`);
+  assert.ok(!cSki.boostPlan.summary.includes('מקסימום תפוקה'), 'Must not say max output when starter habs are full');
+});
+
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
