@@ -1444,4 +1444,74 @@ await test('contracts.js recommends hab upgrades (EXPAND_HABS) when non-maxed ha
   assert.ok(!cSki.boostPlan.summary.includes('מקסימום תפוקה'), 'Must not say max output when starter habs are full');
 });
 
+// 57. V2.110.3: when research is fast/affordable, FILL_HABS must hold off on Tachyon Prism so boost & artifact stages agree
+await test('contracts.js keeps boostPlan in RESEARCH (no Tachyon Prism) while research is fast/affordable', () => {
+  const st = {
+    fetchedAt: Math.floor(Date.now() / 1000),
+    researches: [
+      { id: 'c_val_1', name: 'Comfort Nests', type: 'common', tier: 1, categories: 'egg_value', levels: 10, prices: Array(10).fill(1e10), per_level: 0.25 }
+    ],
+    periodicals: { events: {}, serverContracts: [], customEggs: [], contractNames: {} },
+    archive: [],
+    coopStatuses: {
+      'fast:f1': { totalAmount: 1e9, totalRate: 1e5, myReportedRate: 1e5, myReportedAmount: 1e9, memberCount: 2, secondsRemaining: 4 * 86400, allGoalsAchieved: false }
+    },
+    backup: {
+      approxTime: Math.floor(Date.now() / 1000) - 30,
+      game: {
+        soulEggsD: 3e8, eggsOfProphecy: 9, permitLevel: 0, epicResearch: [],
+        boosts: [{ id: 'tachyon_prism_purple_big', count: 2 }]
+      },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', cashEarned: 1e35, cashSpent: 0, habPopulation: [1e7, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'fast', cashEarned: 1e20, cashSpent: 0, habPopulation: [1e5, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] }
+      ],
+      contracts: {
+        contracts: [
+          { accepted: true, contractIdentifier: 'fast', coopIdentifier: 'f1', grade: 'GRADE_C', contract: { identifier: 'fast', name: 'Fast Research Contract', gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 1e14, rewardType: 'BOOST', rewardAmount: 1 }] }] } }
+        ]
+      }
+    }
+  };
+  const res = analyzeContracts(st, null, null, {}, {});
+  const c = res.activeList[0];
+  assert.equal(c.boostPlan.stage, 'RESEARCH', `Expected RESEARCH, got ${c.boostPlan.stage}`);
+  assert.equal(c.boostPlan.combo.length, 0, 'Must not recommend Tachyon Prism while research is fast/affordable');
+  assert.equal(c.artSet.stage, 'research', `Expected artSet.stage === 'research', got ${c.artSet.stage}`);
+});
+
+// 58. V2.110.3: Carbon Fiber COLLEGG normalization, active contract colName/colNeed, and manual customEggId override
+await test('colleggtibles normalize carbon_fiber and expose Carbon Fiber on active contracts', () => {
+  const st = {
+    fetchedAt: Math.floor(Date.now() / 1000),
+    researches: [],
+    periodicals: { events: {}, serverContracts: [], customEggs: [], contractNames: {} },
+    archive: [],
+    coopStatuses: {},
+    backup: {
+      approxTime: Math.floor(Date.now() / 1000) - 30,
+      game: { soulEggsD: 3e8, eggsOfProphecy: 9, permitLevel: 0, epicResearch: [] },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', cashEarned: 1e35, cashSpent: 0, habPopulation: [1e7, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] },
+        { eggType: 'CUSTOM_EGG', farmType: 'CONTRACT', contractId: 'cf-1', cashEarned: 1e20, cashSpent: 0, habPopulation: [1e6, 0, 0, 0], habs: [10,10,10,10], vehicles: [4], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] }
+      ],
+      contracts: {
+        contracts: [
+          { accepted: true, contractIdentifier: 'cf-1', coopIdentifier: 'x1', grade: 'GRADE_C', contract: { identifier: 'cf-1', name: 'Carbon Run', customEggId: 'carbon_fiber', gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 1e14, rewardType: 'BOOST', rewardAmount: 1 }] }] } }
+        ]
+      }
+    }
+  };
+  const col = { tierById: { 'carbon-fiber': 1 }, mults: { eggVal: 1, layRate: 1, shipCap: 1, habCap: 1, ihr: 1, away: 1, researchCost: 1, vehCost: 1, habCost: 1 } };
+  const res = analyzeContracts(st, null, col, {}, {});
+  const c = res.activeList[0];
+  assert.equal(c.customEggId, 'carbon-fiber', `Expected carbon-fiber, got ${c.customEggId}`);
+  assert.equal(c.colName, 'Carbon Fiber', `Expected Carbon Fiber, got ${c.colName}`);
+  assert.equal(c.colTier, 1, `Expected tier 1 (T2), got ${c.colTier}`);
+  assert.equal(c.colNeed, true, 'Expected colNeed true when tier < 3');
+  const resMan = analyzeContracts({ ...st, backup: { ...st.backup, contracts: { contracts: [{ accepted: true, contractIdentifier: 'cf-1', coopIdentifier: 'x1', grade: 'GRADE_C', contract: { identifier: 'cf-1', name: 'Manual CF', gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 1e14, rewardType: 'BOOST', rewardAmount: 1 }] }] } }] } } }, null, col, {}, {}, { 'cf-1': 'carbon-fiber' });
+  assert.equal(resMan.activeList[0].colName, 'Carbon Fiber', 'Manual customEggId override should resolve Carbon Fiber');
+  assert.equal(resMan.activeList[0].isCustomEgg, true, 'CUSTOM_EGG farm should set isCustomEgg true');
+});
+
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
