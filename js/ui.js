@@ -418,9 +418,12 @@ export function renderTabContracts(plan) {
           : '';
 
         const bp = c.boostPlan;
-        const boostBlock = (bp && (bp.summary || bp.tokenStatus))
+        const hasActualBoost = !!(bp && ((bp.combo && bp.combo.length > 0) || bp.stage === 'ACTIVE_HATCHERY_BOOST' || bp.stage === 'ACTIVE_EARNINGS_BOOST'));
+        const boostBlock = hasActualBoost
           ? `<div class="banner" style="margin:6px 0; padding:6px 8px;"><b>בוסטים: ${esc(bp.summary)}</b>${(bp.detail || bp.tokenStatus) ? `<small>${esc(bp.detail)}${bp.detail && bp.tokenStatus ? ' • ' : ''}${esc(bp.tokenStatus || '')}</small>` : ''}</div>`
-          : '';
+          : (bp?.stage === 'EXPAND_HABS' && bp.summary
+            ? `<div class="banner warn" style="margin:6px 0; padding:6px 8px;"><b>${esc(bp.summary)}</b>${bp.detail ? `<small>${esc(bp.detail)}</small>` : ''}</div>`
+            : '');
 
         const as = c.artSet;
         const eqChips = renderArtChips(as?.equipped, 'לא מורכב כלום');
@@ -569,7 +572,7 @@ export function renderTabContracts(plan) {
     })()}
 
     <div class="card">
-      <h3>חוזים פעילים (${workingActive.length}${waitingActive.length ? ` <small>+${waitingActive.length} לסגירה</small>` : ''})</h3>
+      <h3><span>חוזים פעילים (${workingActive.length})</span>${waitingActive.length ? `<small>+${waitingActive.length} לסגירה</small>` : ''}</h3>
       <div class="desktop-grid-cards">${activeHtml}</div>
       ${waitingHtml}
     </div>
@@ -642,8 +645,10 @@ export function renderTabShipsArt(plan) {
     ? `<div class="banner" style="margin-top:8px; padding:7px 9px;"><b>אופטימיזציית אבנים ו-Demote</b><small>${optLines.map(esc).join('<br>')}</small></div>`
     : '';
 
+  const artStatusPill = ha
+    ? `<span class="badge ${ha.needsChange ? 'y' : 'ok'}">${ha.needsChange ? 'מומלץ להחליף' : 'סט תקין ✓'}</span>`
+    : '';
   return `
-    <div class="desktop-grid-2">
     <div class="card">
       <h3>ספינות ודלק <small>${sh.busyCount || 0}/${sh.shipSlots || 3} בטיסה</small></h3>
       ${sh.recommendedAction?.tankReady
@@ -663,21 +668,25 @@ export function renderTabShipsArt(plan) {
       </div>
     </div>
 
-    <div class="card">
-      <h3>סטים מומלצים לארטיפקטים</h3>
-      ${ha ? `<div class="banner ${ha.needsChange ? 'warn' : 'do'}" style="margin-bottom:8px; padding:7px 9px;">
-        <b style="margin-bottom:4px;">מורכב כרגע בחווה: ${ha.needsChange ? 'מומלץ להחליף' : 'סט תקין ✓'}</b>
-        <div style="display:flex;flex-direction:column;gap:4px;font-size:.77rem;color:var(--mut);">
-          <div>${eqShipsChips}</div>
-          ${ha.needsChange && recShipsChips ? `<div>מומלץ (${esc(ha.modeLabel)}): ${recShipsChips}</div>` : ''}
-        </div>
-      </div>` : ''}
-      ${loadouts}
-      ${ar.prestigeStoneAdvice ? `<div class="sub" style="margin-top:6px"><b>אבנים:</b> ${esc(ar.prestigeStoneAdvice)}</div>` : ''}
-      ${missingArts ? `<div class="sub"><b>חסרים שכדאי להביא מספינות:</b> ${esc(missingArts)}</div>` : ''}
-      ${optBlock}
-    </div>
-    </div>
+    <details class="card" style="padding:9px 12px;">
+      <summary style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+        <span>סטים, ארטיפקטים ואבנים <small class="sub" style="margin:0;">(לעיון בלבד — ההמלצות החיות מופיעות בבית ובחוזים)</small></span>
+        ${artStatusPill}
+      </summary>
+      <div style="margin-top:8px;">
+        ${ha ? `<div class="banner ${ha.needsChange ? 'warn' : 'do'}" style="margin-bottom:8px; padding:7px 9px;">
+          <b style="margin-bottom:4px;">מורכב כרגע בחווה: ${ha.needsChange ? 'מומלץ להחליף' : 'סט תקין ✓'}</b>
+          <div style="display:flex;flex-direction:column;gap:4px;font-size:.82rem;color:var(--mut);">
+            <div>${eqShipsChips}</div>
+            ${ha.needsChange && recShipsChips ? `<div>מומלץ (${esc(ha.modeLabel)}): ${recShipsChips}</div>` : ''}
+          </div>
+        </div>` : ''}
+        ${loadouts}
+        ${ar.prestigeStoneAdvice ? `<div class="sub" style="margin-top:6px"><b>אבנים:</b> ${esc(ar.prestigeStoneAdvice)}</div>` : ''}
+        ${missingArts ? `<div class="sub"><b>חסרים שכדאי להביא מספינות:</b> ${esc(missingArts)}</div>` : ''}
+        ${optBlock}
+      </div>
+    </details>
   `;
 }
 
