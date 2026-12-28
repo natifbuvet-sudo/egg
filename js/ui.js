@@ -350,18 +350,16 @@ export function renderTabContracts(plan) {
   });
   const activeWorkCount = orderedActive.filter(x => !x.waitingCoop).length;
 
-  const activeHtml = orderedActive.length
-    ? orderedActive.map(c => {
-        if (c.waitingCoop) {
-          return `
-            <div class="item-box" style="padding:7px 10px; opacity:.82;">
-              <div class="item-top" style="margin-bottom:0;">
-                <b>${esc(c.name)} <span class="badge">${esc(c.grade || '?')}</span></b>
-                <span class="badge ok">ממתין לסגירה</span>
-              </div>
-            </div>
-          `;
-        }
+  const workingActive = orderedActive.filter(c => !c.waitingCoop);
+  const waitingActive = orderedActive.filter(c => c.waitingCoop);
+  const waitingHtml = waitingActive.length
+    ? `<div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:8px; padding-top:8px; border-top:1px solid var(--line);">
+        <span class="sub" style="margin:0;">ממתינים לסגירה:</span>
+        ${waitingActive.map(c => `<span class="badge ok" style="opacity:.88;">${esc(c.name)} (${esc(c.grade || '?')}) ✓</span>`).join('')}
+      </div>`
+    : '';
+  const activeHtml = workingActive.length
+    ? workingActive.map(c => {
         const manMods = getManualContractMods()[c.id] || {};
         const manShip = manMods.SHIPPING_CAPACITY ?? 1;
         const manRes = manMods.RESEARCH_COST ?? 1;
@@ -542,19 +540,12 @@ export function renderTabContracts(plan) {
     : '<div class="sub">אין חוזים זמינים להצטרפות כרגע.</div>';
 
   return `
-    <div class="card" style="padding:9px 11px;">
-      ${sl.inGoldenWindow ? '<div class="banner do" style="margin:0 0 6px; padding:6px 8px;"><b>חלון זהב פתוח!</b> <small style="display:inline">זמן מצוין להצטרף לקבוצה פעילה.</small></div>' : ''}
-      <div class="row-kv" style="padding:2px 0; border-top:0;">
+    <div class="card" style="padding:7px 11px; margin-bottom:8px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-size:.82rem;">
         <span>סלוטים: <b>${sl.slotsUsed}/${sl.maxSlots}</b>${sl.nextDrop ? ` • הבא: <b>${esc(sl.nextDrop.shortLabel)}</b> (${hrs(sl.nextDrop.secsLeft)})` : ''}</span>
-        <b>${esc(seas.seasonName)}</b>
+        <span><b>${esc(seas.seasonName)}</b> • ${fmt(seas.earnedCS)}/${fmt(seas.earnedCS >= seas.peTargetCS ? seas.maxTargetCS : seas.peTargetCS)} CS</span>
       </div>
-      <div class="prog-wrap" style="margin:4px 0 0;">
-        <div class="prog-head">
-          <span>${esc(seas.startGrade)}→${esc(seas.grade)} • PE ${fmt(seas.peTargetCS)}${seas.earnedCS >= seas.peTargetCS ? ' ✓' : ''} • סוף ${fmt(seas.maxTargetCS)}${seas.earnedCS >= seas.maxTargetCS ? ' ✓' : ''}</span>
-          <b>${fmt(seas.earnedCS)} CS</b>
-        </div>
-        ${barHtml(seasPct, '', true)}
-      </div>
+      <div class="prog-wrap" style="margin:4px 0 0;">${barHtml(seasPct, '', true)}</div>
     </div>
 
     ${(() => {
@@ -578,8 +569,9 @@ export function renderTabContracts(plan) {
     })()}
 
     <div class="card">
-      <h3>חוזים פעילים (${cData.activeList.length})</h3>
+      <h3>חוזים פעילים (${workingActive.length}${waitingActive.length ? ` <small>+${waitingActive.length} לסגירה</small>` : ''})</h3>
       <div class="desktop-grid-cards">${activeHtml}</div>
+      ${waitingHtml}
     </div>
 
     <div class="card">
@@ -654,10 +646,12 @@ export function renderTabShipsArt(plan) {
     <div class="desktop-grid-2">
     <div class="card">
       <h3>ספינות ודלק <small>${sh.busyCount || 0}/${sh.shipSlots || 3} בטיסה</small></h3>
-      <div class="banner ${sh.readyCount > 0 ? 'do' : ''}">
-        <b>${esc(sh.recommendedAction?.title || 'מוכן לשיגור')}</b>
-        <small>${esc(sh.recommendedAction?.detail || '')}${sh.tankFillPlan?.summary ? ` • ${esc(sh.tankFillPlan.summary)}` : ''}</small>
-      </div>
+      ${sh.recommendedAction?.tankReady
+        ? `<div class="sub" style="margin:0 0 6px;">מיכל דלק מלא ומוכן ל-Prestige הבא.</div>`
+        : `<div class="banner ${sh.readyCount > 0 ? 'do' : ''}" style="padding:7px 10px; margin:0 0 6px;">
+            <b>${esc(sh.recommendedAction?.title || 'מוכן לשיגור')}</b>
+            <small>${esc(sh.recommendedAction?.detail || '')}${sh.tankFillPlan?.summary ? ` • ${esc(sh.tankFillPlan.summary)}` : ''}</small>
+          </div>`}
       ${activeMissions}
       ${nextShipBlock}
       <div class="prog-wrap">
@@ -737,7 +731,6 @@ export function renderTabEconomy(plan, state) {
   }).join('');
 
   return `
-    <div class="desktop-grid-2">
     <div class="card">
       <h3>כלכלת GE ומחקרי Epic <small>פנוי: ${fmt(plan.epicGE.availGE)} GE</small></h3>
       <div class="banner">
@@ -751,16 +744,14 @@ export function renderTabEconomy(plan, state) {
       ${plan.prestigeStrategy ? `<div class="sub" style="margin-top:4px">שיטת Prestige נוכחית: <b>${esc(plan.prestigeStrategy.label)}</b></div>` : ''}
     </div>
 
-    <div class="card">
-      <h3>Colleggtibles</h3>
-      <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:6px;">${activeColPills}</div>
-      <details>
-        <summary style="cursor:pointer; color:var(--acc); font-size:.81rem; font-weight:700;">ערוך Colleggtibles ידנית (אם חסר ב-API)</summary>
-        <div class="sub" style="margin:6px 0 4px;">עדכן כאן אם השלמת 10M/100M/1B/10B בחוזי עבר:</div>
-        ${colRows}
-      </details>
-    </div>
-    </div>
+    <details class="card" style="padding:9px 12px;">
+      <summary style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+        <span>Colleggtibles <small class="sub" style="margin:0;">(לחץ לעריכה ידנית)</small></span>
+        <span style="display:inline-flex; flex-wrap:wrap; gap:3px;">${activeColPills}</span>
+      </summary>
+      <div class="sub" style="margin:6px 0 4px;">עדכן כאן אם השלמת 10M/100M/1B/10B בחוזי עבר:</div>
+      ${colRows}
+    </details>
   `;
 }
 
