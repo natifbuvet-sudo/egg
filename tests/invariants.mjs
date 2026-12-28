@@ -1374,4 +1374,45 @@ await test('ships.js switches to Extended on final launch of 2x Capacity event o
   assert.equal(planEarly.ships.durKey, 'SHORT', 'Early in 2x cap low-tier ship should stay SHORT');
 });
 
+// 55. V2.110.1: expired contract marks waitingCoop=true (excluded from active focus); brand-new contract gets EARLY (not UNREALISTIC)
+await test('contracts.js marks expired contract as waitingCoop and brand-new contract as EARLY instead of UNREALISTIC', () => {
+  const st = {
+    researches: [],
+    periodicals: { events: {}, serverContracts: [], customEggs: [] },
+    archive: [],
+    coopStatuses: {
+      'c-exp:e1': { totalAmount: 5e12, totalRate: 1e7, myReportedRate: 1e7, myReportedAmount: 5e12, memberCount: 2, secondsRemaining: 0, allGoalsAchieved: false },
+      'c-new:n1': { totalAmount: 1e6, totalRate: 1e3, myReportedRate: 1e3, myReportedAmount: 1e6, memberCount: 2, secondsRemaining: 5 * 86400, allGoalsAchieved: false }
+    },
+    backup: {
+      game: { soulEggsD: 1e9, eggsOfProphecy: 10, permitLevel: 0, epicResearch: [] },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', habPopulation: [1e6, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-exp', eggsLaid: 5e12, habPopulation: [1e8, 0, 0, 0], habs: [15,15,15,15], vehicles: [10,10,10,10], trainLength: [0,0,0,0], silosOwned: 2, commonResearch: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-new', eggsLaid: 1e6, habPopulation: [500, 0, 0, 0], habs: [0, 19, 19, 19], vehicles: [0], trainLength: [0], silosOwned: 1, commonResearch: [] }
+      ],
+      contracts: {
+        contracts: [
+          { accepted: true, contractIdentifier: 'c-exp', coopIdentifier: 'e1', grade: 'GRADE_C', contract: { identifier: 'c-exp', name: 'Expired', gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 1e16, rewardType: 'BOOST', rewardAmount: 1 }] }] } },
+          { accepted: true, contractIdentifier: 'c-new', coopIdentifier: 'n1', grade: 'GRADE_C', contract: { identifier: 'c-new', name: 'BrandNew', gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 1e16, rewardType: 'BOOST', rewardAmount: 1 }] }] } }
+        ]
+      }
+    }
+  };
+  const res = analyzeContracts(st, null, null, {}, {});
+  const cExp = res.activeList.find(c => c.id === 'c-exp');
+  const cNew = res.activeList.find(c => c.id === 'c-new');
+  assert.equal(cExp.isExpired, true, 'secondsRemaining <= 0 must set isExpired');
+  assert.equal(cExp.waitingCoop, true, 'Expired contract must set waitingCoop=true');
+  assert.ok(cExp.nextStep.includes('זמן החוזה הסתיים'), `Expected expired message, got: ${cExp.nextStep}`);
+
+  assert.equal(cNew.liveCoop.paceStatus, 'EARLY', `Brand-new contract must be EARLY, got ${cNew.liveCoop.paceStatus}`);
+  assert.ok(!cNew.nextStep.includes('לא ריאלי'), 'Brand-new contract must NOT be labeled unrealistic');
+
+  const focus = recommendActiveContract(res.activeList);
+  assert.notEqual(focus.primaryId, 'c-exp', 'Expired contract must NOT be chosen as primary focus');
+  assert.ok(focus.ranked.some(x => x.id === 'c-new'), 'Brand-new contract should remain in live focus ranking');
+  assert.ok(!focus.ranked.some(x => x.id === 'c-exp'), 'Expired waitingCoop contract must be excluded from live focus ranking');
+});
+
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
