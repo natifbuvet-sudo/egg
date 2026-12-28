@@ -236,7 +236,18 @@ export function renderTabHome(plan, state) {
   const se = Number(state.backup?.game?.soulEggsD || state.backup?.game?.soulEggs || 0);
 
   const secLabels = { egg: 'ביצה', prestige: 'Prestige', ships: 'ספינות', art: 'ארטיפקטים', research: 'מחקר', contracts: 'חוזים', epic: 'כלכלה', eot: 'EoT', home: 'חווה' };
-  const stepLi = (a, i) => `<li><b><span class="num">${i + 2}</span><span class="badge" style="margin-inline-end:5px">${esc(secLabels[a.sec] || 'משימה')}</span>${esc(a.title)}</b><small>${esc(a.detail)}</small></li>`;
+  const navAttrs = a => {
+    if (!a) return '';
+    if (a.sec === 'research') return `class="step-jump" data-nav-scroll="home-research-card"`;
+    if (a.sec === 'contracts') {
+      const m = (plan.contracts?.activeList || []).find(c => c.name && String(a.title || '').includes(c.name));
+      return `class="step-jump" data-nav-tab="contracts"${m ? ` data-nav-scroll="contract-card-${esc(m.id)}"` : ''}`;
+    }
+    if (a.sec === 'ships' || a.sec === 'art') return `class="step-jump" data-nav-tab="ships"`;
+    if (a.sec === 'epic') return `class="step-jump" data-nav-tab="econ"`;
+    return '';
+  };
+  const stepLi = (a, i) => `<li ${navAttrs(a)}><b><span class="num">${i + 2}</span><span class="badge" style="margin-inline-end:5px">${esc(secLabels[a.sec] || 'משימה')}</span>${esc(a.title)}</b><small>${esc(a.detail)}</small></li>`;
   const restVisible = rest.slice(0, 3);
   const restHidden = rest.slice(3);
   const restHtml = restVisible.length
@@ -304,12 +315,9 @@ export function renderTabHome(plan, state) {
     ? `<div class="card"><h3>מפת הדרך ל-490 ביצי האמת (Path of Virtue)</h3>${virtueInner}</div>`
     : `<details class="card"><summary>מסלול EoT מתקדם (490 ביצי האמת) — יופעל כשתתקרב ל-Enlightenment</summary>${virtueInner}</details>`;
 
-  const nextStepsCard = restHtml
-    ? `<div class="card"><h3>הצעדים הבאים</h3>${restHtml}</div>`
-    : `<div class="card"><h3>הצעדים הבאים</h3><div class="sub">אין צעדים נוספים כרגע.</div></div>`;
-
+  const heroNav = navAttrs(hero);
   return `
-    <div class="hero" style="padding:10px 12px; margin-bottom:8px;">
+    <div class="hero${heroNav ? ' step-jump' : ''}" ${heroNav.replace('class="step-jump" ', '')}>
       <small>הצעד האופטימלי הבא • ${esc(ep.curName)}</small>
       <h2>${esc(hero.title)}</h2>
       <p>${esc(hero.detail)}</p>
@@ -317,13 +325,12 @@ export function renderTabHome(plan, state) {
     ${pbBanner}
     ${haBanner}
     ${fuelWarn}
-    <div class="home-split">
-      ${nextStepsCard}
-      <div class="card">
-        <h3>מחקרים מומלצים <small>${fmt(p.cash)} זמין</small></h3>
-        ${infraHtml}
-        ${resHtml}
-      </div>
+    ${restHtml}
+
+    <div class="card" id="home-research-card">
+      <h3>מחקרים מומלצים בחווה עכשיו <small>${fmt(p.cash)} זמין</small></h3>
+      ${infraHtml}
+      ${resHtml}
     </div>
 
     ${virtueCard}
@@ -460,7 +467,7 @@ export function renderTabContracts(plan) {
             : '');
         const cEggPicker = '';
         return `
-          <div class="item-box" style="${c.focus?.isPrimary && activeWorkCount > 1 ? 'border-color:var(--acc);' : ''}">
+          <div class="item-box" id="contract-card-${esc(c.id)}" style="${c.focus?.isPrimary && activeWorkCount > 1 ? 'border-color:var(--acc);' : ''}">
             <div class="item-top">
               <b>${esc(c.name)} <span class="badge">${esc(c.grade || '?')}</span> ${cColBadge} ${fBadge}</b>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -974,6 +981,28 @@ function renderAll(state) {
       else cur[cid] = sel.value;
       localStorage.setItem('egg_v2_ceggs', JSON.stringify(cur));
       if (lastState) renderAll(lastState);
+    };
+  }
+
+  for (const el of $('app').querySelectorAll('[data-nav-tab], [data-nav-scroll]')) {
+    el.onclick = () => {
+      const targetTab = el.dataset.navTab;
+      const targetScroll = el.dataset.navScroll;
+      if (targetTab && activeTab !== targetTab) {
+        activeTab = targetTab;
+        setSavedTab(activeTab);
+        if (lastState) renderAll(lastState);
+      }
+      if (targetScroll) {
+        setTimeout(() => {
+          const dest = document.getElementById(targetScroll);
+          if (dest) {
+            dest.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            dest.classList.add('jump-hl');
+            setTimeout(() => dest.classList.remove('jump-hl'), 1400);
+          }
+        }, 40);
+      }
     };
   }
 
