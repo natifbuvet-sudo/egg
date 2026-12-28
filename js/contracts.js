@@ -190,23 +190,91 @@ function getBestIncomePerSec(cPhys) {
   return Math.max(cPhys?.activeIncomePerSec || 0, cPhys?.idleIncomePerSec || 0, 0);
 }
 
+function groupUpgradeOps(ops, names, labels) {
+  const map = new Map();
+  let totalCost = 0;
+  for (const op of ops) {
+    totalCost += op.cost || 0;
+    const key = `${op.kind}|${op.from}|${op.to}`;
+    const prev = map.get(key);
+    if (prev) prev.count += 1;
+    else map.set(key, { ...op, count: 1 });
+  }
+  const parts = [];
+  for (const g of map.values()) {
+    const toName = names[g.to] || `?${g.to}`;
+    if (g.kind === 'build' || g.kind === 'buy') {
+      parts.push(g.count > 1 ? labels.multiNew(g.count, toName) : labels.oneNew(toName));
+    } else {
+      const fromName = names[g.from] || `?${g.from}`;
+      parts.push(g.count > 1 ? labels.multiUp(g.count, fromName, toName) : labels.oneUp(fromName, toName));
+    }
+  }
+  return `${parts.join(' + ')} (${fmt(totalCost)})`;
+}
+
 function describeHabUpgrade(cFarm, cPhys, neededSlots = 5e7, elv = {}, maxWaitMin = 60) {
   const habs = Array.isArray(cFarm?.habs) ? cFarm.habs : [];
-  const emptyCount = habs.filter(t => t < 0 || t === 19).length;
-  const active = habs.filter(t => t >= 0 && t !== 19);
+  if (!habs.length) return '';
   const cash = cPhys?.cash ?? Infinity;
   const disc = habDiscount(elv, cPhys);
   const rate = getBestIncomePerSec(cPhys);
+  const simHabs = [...habs];
+  let remCash = isFinite(cash) ? cash : Infinity;
+  const ops = [];
 
-  if (emptyCount > 0) {
+  for (let step = 0; step < 4; step++) {
+    const emptyIdx = simHabs.findIndex(t => t < 0 || t === 19);
+    if (emptyIdx >= 0) {
+      let bestT = -1, bestCost = 0;
+      for (let t = 0; t < HAB_NAMES.length; t++) {
+        const cost = getHabUnitCost(simHabs, t, disc);
+        if (cost <= remCash) { bestT = t; bestCost = cost; } else break;
+      }
+      if (bestT >= 0) {
+        simHabs[emptyIdx] = bestT;
+        if (isFinite(remCash)) remCash -= bestCost;
+        ops.push({ kind: 'build', from: -1, to: bestT, cost: bestCost });
+        continue;
+      }
+      break;
+    }
+
+    let minIdx = -1, minT = HAB_NAMES.length - 1;
+    for (let i = 0; i < simHabs.length; i++) {
+      const t = simHabs[i];
+      if (t >= 0 && t < HAB_NAMES.length - 1 && t < minT) {
+        minT = t;
+        minIdx = i;
+      }
+    }
+    if (minIdx < 0) break;
+
     let bestT = -1, bestCost = 0;
-    for (let t = 0; t < HAB_NAMES.length; t++) {
-      const cost = getHabUnitCost(habs, t, disc);
-      if (cost <= cash) { bestT = t; bestCost = cost; } else break;
+    for (let t = minT + 1; t < HAB_NAMES.length; t++) {
+      const cost = getHabUnitCost(simHabs, t, disc);
+      if (cost <= remCash) { bestT = t; bestCost = cost; } else break;
     }
-    if (bestT >= 0) {
-      return `בנה לול ריק ל-${HAB_NAMES[bestT]} (${fmt(bestCost)})`;
+    if (bestT > minT) {
+      simHabs[minIdx] = bestT;
+      if (isFinite(remCash)) remCash -= bestCost;
+      ops.push({ kind: 'upgrade', from: minT, to: bestT, cost: bestCost });
+      continue;
     }
+    break;
+  }
+
+  if (ops.length > 0) {
+    return groupUpgradeOps(ops, HAB_NAMES, {
+      oneNew: to => `בנה לול ריק ל-${to}`,
+      multiNew: (n, to) => `בנה ${n}× לולים ריקים ל-${to}`,
+      oneUp: (from, to) => `שדרג מ-${from} ל-${to}`,
+      multiUp: (n, from, to) => `שדרג ${n}× ${from} ל-${to}`
+    });
+  }
+
+  const emptyCount = habs.filter(t => t < 0 || t === 19).length;
+  if (emptyCount > 0) {
     const c0 = getHabUnitCost(habs, 0, disc);
     const waitMin = rate > 0 ? (c0 - cash) / rate / 60 : Infinity;
     return waitMin <= maxWaitMin
@@ -214,32 +282,10 @@ function describeHabUpgrade(cFarm, cPhys, neededSlots = 5e7, elv = {}, maxWaitMi
       : '';
   }
 
+  const active = habs.filter(t => t >= 0 && t !== 19);
   const upgradeable = active.filter(t => t < HAB_NAMES.length - 1);
   if (!upgradeable.length) return '';
   const minT = Math.min(...upgradeable);
-  const rawBaseSum = active.reduce((s, t) => s + (HAB_BASE[t] || 0), 0);
-  const habMult = (rawBaseSum > 0 && cPhys?.maxCap > 0) ? (cPhys.maxCap / rawBaseSum) : 1;
-  const needBase = neededSlots / Math.max(1, habMult);
-  let desiredT = HAB_NAMES.length - 1;
-  for (let t = minT + 1; t < HAB_BASE.length; t++) {
-    if ((HAB_BASE[t] - HAB_BASE[minT]) >= needBase) { desiredT = t; break; }
-  }
-
-  // Pick the highest tier actually affordable right now (up to desiredT, or further if affordable)
-  let bestT = -1, bestCost = 0;
-  for (let t = minT + 1; t < HAB_NAMES.length; t++) {
-    const cost = getHabUnitCost(habs, t, disc);
-    if (cost <= cash) {
-      bestT = t;
-      bestCost = cost;
-      if (t >= desiredT) break;
-    } else break;
-  }
-  if (bestT > minT) {
-    return `שדרג מ-${HAB_NAMES[minT]} ל-${HAB_NAMES[bestT]} (${fmt(bestCost)})`;
-  }
-
-  // Cannot afford even the very next tier: only mention if reachable within maxWaitMin
   const nextT = minT + 1;
   const nextCost = getHabUnitCost(habs, nextT, disc);
   const waitMin = rate > 0 ? (nextCost - cash) / rate / 60 : Infinity;
@@ -259,28 +305,65 @@ function describeVehUpgrade(cFarm, cPhys, backup, elv = {}, maxWaitMin = 60) {
   if (cPhys?.vehPlan?.type === 'BUY' && cPhys.vehPlan.count > 1) {
     return cPhys.vehPlan.label;
   }
-  if ((cPhys?.unusedVehSlots || 0) > 0) {
+
+  const simVehs = [...vehs];
+  let remSlots = Math.max(0, Number(cPhys?.unusedVehSlots || 0));
+  let remCash = isFinite(cash) ? cash : Infinity;
+  const ops = [];
+
+  for (let step = 0; step < 17; step++) {
+    if (remSlots > 0) {
+      let bestT = -1, bestCost = 0;
+      for (let t = 0; t <= maxVehTier; t++) {
+        const cost = getVehUnitCost(simVehs, t, disc);
+        if (cost <= remCash) { bestT = t; bestCost = cost; } else break;
+      }
+      if (bestT >= 0) {
+        simVehs.push(bestT);
+        remSlots -= 1;
+        if (isFinite(remCash)) remCash -= bestCost;
+        ops.push({ kind: 'buy', from: -1, to: bestT, cost: bestCost });
+        continue;
+      }
+      break;
+    }
+
+    let minIdx = -1, minV = maxVehTier;
+    for (let i = 0; i < simVehs.length; i++) {
+      const v = simVehs[i];
+      if (v >= 0 && v < maxVehTier && v < minV) {
+        minV = v;
+        minIdx = i;
+      }
+    }
+    if (minIdx < 0) break;
+
     let bestT = -1, bestCost = 0;
-    for (let t = 0; t <= maxVehTier; t++) {
-      const cost = getVehUnitCost(vehs, t, disc);
-      if (cost <= cash) { bestT = t; bestCost = cost; } else break;
+    for (let t = minV + 1; t <= maxVehTier; t++) {
+      const cost = getVehUnitCost(simVehs, t, disc);
+      if (cost <= remCash) { bestT = t; bestCost = cost; } else break;
     }
-    if (bestT >= 0) {
-      return `קנה ${VEHICLE_NAMES[bestT]} במקום פנוי (${fmt(bestCost)})`;
+    if (bestT > minV) {
+      simVehs[minIdx] = bestT;
+      if (isFinite(remCash)) remCash -= bestCost;
+      ops.push({ kind: 'upgrade', from: minV, to: bestT, cost: bestCost });
+      continue;
     }
+    break;
+  }
+
+  if (ops.length > 0) {
+    return groupUpgradeOps(ops, VEHICLE_NAMES, {
+      oneNew: to => `קנה ${to} במקום פנוי`,
+      multiNew: (n, to) => `קנה ${n}× ${to} במקומות פנויים`,
+      oneUp: (from, to) => `שדרג מ-${from} ל-${to}`,
+      multiUp: (n, from, to) => `שדרג ${n}× ${from} ל-${to}`
+    });
   }
 
   const upgradeable = vehs.filter(v => v < maxVehTier);
   if (upgradeable.length) {
     const minV = Math.min(...upgradeable);
-    let bestT = -1, bestCost = 0;
-    for (let t = minV + 1; t <= maxVehTier; t++) {
-      const cost = getVehUnitCost(vehs, t, disc);
-      if (cost <= cash) { bestT = t; bestCost = cost; } else break;
-    }
-    if (bestT > minV) {
-      return `שדרג מ-${VEHICLE_NAMES[minV]} ל-${VEHICLE_NAMES[bestT]} (${fmt(bestCost)})`;
-    }
     const nextT = minV + 1;
     const nextCost = getVehUnitCost(vehs, nextT, disc);
     const waitMin = rate > 0 ? (nextCost - cash) / rate / 60 : Infinity;
@@ -480,7 +563,7 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
       stage = 'WAIT_POP';
       summary = `המתן לגדילת לולים לפני Soul Mirror נוסף (${cPhys.habPct.toFixed(1)}% / יעד ~${fmt(popCapTarget)})`;
       detail = `בלי Tachyon Prism, האוכלוסייה נמוכה מדי (${fmt(cPhys.estPopNow)}) — צא מהחווה עם Chalice + Life Stones (Calm ×${(1 + 0.1 * calmLv).toFixed(1)}) ואסוף Chicken Boxes לפני שתפעיל עוד בוסט הכנסות.`;
-    } else if (popTooLowForMirror && best10xFree) {
+    } else if (popTooLowForMirror && best10xFree && !fastActiveProgress) {
       stage = 'RESEARCH';
       combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
       summary = `שלב מחקר (ממה שיש במלאי, 1/${maxBoostSlots}): ${best10xFree.name}`;
@@ -598,10 +681,19 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
     else tokenStatus = `חסרים ${tokensNeeded - wTok - unclaimedTokens} טוקנים (יש ${wTok} בארנק${unclaimedTokens ? ` + ${unclaimedTokens} לאיסוף` : ''})`;
   }
 
+  const hasTach = combo.some(x => x.cat === 'tachyon');
+  const hasMirrorOrFeed = combo.some(x => x.cat === 'mirror' || x.cat === 'feed');
+  if (hasTach && !hasMirrorOrFeed) {
+    const ihrNames = (art?.setIHR || []).map(x => x.name || x.label || x.rawName).filter(Boolean);
+    const tachArtTxt = ihrNames.length ? ihrNames.join(' + ') : 'Chalice + Life Stones (או Monocle)';
+    if (!detail.includes('ארטיפקטים ל-Tachyon')) {
+      detail = `${detail ? detail + ' | ' : ''}ארטיפקטים ל-Tachyon: ${tachArtTxt}`;
+    }
+  }
   const hasDili = (art?.setDilithium || []).length > 0 && !cPhys?.isEnl;
   const hasTachCombo = combo.some(x => x.cat === 'tachyon' || x.cat === 'beacon');
-  if (hasDili && hasTachCombo && stage !== 'ACTIVE_HATCHERY_BOOST' && !combo.some(x => x.cat === 'mirror' || x.cat === 'feed') && !detail.includes('Dilithium')) {
-    detail += ' | 1. הרכב סט Dilithium והפעל בוסט → 2. החלף ל-Chalice/Monocle/Life וצא.';
+  if (hasDili && hasTachCombo && stage !== 'ACTIVE_HATCHERY_BOOST' && !hasMirrorOrFeed && !detail.includes('Dilithium')) {
+    detail += ' | 1. הרכב סט Dilithium והפעל בוסט → 2. החלף לסט ה-Tachyon וצא.';
   }
   return { stage, activeBoosts, combo, tokensNeeded, walletTokens: wTok, unclaimedTokens, tokenStatus, summary, detail };
 }
