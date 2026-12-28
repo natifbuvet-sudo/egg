@@ -102,6 +102,19 @@
     .badge.acc { background:#1e2a4a; border-color:#4461ad; color:#b8cbff; }
     .item-box { background:var(--bg); border:1px solid var(--line); border-radius:9px; padding:8px 10px; margin-bottom:6px; }
     .item-top { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+    /* Compact 2-column RTL split for Next Steps + Research (mobile popup & desktop friendly) */
+    .home-split { display:grid; grid-template-columns:1fr; gap:8px; align-items:start; margin-bottom:8px; }
+    .home-split .card { margin-bottom:0; padding:10px 11px; }
+    .home-split .card h3 { margin-bottom:6px; font-size:.88rem; }
+    .home-split .step-list { margin-bottom:0; }
+    .home-split .step-list li { padding:6px 8px; margin-bottom:5px; }
+    .home-split .step-list li:last-child { margin-bottom:0; }
+    .home-split .banner.triv-tab { padding:5px 8px; margin:0 0 6px; border-radius:7px; background:var(--s2); border-color:var(--line); }
+    .home-split .banner.triv-tab b { font-size:.77rem; }
+    .home-split .banner.triv-tab small { font-size:.72rem; margin-top:1px; }
+    @media (min-width:520px) {
+      .home-split { grid-template-columns:minmax(0, 1.05fr) minmax(0, 1fr); gap:10px; }
+    }
     details.card summary { cursor:pointer; font-weight:700; font-size:.86rem; color:var(--mut); }
     details.card[open] summary { color:var(--ink); margin-bottom:8px; }
     .err { color:var(--err); font-weight:600; }
@@ -181,7 +194,7 @@
 <body>
   <main>
     <header>
-      <h1>Egg Inc V2 <span class="ver">V2.112</span></h1>
+      <h1>Egg Inc V2 <span class="ver">V2.113</span></h1>
       <div class="header-actions">
         <button class="btn-sm btn-ghost btn-icon" id="btn-tv" aria-label="מצב טלוויזיה" title="מצב טלוויזיה וניווט עם שלט">📺</button>
         <button class="btn-sm btn-ghost btn-icon" id="btn-notif" aria-label="התראות" title="התראות דפדפן כשהספינות חוזרות">🔔</button>
