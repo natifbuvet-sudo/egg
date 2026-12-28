@@ -1351,4 +1351,27 @@ await test('ships.js reads db.fuelingMission fallback and optimizer holds on cur
   }
 });
 
+// 54. V2.110: final launch before 2x Mission Capacity event ends switches to Extended
+await test('ships.js switches to Extended on final launch of 2x Capacity event only when < shortSecs left', () => {
+  const mk = (endMs) => ({
+    researches: [],
+    periodicals: { events: { missionCapacityMultiplier: 2, endTimes: { missionCapacity: endMs } }, serverContracts: [], customEggs: [] },
+    archive: [],
+    coopStatuses: {},
+    backup: {
+      game: { soulEggsD: 1e7, eggsOfProphecy: 2, permitLevel: 0, epicResearch: [] },
+      artifactsDb: { fuelTankLevel: 0, tankFuels: [0,0,0,0,0,1e9,1e9,0,0,0,0,0,0,0,0,0,0,0,0], missionInfos: [] },
+      farms: [{ eggType: 'FUSION', farmType: 'HOME', cash: 1e30, habPopulation: [1e6, 0, 0, 0], habs: [10,10,10,10], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [] }],
+      contracts: { contracts: [] }
+    }
+  });
+  const planFinal = buildOptimalNextSteps(mk(Date.now() + 10 * 60 * 1000));
+  assert.equal(planFinal.ships.isFinal2xCapLaunch, true, '10m left on 2x cap should flag final launch');
+  assert.equal(planFinal.ships.durKey, 'EXTENDED', 'Final 2x cap launch should switch to EXTENDED');
+
+  const planEarly = buildOptimalNextSteps(mk(Date.now() + 48 * 3600 * 1000));
+  assert.equal(planEarly.ships.isFinal2xCapLaunch, false, '48h left should not flag final launch');
+  assert.equal(planEarly.ships.durKey, 'SHORT', 'Early in 2x cap low-tier ship should stay SHORT');
+});
+
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
