@@ -284,9 +284,9 @@ export function renderTabHome(plan, state) {
     ? `<div class="sub">אין טעם לשדרג מחקרים בחווה הנוכחית — מומלץ לעבור ישר לביצה הבאה (${esc(ep.nextName)}).</div>`
     : renderResearchRows(resTop, 'אין כרגע מחקר משתלם שזמין בתקציב המזומן הנוכחי.', resNext, plan.homeResPlan?.totalSpent || 0);
 
-  const infraAlerts = readyToAdvanceEgg ? [] : (planInfrastructure(p) || []);
+  const infraAlerts = readyToAdvanceEgg ? [] : (plan.homeInfra || planInfrastructure(p) || []);
   const infraHtml = infraAlerts.length
-    ? infraAlerts.map(a => `<div class="banner warn"><b>${esc(a.title)}</b><small>${esc(a.detail)}</small></div>`).join('')
+    ? infraAlerts.map(a => `<div class="banner${a.trivial ? '' : ' warn'}"><b>${esc(a.title)}</b><small>${esc(a.detail)}</small></div>`).join('')
     : '';
 
   const vEggsHtml = v.perEgg.map(e => `• <b>${esc(e.name)}:</b> ${e.eot} EoT <small>(${esc(e.facility)})</small>`).join('<br>');
@@ -426,7 +426,9 @@ export function renderTabContracts(plan) {
             </div>`
           : '';
 
-        const cInfraHtml = (c.infraAlerts || []).map(a => `<div class="sub" style="color:var(--warn)">⚠ <b>${esc(a.title)}</b> — ${esc(a.detail)}</div>`).join('');
+        const cInfraHtml = (c.infraAlerts || []).map(a => a.trivial
+          ? `<div class="sub" style="color:var(--mut)">💡 <b>${esc(a.title)}</b> — ${esc(a.detail)}</div>`
+          : `<div class="sub" style="color:var(--warn)">⚠ <b>${esc(a.title)}</b> — ${esc(a.detail)}</div>`).join('');
         const cRes = c.researchPlan?.affordableList || [];
         const cNext = (c.researchPlan?.nextList || []).slice(0, 3);
         const cResHtml = cp

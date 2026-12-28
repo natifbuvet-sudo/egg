@@ -1,6 +1,6 @@
 import { EGG_NAMES, HAB_NAMES, HAB_BASE, HAB_BASE_PRICES, VEHICLE_NAMES, VEHICLE_BASE_PRICES, COLLEGG_FALLBACK, normColleggId, fmt } from './constants.js';
 import { lvMap, calcFarmPhysics, getActiveBoostsWithLiveRemaining } from './farmMath.js';
-import { planCommonResearch, planInfrastructure, getMinNextResearchWait, hasFastResearch } from './research.js';
+import { planCommonResearch, planInfrastructure, findTrivialInfraAlerts, getMinNextResearchWait, hasFastResearch } from './research.js';
 
 const BOOST_TOKEN_COST = {
   jimbos_blue: 0, jimbos_blue_v2: 0, jimbos_blue_big: 1, jimbos_blue_big_v2: 1,
@@ -751,7 +751,7 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
         teamEarnBuffPct: csRaw?.teamEarnBuffPct || 0
       });
       cResPlan = planCommonResearch(state.researches, cFarm, elv, cPhys, events, { keepOneWD: cPhys.habPct < 95 });
-      cInfra = planInfrastructure(cPhys);
+      cInfra = [...planInfrastructure(cPhys), ...findTrivialInfraAlerts(cFarm, cPhys, b, elv, 0.01)];
       boostPlan = planContractBoosts(b, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, csRaw, boostPool, homePhys);
       const hasIhrArt = (art?.setIHR || []).some(x => x.rawName === 'THE_CHALICE' || x.rawName === 'TACHYON_DEFLECTOR' || x.rawName === 'DILITHIUM_MONOCLE');
       const hasFastActiveProgress = hasFastResearch(cResPlan);

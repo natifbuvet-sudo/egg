@@ -1,6 +1,6 @@
 import { EGG_ORDER, EGG_NAMES, EGG_DISCOVER_FV, EGG_UPGRADE_FV, HAB_NAMES, HAB_BASE_PRICES, VIRTUE_KEYS, fmt, fmtWait } from './constants.js';
 import { lvMap, calcFarmPhysics, getActiveBoostsWithLiveRemaining } from './farmMath.js';
-import { planCommonResearch, planInfrastructure, planEpicAndGE, hasFastResearch } from './research.js';
+import { planCommonResearch, planInfrastructure, findTrivialInfraAlerts, planEpicAndGE, hasFastResearch } from './research.js';
 import { analyzeArtifacts } from './artifacts.js';
 import { analyzeShipsAndFuel, SHIP_ORDER } from './ships.js';
 import { analyzeContracts, getBoostInfo } from './contracts.js';
@@ -485,7 +485,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   const homePhys = calcFarmPhysics(b, homeFarm, homeIdx, state.researches, collegg, events, { customEggs });
   const art = analyzeArtifacts(b, state.researches, homeFarm, homePhys, isVirt);
   const homeResPlan = planCommonResearch(state.researches, homeFarm, elv, homePhys, events, { keepOneWD: !homePhys.isEnl });
-  const homeInfra = planInfrastructure(homePhys);
+  const homeInfra = [...planInfrastructure(homePhys), ...findTrivialInfraAlerts(homeFarm, homePhys, b, elv, 0.01)];
   const ships = analyzeShipsAndFuel(b, homeFarm, homePhys, events, { shipTarget: manualOpts.shipTarget || 'auto' });
   const epicGE = planEpicAndGE(b, state.researches, homePhys, events, {
     curSE: Number(g.soulEggsD || g.soulEggs || 0),
@@ -776,6 +776,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     art,
     homeArtCheck,
     homeResPlan,
+    homeInfra,
     ships,
     epicGE,
     contracts,

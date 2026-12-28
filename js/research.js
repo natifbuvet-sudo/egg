@@ -1,3 +1,4 @@
+import { HAB_NAMES, HAB_BASE_PRICES, VEHICLE_NAMES, VEHICLE_BASE_PRICES, fmt } from './constants.js';
 import { lvMap } from './farmMath.js';
 
 const TIER_THRESHOLDS = [0, 30, 80, 160, 280, 400, 520, 650, 800, 980, 1185, 1390, 1655];
@@ -522,4 +523,161 @@ export function planEpicAndGE(backup, researches, physics, events = {}, ctx = {}
 
 function fmtGap(n) {
   return Math.max(0, Math.round(n)).toLocaleString();
+}
+
+function _groupTrivialOps(ops, names, labels) {
+  const map = new Map();
+  let totalCost = 0;
+  for (const op of ops) {
+    totalCost += op.cost || 0;
+    const key = `${op.kind}|${op.from}|${op.to}`;
+    const prev = map.get(key);
+    if (prev) prev.count += 1;
+    else map.set(key, { ...op, count: 1 });
+  }
+  const parts = [];
+  for (const g of map.values()) {
+    const toName = names[g.to] || `?${g.to}`;
+    if (g.kind === 'new') parts.push(g.count > 1 ? labels.multiNew(g.count, toName) : labels.oneNew(toName));
+    else {
+      const fromName = names[g.from] || `?${g.from}`;
+      parts.push(g.count > 1 ? labels.multiUp(g.count, fromName, toName) : labels.oneUp(fromName, toName));
+    }
+  }
+  return `${parts.join(' + ')} (${fmt(totalCost)})`;
+}
+
+export function findTrivialInfraAlerts(farm, phys, backup, elv = {}, budgetRatio = 0.01) {
+  const out = [];
+  const cash = Number(phys?.cash || 0);
+  if (!farm || !phys || !isFinite(cash) || cash <= 0 || budgetRatio <= 0) return out;
+  const budgetCap = cash * budgetRatio;
+
+  // 1) Habs (skip if already near full — urgent hab alert handles that)
+  if ((phys.habPct || 0) < 78 && Array.isArray(farm.habs) && farm.habs.length) {
+    const habDisc = (1 - 0.05 * Math.min(10, elv?.cheaper_contractors || 0)) * (phys?.habCostMods || 1);
+    const habUnitCost = (arr, tier) => {
+      const row = HAB_BASE_PRICES?.[tier];
+      if (!row) return Infinity;
+      const owned = arr.filter(t => t === tier).length;
+      return row[Math.min(3, owned)] * habDisc;
+    };
+    const simHabs = [...farm.habs];
+    let rem = budgetCap;
+    const ops = [];
+    for (let step = 0; step < 4; step++) {
+      const emptyIdx = simHabs.findIndex(t => t < 0 || t === 19);
+      if (emptyIdx >= 0) {
+        let bestT = -1, bestCost = 0;
+        for (let t = 0; t < HAB_NAMES.length; t++) {
+          const c = habUnitCost(simHabs, t);
+          if (c <= rem) { bestT = t; bestCost = c; } else break;
+        }
+        if (bestT >= 0) {
+          simHabs[emptyIdx] = bestT;
+          rem -= bestCost;
+          ops.push({ kind: 'new', from: -1, to: bestT, cost: bestCost });
+          continue;
+        }
+        break;
+      }
+      let minIdx = -1, minT = HAB_NAMES.length - 1;
+      for (let i = 0; i < simHabs.length; i++) {
+        const t = simHabs[i];
+        if (t >= 0 && t < HAB_NAMES.length - 1 && t < minT) { minT = t; minIdx = i; }
+      }
+      if (minIdx < 0) break;
+      let bestT = -1, bestCost = 0;
+      for (let t = minT + 1; t < HAB_NAMES.length; t++) {
+        const c = habUnitCost(simHabs, t);
+        if (c <= rem) { bestT = t; bestCost = c; } else break;
+      }
+      if (bestT > minT) {
+        simHabs[minIdx] = bestT;
+        rem -= bestCost;
+        ops.push({ kind: 'up', from: minT, to: bestT, cost: bestCost });
+        continue;
+      }
+      break;
+    }
+    if (ops.length > 0) {
+      out.push({
+        type: 'hab',
+        trivial: true,
+        title: 'שדרוג לולים זניח (<1% מהכסף)',
+        detail: `${_groupTrivialOps(ops, HAB_NAMES, {
+          oneNew: to => `בנה לול ריק ל-${to}`,
+          multiNew: (n, to) => `בנה ${n}× לולים ריקים ל-${to}`,
+          oneUp: (from, to) => `שדרג מ-${from} ל-${to}`,
+          multiUp: (n, from, to) => `שדרג ${n}× ${from} ל-${to}`
+        })} — מונע גלישה ומעלה Farm Value`
+      });
+    }
+  }
+
+  // 2) Vehicles (skip if already near bottleneck — urgent shipping alert handles that)
+  if (!phys.shipBottleneck && (phys.rawShipUtilPct || 0) < 85 && Array.isArray(farm.vehicles)) {
+    const maxVehTier = backup?.game?.hyperloopStation ? (VEHICLE_NAMES.length - 1) : (VEHICLE_NAMES.length - 2);
+    const vehDisc = (1 - 0.05 * Math.min(10, elv?.bust_unions || 0)) * (phys?.vehCostMods || 1);
+    const vehUnitCost = (arr, tier) => {
+      const base = VEHICLE_BASE_PRICES?.[tier];
+      if (base === undefined) return Infinity;
+      const owned = arr.filter(v => v === tier).length;
+      return base * Math.pow(2.2, Math.min(16, owned)) * vehDisc;
+    };
+    const simVehs = farm.vehicles.filter(v => v >= 0);
+    let remSlots = Math.max(0, Number(phys?.unusedVehSlots || 0));
+    let rem = budgetCap;
+    const ops = [];
+    for (let step = 0; step < 17; step++) {
+      if (remSlots > 0) {
+        let bestT = -1, bestCost = 0;
+        for (let t = 0; t <= maxVehTier; t++) {
+          const c = vehUnitCost(simVehs, t);
+          if (c <= rem) { bestT = t; bestCost = c; } else break;
+        }
+        if (bestT >= 0) {
+          simVehs.push(bestT);
+          remSlots -= 1;
+          rem -= bestCost;
+          ops.push({ kind: 'new', from: -1, to: bestT, cost: bestCost });
+          continue;
+        }
+        break;
+      }
+      let minIdx = -1, minV = maxVehTier;
+      for (let i = 0; i < simVehs.length; i++) {
+        const v = simVehs[i];
+        if (v >= 0 && v < maxVehTier && v < minV) { minV = v; minIdx = i; }
+      }
+      if (minIdx < 0) break;
+      let bestT = -1, bestCost = 0;
+      for (let t = minV + 1; t <= maxVehTier; t++) {
+        const c = vehUnitCost(simVehs, t);
+        if (c <= rem) { bestT = t; bestCost = c; } else break;
+      }
+      if (bestT > minV) {
+        simVehs[minIdx] = bestT;
+        rem -= bestCost;
+        ops.push({ kind: 'up', from: minV, to: bestT, cost: bestCost });
+        continue;
+      }
+      break;
+    }
+    if (ops.length > 0) {
+      out.push({
+        type: 'veh',
+        trivial: true,
+        title: 'שדרוג רכבים זניח (<1% מהכסף)',
+        detail: `${_groupTrivialOps(ops, VEHICLE_NAMES, {
+          oneNew: to => `קנה ${to} במקום פנוי`,
+          multiNew: (n, to) => `קנה ${n}× ${to} במקומות פנויים`,
+          oneUp: (from, to) => `שדרג מ-${from} ל-${to}`,
+          multiUp: (n, from, to) => `שדרג ${n}× ${from} ל-${to}`
+        })} — מונע צוואר בקבוק בהמשך`
+      });
+    }
+  }
+
+  return out;
 }
