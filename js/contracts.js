@@ -567,9 +567,19 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
       }
     }
   } else {
-    stage = 'PRODUCTION';
-    summary = `לולים מלאים (${cPhys.habPct.toFixed(0)}%) — מקסימום תפוקה (Metronome + Compass + Deflector)`;
-    detail = 'אין צורך בבוסטים נוספים — וודא שאין צוואר בקבוק משלוחים.';
+    const canUpgradeHabsNow = Array.isArray(cFarm?.habs) && cFarm.habs.some(t => Number(t) < HAB_NAMES.length - 1);
+    const hAdvFull = canUpgradeHabsNow ? describeHabUpgrade(cFarm, cPhys, Math.max(5e7, (cPhys.maxCap || 0) * 0.5), elv) : '';
+    if (hAdvFull) {
+      stage = 'EXPAND_HABS';
+      summary = `לולים מלאים (${cPhys.habPct.toFixed(0)}%) — ${hAdvFull}`;
+      detail = cResPlan?.affordableList?.length > 0
+        ? 'הלולים עדיין לא במקסימום וחוסמים גדילת תרנגולות — שדרג אותם, ובמקביל קנה את המחקרים הזמינים.'
+        : 'הלולים עדיין לא במקסימום וחוסמים גדילת תרנגולות — שדרג אותם לפני המשך התהליך.';
+    } else {
+      stage = 'PRODUCTION';
+      summary = `לולים מלאים (${cPhys.habPct.toFixed(0)}%) — מקסימום תפוקה (Metronome + Compass + Deflector)`;
+      detail = 'אין צורך בבוסטים נוספים — וודא שאין צוואר בקבוק משלוחים.';
+    }
   }
 
   for (const it of combo) boostPool[it.id] = (boostPool[it.id] || 0) + (it.useQty || 1);
@@ -679,6 +689,7 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
       else if (boostPlan.stage === 'ACTIVE_HATCHERY_BOOST' || boostPlan.stage === 'ACTIVE_EARNINGS_BOOST') nextStep = boostPlan.summary;
       else if (boostPlan.unclaimedTokens > 0) nextStep = boostPlan.summary ? `אסוף ${boostPlan.unclaimedTokens} טוקנים בחווה ואז: ${boostPlan.summary}` : `אסוף ${boostPlan.unclaimedTokens} טוקנים בחווה`;
       else if (cPhys.shipBottleneck) { const vAdv = describeVehUpgrade(cFarm, cPhys, b, elv); nextStep = vAdv ? `שחרר משלוחים (${cPhys.rawShipUtilPct.toFixed(0)}%) — ${vAdv}` : `משלוחים חסומים (${cPhys.rawShipUtilPct.toFixed(0)}%) — צבור כסף לשדרוג רכב`; }
+      else if (boostPlan.stage === 'EXPAND_HABS' && cPhys.habPct >= 95) nextStep = boostPlan.summary;
       else if (cResPlan.affordableList.length > 0) nextStep = `שדרג ${cResPlan.totalLevelsBought} רמות מחקר בחוזה (${cResPlan.affordableList[0].r.name}...)`;
       else nextStep = boostPlan.summary || 'ממתין לצבירת כסף או טוקנים לבוסט';
     } else if (waitingCoop) {
