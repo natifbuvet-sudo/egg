@@ -1614,8 +1614,8 @@ await test('findTrivialInfraAlerts surfaces negligible (<1% cash) hab & vehicle 
       approxTime: Math.floor(Date.now() / 1000) - 30,
       game: { soulEggsD: 3e8, eggsOfProphecy: 9, permitLevel: 0, epicResearch: [] },
       farms: [
-        { eggType: 'TERRAFORM', farmType: 'HOME', cashEarned: 1e35, cashSpent: 0, habPopulation: [1e6, 0, 0, 0], habs: [4,4,4,4], vehicles: [2,2], trainLength: [0,0], silosOwned: 2, commonResearch: [], activeBoosts: [] },
-        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'triv', cashEarned: 1e35, cashSpent: 0, habPopulation: [1e6, 0, 0, 0], habs: [4,4,4,4], vehicles: [2,2], trainLength: [0,0], silosOwned: 2, commonResearch: [], activeBoosts: [] }
+        { eggType: 'TERRAFORM', farmType: 'HOME', cashEarned: 1e35, cashSpent: 0, habPopulation: [1000, 0, 0, 0], habs: [4,4,4,4], vehicles: [2,2], trainLength: [0,0], silosOwned: 2, commonResearch: [], activeBoosts: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'triv', cashEarned: 1e35, cashSpent: 0, habPopulation: [1000, 0, 0, 0], habs: [4,4,4,4], vehicles: [2,2], trainLength: [0,0], silosOwned: 2, commonResearch: [], activeBoosts: [] }
       ],
       contracts: {
         contracts: [
@@ -1628,6 +1628,7 @@ await test('findTrivialInfraAlerts surfaces negligible (<1% cash) hab & vehicle 
   const hTriv = (plan.homeInfra || []).filter(a => a.trivial);
   const cTriv = (plan.contracts.activeList[0].infraAlerts || []).filter(a => a.trivial);
   assert.ok(hTriv.some(a => a.type === 'hab') && hTriv.some(a => a.type === 'veh'), `Expected trivial hab+veh on Home, got: ${JSON.stringify(hTriv)}`);
+  assert.ok(hTriv[0].title.includes('שנ׳ הכנסה'), `Expected income-based label, got: ${hTriv[0].title}`);
   assert.ok(cTriv.some(a => a.type === 'hab') && cTriv.some(a => a.type === 'veh'), `Expected trivial hab+veh on Contract, got: ${JSON.stringify(cTriv)}`);
 });
 
