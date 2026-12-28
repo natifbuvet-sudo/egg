@@ -150,6 +150,10 @@ function getManualCollegg() {
   try { return JSON.parse(localStorage.getItem('egg_v2_collegg') || '{}') || {}; } catch (_) { return {}; }
 }
 
+function getManualCustomEggs() {
+  try { return JSON.parse(localStorage.getItem('egg_v2_ceggs') || '{}') || {}; } catch (_) { return {}; }
+}
+
 function getHomeOffline() {
   try { return localStorage.getItem('egg_v2_home_offline') === '1'; } catch (_) { return false; }
 }
@@ -438,15 +442,29 @@ export function renderTabContracts(plan) {
         const fBadge = (!c.waitingCoop && c.focus && (activeWorkCount > 1 || c.focus.mode === 'OFFLINE'))
           ? `<span class="badge ${c.focus.mode === 'FIX_NOW' ? 'y' : c.focus.mode === 'OFFLINE' ? '' : c.focus.isPrimary ? 'ok' : 'acc'}" style="${c.focus.mode === 'OFFLINE' ? 'opacity:.82;' : ''}">${c.focus.isPrimary ? '🎯 ' : c.focus.mode === 'OFFLINE' ? '🌙 ' : c.focus.mode === 'FIX_NOW' ? '⚠ ' : ''}${esc(c.focus.label)}</span>`
           : '';
+        const cColBadge = c.customEggId
+          ? `<span class="badge ${c.colNeed ? 'y' : 'ok'}" title="Colleggtible: ${esc(c.colName || c.customEggId)}">${esc(c.colName || c.customEggId)}${c.colTier >= 0 ? ` T${c.colTier + 1}` : ''}</span>`
+          : '';
+        const manCeVal = getManualCustomEggs()[c.id] || '';
+        const cEggPicker = c.isCustomEgg
+          ? `<div class="row-kv" style="margin:4px 0; gap:6px;">
+              <span class="sub">ביצת Colleggtible בחוזה:</span>
+              <select class="cegg-sel" data-cid="${esc(c.id)}" style="padding:2px 6px; font-size:.75rem;">
+                <option value="" ${manCeVal === '' ? 'selected' : ''}>${c.customEggId ? `אוטומטי (${esc(c.colName || c.customEggId)})` : 'בחר ביצה ידנית...'}</option>
+                ${Object.entries(COLLEGG_FALLBACK).map(([eid, meta]) => `<option value="${esc(eid)}" ${manCeVal === eid ? 'selected' : ''}>${esc(meta.name)}</option>`).join('')}
+              </select>
+            </div>`
+          : '';
         return `
           <div class="item-box" style="${c.focus?.isPrimary && activeWorkCount > 1 ? 'border-color:var(--acc);' : ''}">
             <div class="item-top">
-              <b>${esc(c.name)} <span class="badge">${esc(c.grade || '?')}</span> ${fBadge}</b>
+              <b>${esc(c.name)} <span class="badge">${esc(c.grade || '?')}</span> ${cColBadge} ${fBadge}</b>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 ${coBtn}
                 <span class="badge ${c.waitingCoop ? 'ok' : c.hasPE ? 'y' : ''}">${c.waitingCoop ? 'ממתין לסגירה' : `${c.achieved}/${c.totGoals} יעדים`}</span>
               </div>
             </div>
+            ${cEggPicker}
             ${modsBadges}
             ${coopLine}
             ${teamBuffLine}
@@ -783,7 +801,7 @@ function renderAll(state) {
   }
   lastState = state;
   const collegg = computeColleggtibles(state.backup, state.periodicals, getManualCollegg());
-  const plan = buildOptimalNextSteps(state, { collegg, activeTab, homeOffline: getHomeOffline(), contractOffline: getContractOfflineMap() });
+  const plan = buildOptimalNextSteps(state, { collegg, activeTab, homeOffline: getHomeOffline(), contractOffline: getContractOfflineMap(), manualCustomEggs: getManualCustomEggs() });
   lastPlan = plan;
   const p = plan.homePhys;
   const v = plan.endgame.virtue;
@@ -941,6 +959,17 @@ function renderAll(state) {
       if (sel.value === '') delete cur[sel.dataset.colid];
       else cur[sel.dataset.colid] = Number(sel.value);
       localStorage.setItem('egg_v2_collegg', JSON.stringify(cur));
+      if (lastState) renderAll(lastState);
+    };
+  }
+
+  for (const sel of $('app').querySelectorAll('.cegg-sel')) {
+    sel.onchange = () => {
+      const cur = getManualCustomEggs();
+      const cid = sel.dataset.cid;
+      if (sel.value === '') delete cur[cid];
+      else cur[cid] = sel.value;
+      localStorage.setItem('egg_v2_ceggs', JSON.stringify(cur));
       if (lastState) renderAll(lastState);
     };
   }

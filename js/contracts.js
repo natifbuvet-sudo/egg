@@ -1,4 +1,4 @@
-import { EGG_NAMES, HAB_NAMES, HAB_BASE, HAB_BASE_PRICES, VEHICLE_NAMES, VEHICLE_BASE_PRICES, fmt } from './constants.js';
+import { EGG_NAMES, HAB_NAMES, HAB_BASE, HAB_BASE_PRICES, VEHICLE_NAMES, VEHICLE_BASE_PRICES, COLLEGG_FALLBACK, normColleggId, fmt } from './constants.js';
 import { lvMap, calcFarmPhysics, getActiveBoostsWithLiveRemaining } from './farmMath.js';
 import { planCommonResearch, planInfrastructure, getMinNextResearchWait, hasFastResearch } from './research.js';
 
@@ -485,6 +485,12 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
       combo.push({ ...best10xFree, useQty: 1, tokens: 0 });
       summary = `שלב מחקר (ממה שיש במלאי, 1/${maxBoostSlots}): ${best10xFree.name}`;
       detail = `${calmNote} (אל תבזבז Soul Mirror כשההפרש בקו-אופ קטן מ-5x).`;
+    } else if (fastActiveProgress && !shipSatNow) {
+      stage = 'RESEARCH';
+      summary = hasAffordableRes
+        ? `הישאר בחווה והמשך לקנות מחקרים (${cResPlan.affordableList.length} זמינים)`
+        : `הישאר בחווה להתקדמות מהירה (המחקר הבא תוך ~${Math.max(1, Math.round(nextActiveWaitMins))} דק׳)`;
+      detail = `עוד מוקדם להפעיל Tachyon Prism — הרץ תרנגולות וקנה מחקרי IHR/לולים/ערך (עם Puzzle Cube), ורק כשתיתקע הפעל בוסט מילוי לולים וצא לאופליין (${calmNote}).`;
     } else {
       // Fall through to normal FILL_HABS boost & upgrade logic
       stage = 'FILL_HABS';
@@ -600,7 +606,7 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
   return { stage, activeBoosts, combo, tokensNeeded, walletTokens: wTok, unclaimedTokens, tokenStatus, summary, detail };
 }
 
-export function analyzeContracts(state, art, collegg, homePhys, contractOffline = {}) {
+export function analyzeContracts(state, art, collegg, homePhys, contractOffline = {}, manualCustomEggs = {}) {
   const b = state.backup || {};
   const now = Date.now() / 1000;
   const farms = b.farms || [];
@@ -643,10 +649,12 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
     let cPhys = null, cResPlan = null, cInfra = [], boostPlan = null, artSet = null, nextStep = '';
 
     if (cFarm && !waitingCoop) {
+      const manualCeId = normColleggId(manualCustomEggs?.[cid] || '');
       cPhys = calcFarmPhysics(b, cFarm, fIdx, state.researches, collegg, events, {
         localContract: c,
         customEggs,
         serverContracts,
+        manualCustomEggId: manualCeId,
         teamLayBuffPct: csRaw?.teamLayBuffPct || 0,
         teamEarnBuffPct: csRaw?.teamEarnBuffPct || 0
       });
@@ -814,6 +822,29 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
       isExpired,
       pointsOnly,
       seasonId: c.contract?.seasonId || k?.seasonId || '',
+      isCustomEgg: cFarm?.eggType === 'CUSTOM_EGG',
+      customEggId: (() => {
+        const manualId = normColleggId(manualCustomEggs?.[cid] || '');
+        if (manualId) return manualId;
+        const apiId = normColleggId(k?.customEggId || c.contract?.customEggId || c.customEggId || '');
+        if (apiId) return apiId;
+        return '';
+      })(),
+      colName: (() => {
+        const eid = normColleggId(manualCustomEggs?.[cid] || k?.customEggId || c.contract?.customEggId || c.customEggId || '');
+        if (!eid) return '';
+        const srv = customEggs.find(ce => normColleggId(ce.identifier || ce.id) === eid);
+        return COLLEGG_FALLBACK[eid]?.name || srv?.name || eid;
+      })(),
+      colTier: (() => {
+        const eid = normColleggId(manualCustomEggs?.[cid] || k?.customEggId || c.contract?.customEggId || c.customEggId || '');
+        if (!eid || !collegg?.tierById) return -1;
+        return collegg.tierById[eid] !== undefined ? collegg.tierById[eid] : -1;
+      })(),
+      colNeed: (() => {
+        const eid = normColleggId(manualCustomEggs?.[cid] || k?.customEggId || c.contract?.customEggId || c.customEggId || '');
+        return !!(eid && !(collegg?.tierById?.[eid] >= 3));
+      })(),
       hasPE: rew.hasPE,
       rewardsText: rew.text,
       physics: cPhys,
@@ -912,7 +943,8 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
     const isReplay = isReplayFlag || completedIds.has(cid);
     const { goals } = getGoalsForContract({ contract: k, grade: b.contracts?.lastCxpGrade || undefined }, b, serverContracts);
     const rew = summarizeRewards(goals);
-    const colNeed = !!(k.customEggId && !(collegg.tierById[k.customEggId] >= 3));
+    const colEid = normColleggId(k.customEggId || '');
+    const colNeed = !!(colEid && !(collegg.tierById[colEid] >= 3));
     const prio = colNeed ? 1 : (rew.hasPE && !isReplay ? 1 : (!isReplay ? 2 : 3));
     availMap.set(cid, {
       id: cid,

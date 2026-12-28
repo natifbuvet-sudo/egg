@@ -138,8 +138,12 @@ export const SHIP_NAMES = {
   ATREGGIES: 'Atreggies Henliner'
 };
 
+export function normColleggId(raw) {
+  return String(raw || '').toLowerCase().trim().replace(/[\s_]+/g, '-');
+}
+
 export const COLLEGG_FALLBACK = {
-  'carbon-fiber': { name: 'Carbon Fiber', dim: 'SHIPPING_CAPACITY', tiers: [1.01, 1.02, 1.03, 1.05] },
+  'carbon-fiber': { name: 'Carbon Fiber', dim: 'SHIPPING_CAPACITY', tiers: [1.01, 1.02, 1.03, 1.05], value: 500 },
   'chocolate': { name: 'Chocolate', dim: 'AWAY_EARNINGS', tiers: [1.25, 1.50, 2.00, 3.00] },
   'easter': { name: 'Easter', dim: 'INTERNAL_HATCHERY_RATE', tiers: [1.01, 1.02, 1.03, 1.05] },
   'firework': { name: 'Firework', dim: 'EARNINGS', tiers: [1.01, 1.02, 1.03, 1.05] },

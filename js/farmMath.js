@@ -1,7 +1,7 @@
 import {
   EGG_ORDER, EGG_NAMES, EGG_BASE_VAL, EGG_FV_COEFF,
   EGG_DISCOVER_FV, EGG_UPGRADE_FV, VIRTUE_KEYS,
-  HAB_BASE, VEH_BASE, VEHICLE_NAMES, VEHICLE_BASE_PRICES, COLLEGG_FALLBACK, fmt
+  HAB_BASE, VEH_BASE, VEHICLE_NAMES, VEHICLE_BASE_PRICES, COLLEGG_FALLBACK, normColleggId, fmt
 } from './constants.js';
 
 export const SHARED_CLARITY_VAL = { INFERIOR: 0.25, LESSER: 0.5, NORMAL: 1.0 };
@@ -225,11 +225,13 @@ export function computeColleggtibles(backup, periodicals, manualOverrides = {}) 
   const unlocked = [];
   const serverMap = {};
   for (const ce of periodicals?.customEggs || []) {
-    if (ce?.identifier || ce?.id) serverMap[ce.identifier || ce.id] = ce;
+    const nid = normColleggId(ce?.identifier || ce?.id);
+    if (nid) serverMap[nid] = ce;
   }
 
   const tierById = {};
-  const recordCustomEggPop = (id, popVal) => {
+  const recordCustomEggPop = (rawId, popVal) => {
+    const id = normColleggId(rawId);
     const pop = Number(popVal || 0);
     const tierIdx = pop >= 1e10 ? 3 : pop >= 1e9 ? 2 : pop >= 1e8 ? 1 : pop >= 1e7 ? 0 : -1;
     if (id && tierIdx >= 0 && (tierById[id] === undefined || tierIdx > tierById[id])) {
@@ -243,7 +245,9 @@ export function computeColleggtibles(backup, periodicals, manualOverrides = {}) 
     const customId = lc?.contract?.customEggId || lc?.customEggId;
     if (customId) recordCustomEggPop(customId, lc?.maxFarmSizeReached || 0);
   }
-  for (const [id, tierIdx] of Object.entries(manualOverrides || {})) {
+  for (const [rawId, tierIdx] of Object.entries(manualOverrides || {})) {
+    const id = normColleggId(rawId);
+    if (!id) continue;
     const t = Number(tierIdx);
     if (t === -1) delete tierById[id];
     else if (t >= 0 && t <= 3) tierById[id] = t;
@@ -707,11 +711,15 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
 
   let baseEggVal = isVirt ? 1 : (EGG_BASE_VAL[eggType] || 0.25);
   if (isContract && eggType === 'CUSTOM_EGG') {
-    const cid = opts.localContract?.contract?.customEggId || opts.localContract?.contract?.identifier || '';
+    const rawCid = opts.manualCustomEggId || opts.localContract?.contract?.customEggId || opts.localContract?.customEggId || opts.localContract?.contract?.identifier || '';
+    const cid = normColleggId(rawCid);
     const customList = opts.customEggs || [];
-    const matchedCE = customList.find(ce => ce.identifier === cid) ||
-      customList.find(ce => cid.includes(ce.identifier));
-    baseEggVal = Number(matchedCE?.value || 5);
+    const matchedCE = customList.find(ce => normColleggId(ce.identifier || ce.id) === cid) ||
+      customList.find(ce => {
+        const eid = normColleggId(ce.identifier || ce.id);
+        return eid && cid.includes(eid);
+      });
+    baseEggVal = Number(matchedCE?.value || COLLEGG_FALLBACK[cid]?.value || 5);
   }
 
   const valMult = resValMult * cm.eggVal * cMods.eggVal;

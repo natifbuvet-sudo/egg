@@ -492,7 +492,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
     shipIdx: Math.max(0, SHIP_ORDER.indexOf(ships.target)),
     permitTier: g.permitLevel === 1 ? 3 : 1
   });
-  const contracts = analyzeContracts(state, art, collegg, homePhys, manualOpts.contractOffline || {});
+  const contracts = analyzeContracts(state, art, collegg, homePhys, manualOpts.contractOffline || {}, manualOpts.manualCustomEggs || {});
   const eggProg = analyzeEggProgression(b, homePhys, ships);
   const prestige = analyzePrestige(b, homeFarm, homePhys, homeResPlan, eggProg, ships, events, elv, art);
   const cheapHabForFV = findCheapHabForFV(homeFarm, homePhys, eggProg, elv);
