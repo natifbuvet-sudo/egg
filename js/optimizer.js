@@ -485,7 +485,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   const homePhys = calcFarmPhysics(b, homeFarm, homeIdx, state.researches, collegg, events, { customEggs });
   const art = analyzeArtifacts(b, state.researches, homeFarm, homePhys, isVirt);
   const homeResPlan = planCommonResearch(state.researches, homeFarm, elv, homePhys, events, { keepOneWD: !homePhys.isEnl });
-  const homeInfra = [...planInfrastructure(homePhys), ...findTrivialInfraAlerts(homeFarm, homePhys, b, elv, 0.01)];
+  const homeInfra = [...planInfrastructure(homePhys), ...findTrivialInfraAlerts(homeFarm, homePhys, b, elv, 10)];
   const ships = analyzeShipsAndFuel(b, homeFarm, homePhys, events, { shipTarget: manualOpts.shipTarget || 'auto' });
   const epicGE = planEpicAndGE(b, state.researches, homePhys, events, {
     curSE: Number(g.soulEggsD || g.soulEggs || 0),

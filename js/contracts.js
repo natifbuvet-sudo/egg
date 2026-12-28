@@ -751,7 +751,7 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
         teamEarnBuffPct: csRaw?.teamEarnBuffPct || 0
       });
       cResPlan = planCommonResearch(state.researches, cFarm, elv, cPhys, events, { keepOneWD: cPhys.habPct < 95 });
-      cInfra = [...planInfrastructure(cPhys), ...findTrivialInfraAlerts(cFarm, cPhys, b, elv, 0.01)];
+      cInfra = [...planInfrastructure(cPhys), ...findTrivialInfraAlerts(cFarm, cPhys, b, elv, 10)];
       boostPlan = planContractBoosts(b, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, csRaw, boostPool, homePhys);
       const hasIhrArt = (art?.setIHR || []).some(x => x.rawName === 'THE_CHALICE' || x.rawName === 'TACHYON_DEFLECTOR' || x.rawName === 'DILITHIUM_MONOCLE');
       const hasFastActiveProgress = hasFastResearch(cResPlan);

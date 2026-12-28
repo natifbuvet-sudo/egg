@@ -547,11 +547,13 @@ function _groupTrivialOps(ops, names, labels) {
   return `${parts.join(' + ')} (${fmt(totalCost)})`;
 }
 
-export function findTrivialInfraAlerts(farm, phys, backup, elv = {}, budgetRatio = 0.01) {
+export function findTrivialInfraAlerts(farm, phys, backup, elv = {}, maxIncomeSec = 10) {
   const out = [];
   const cash = Number(phys?.cash || 0);
-  if (!farm || !phys || !isFinite(cash) || cash <= 0 || budgetRatio <= 0) return out;
-  const budgetCap = cash * budgetRatio;
+  const incPerSec = Math.max(Number(phys?.activeIncomePerSec || 0), Number(phys?.idleIncomePerSec || 0), 0);
+  if (!farm || !phys || !isFinite(cash) || cash <= 0 || !isFinite(incPerSec) || incPerSec <= 0 || maxIncomeSec <= 0) return out;
+  const budgetCap = Math.min(cash, incPerSec * maxIncomeSec);
+  const capLabel = `<${Math.round(maxIncomeSec)} שנ׳ הכנסה`;
 
   // 1) Habs (skip if already near full — urgent hab alert handles that)
   if ((phys.habPct || 0) < 78 && Array.isArray(farm.habs) && farm.habs.length) {
@@ -604,7 +606,7 @@ export function findTrivialInfraAlerts(farm, phys, backup, elv = {}, budgetRatio
       out.push({
         type: 'hab',
         trivial: true,
-        title: 'שדרוג לולים זניח (<1% מהכסף)',
+        title: `שדרוג לולים זניח (${capLabel})`,
         detail: `${_groupTrivialOps(ops, HAB_NAMES, {
           oneNew: to => `בנה לול ריק ל-${to}`,
           multiNew: (n, to) => `בנה ${n}× לולים ריקים ל-${to}`,
@@ -668,7 +670,7 @@ export function findTrivialInfraAlerts(farm, phys, backup, elv = {}, budgetRatio
       out.push({
         type: 'veh',
         trivial: true,
-        title: 'שדרוג רכבים זניח (<1% מהכסף)',
+        title: `שדרוג רכבים זניח (${capLabel})`,
         detail: `${_groupTrivialOps(ops, VEHICLE_NAMES, {
           oneNew: to => `קנה ${to} במקום פנוי`,
           multiNew: (n, to) => `קנה ${n}× ${to} במקומות פנויים`,
