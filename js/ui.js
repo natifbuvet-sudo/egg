@@ -286,7 +286,7 @@ export function renderTabHome(plan, state) {
 
   const infraAlerts = readyToAdvanceEgg ? [] : (plan.homeInfra || planInfrastructure(p) || []);
   const infraHtml = infraAlerts.length
-    ? infraAlerts.map(a => `<div class="banner${a.trivial ? '' : ' warn'}"><b>${esc(a.title)}</b><small>${esc(a.detail)}</small></div>`).join('')
+    ? infraAlerts.map(a => `<div class="banner${a.trivial ? ' triv-tab' : ' warn'}"><b>${a.trivial ? '💡 ' : '⚠ '}${esc(a.title)}</b><small>${esc(a.detail)}</small></div>`).join('')
     : '';
 
   const vEggsHtml = v.perEgg.map(e => `• <b>${esc(e.name)}:</b> ${e.eot} EoT <small>(${esc(e.facility)})</small>`).join('<br>');
@@ -304,8 +304,12 @@ export function renderTabHome(plan, state) {
     ? `<div class="card"><h3>מפת הדרך ל-490 ביצי האמת (Path of Virtue)</h3>${virtueInner}</div>`
     : `<details class="card"><summary>מסלול EoT מתקדם (490 ביצי האמת) — יופעל כשתתקרב ל-Enlightenment</summary>${virtueInner}</details>`;
 
+  const nextStepsCard = restHtml
+    ? `<div class="card"><h3>הצעדים הבאים</h3>${restHtml}</div>`
+    : `<div class="card"><h3>הצעדים הבאים</h3><div class="sub">אין צעדים נוספים כרגע.</div></div>`;
+
   return `
-    <div class="hero">
+    <div class="hero" style="padding:10px 12px; margin-bottom:8px;">
       <small>הצעד האופטימלי הבא • ${esc(ep.curName)}</small>
       <h2>${esc(hero.title)}</h2>
       <p>${esc(hero.detail)}</p>
@@ -313,12 +317,13 @@ export function renderTabHome(plan, state) {
     ${pbBanner}
     ${haBanner}
     ${fuelWarn}
-    ${restHtml}
-
-    <div class="card">
-      <h3>מחקרים מומלצים בחווה עכשיו <small>${fmt(p.cash)} זמין</small></h3>
-      ${infraHtml}
-      ${resHtml}
+    <div class="home-split">
+      ${nextStepsCard}
+      <div class="card">
+        <h3>מחקרים מומלצים <small>${fmt(p.cash)} זמין</small></h3>
+        ${infraHtml}
+        ${resHtml}
+      </div>
     </div>
 
     ${virtueCard}
