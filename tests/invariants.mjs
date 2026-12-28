@@ -1514,4 +1514,92 @@ await test('colleggtibles normalize carbon_fiber and expose Carbon Fiber on acti
   assert.equal(resMan.activeList[0].isCustomEgg, true, 'CUSTOM_EGG farm should set isCustomEgg true');
 });
 
+// 59. V2.111: dynamic multi-hab upgrade recommendations (all 4 when affordable, partial/mixed when budget splits)
+await test('describeHabUpgrade recommends exact count across all 4 habs dynamically', () => {
+  const mkState = (cashEarned, habs) => ({
+    fetchedAt: Math.floor(Date.now() / 1000),
+    researches: [],
+    periodicals: { events: {}, serverContracts: [], customEggs: [], contractNames: {} },
+    archive: [],
+    coopStatuses: { 'dh:d1': { totalAmount: 1e9, totalRate: 1e5, myReportedRate: 1e5, myReportedAmount: 1e9, memberCount: 2, secondsRemaining: 4 * 86400, allGoalsAchieved: false } },
+    backup: {
+      approxTime: Math.floor(Date.now() / 1000) - 30,
+      game: { soulEggsD: 3e8, eggsOfProphecy: 9, permitLevel: 0, epicResearch: [] },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', cashEarned: 1e35, cashSpent: 0, habPopulation: [1e7, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'dh', cashEarned, cashSpent: 0, habPopulation: [42000, 0, 0, 0], habs, vehicles: [4, 4], trainLength: [0, 0], silosOwned: 2, commonResearch: [], activeBoosts: [] }
+      ],
+      contracts: {
+        contracts: [
+          { accepted: true, contractIdentifier: 'dh', coopIdentifier: 'd1', grade: 'GRADE_C', contract: { identifier: 'dh', name: 'Dynamic Habs', gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 1e14, rewardType: 'BOOST', rewardAmount: 1 }] }] } }
+        ]
+      }
+    }
+  });
+  const resAll = analyzeContracts(mkState(1e50, [4, 4, 4, 4]), null, null, {}, {});
+  assert.ok(resAll.activeList[0].boostPlan.summary.includes('4×'), `Expected 4× hab upgrade, got: ${resAll.activeList[0].boostPlan.summary}`);
+});
+
+// 60. V2.111: dynamic multi-vehicle upgrade recommendations when shipping is saturated
+await test('describeVehUpgrade recommends multiple vehicles dynamically when affordable', () => {
+  const st = {
+    fetchedAt: Math.floor(Date.now() / 1000),
+    researches: [],
+    periodicals: { events: {}, serverContracts: [], customEggs: [], contractNames: {} },
+    archive: [],
+    coopStatuses: { 'dv:d1': { totalAmount: 1e9, totalRate: 1e5, myReportedRate: 1e5, myReportedAmount: 1e9, memberCount: 2, secondsRemaining: 4 * 86400, allGoalsAchieved: false } },
+    backup: {
+      approxTime: Math.floor(Date.now() / 1000) - 30,
+      game: { soulEggsD: 3e8, eggsOfProphecy: 9, permitLevel: 0, epicResearch: [] },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', cashEarned: 1e35, cashSpent: 0, habPopulation: [1e7, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'dv', cashEarned: 1e30, cashSpent: 0, habPopulation: [1e8, 0, 0, 0], habs: [15,15,15,15], vehicles: [0, 0, 0, 0], trainLength: [0, 0, 0, 0], silosOwned: 2, commonResearch: [], activeBoosts: [] }
+      ],
+      contracts: {
+        contracts: [
+          { accepted: true, contractIdentifier: 'dv', coopIdentifier: 'd1', grade: 'GRADE_C', contract: { identifier: 'dv', name: 'Dynamic Vehs', gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 1e10, rewardType: 'BOOST', rewardAmount: 1 }] }] } }
+        ]
+      }
+    }
+  };
+  const res = analyzeContracts(st, null, null, {}, {});
+  const ns = res.activeList[0].nextStep || '';
+  assert.ok(ns.includes('×') || ns.includes('קנה') || ns.includes('שדרג'), `Expected dynamic vehicle recommendation, got: ${ns}`);
+});
+
+// 61. V2.111: free 10x Tachyon Prism waits during fast research; when recommended, detail lists Tachyon artifacts
+await test('free 10x Tachyon waits during fast research and lists IHR artifacts when active', () => {
+  const mkState = (cashEarned, price) => ({
+    fetchedAt: Math.floor(Date.now() / 1000),
+    researches: [
+      { id: 'c_val_1', name: 'Comfort Nests', type: 'common', tier: 1, categories: 'egg_value', levels: 10, prices: Array(10).fill(price), per_level: 0.25 }
+    ],
+    periodicals: { events: {}, serverContracts: [], customEggs: [], contractNames: {} },
+    archive: [],
+    coopStatuses: {
+      't10:x': { totalAmount: 1e9, totalRate: 1e5, myReportedRate: 1e5, myReportedAmount: 1e9, memberCount: 2, secondsRemaining: 4 * 86400, allGoalsAchieved: false }
+    },
+    backup: {
+      approxTime: Math.floor(Date.now() / 1000) - 30,
+      game: { soulEggsD: 3e8, eggsOfProphecy: 9, permitLevel: 0, epicResearch: [], boosts: [{ id: 'tachyon_prism_blue_v2', count: 1 }] },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', cashEarned: 1e35, cashSpent: 0, habPopulation: [1e7, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 't10', cashEarned, cashSpent: 0, habPopulation: [1e5, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [], activeBoosts: [] }
+      ],
+      contracts: {
+        contracts: [
+          { accepted: true, contractIdentifier: 't10', coopIdentifier: 'x', grade: 'GRADE_C', contract: { identifier: 't10', name: 'Fast Slopes', gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 1e10, rewardType: 'BOOST', rewardAmount: 1 }] }] } }
+        ]
+      }
+    }
+  });
+  const resFast = analyzeContracts(mkState(1e20, 1e10), null, null, {}, {});
+  assert.equal(resFast.activeList[0].boostPlan.combo.length, 0, 'Must hold off on free 10x Tachyon while research is affordable');
+
+  const resSlow = analyzeContracts(mkState(1e10, 1e40), { setIHR: [{ name: 'The Chalice' }] }, null, {}, {});
+  const bpSlow = resSlow.activeList[0].boostPlan;
+  assert.ok(bpSlow.combo.some(x => x.cat === 'tachyon'), 'Should recommend free 10x Tachyon when research is stalled');
+  assert.ok(bpSlow.detail.includes('ארטיפקטים ל-Tachyon') && bpSlow.detail.includes('Chalice'), `Expected Tachyon artifacts in detail, got: ${bpSlow.detail}`);
+});
+
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
