@@ -624,7 +624,8 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
     const achieved = c.numGoalsAchieved || 0;
     const totGoals = goals.length || 3;
     const finalGoal = goals.length ? Number(goals[goals.length - 1].targetAmount ?? goals[goals.length - 1].target_amount ?? 0) : 0;
-    const waitingCoop = !!((c.coopSimulationEndTime || 0) > 0 || c.clearedForExit || csRaw?.allGoalsAchieved || csRaw?.clearedForExit);
+    const isExpired = !!(csRaw && csRaw.secondsRemaining !== undefined && Number(csRaw.secondsRemaining) <= 0);
+    const waitingCoop = !!((c.coopSimulationEndTime || 0) > 0 || c.clearedForExit || csRaw?.allGoalsAchieved || csRaw?.clearedForExit || isExpired);
     const pointsOnly = (!!c.pointsReplay || achieved >= totGoals) && !waitingCoop;
 
     const fIdx = farms.findIndex(f => f.farmType === 'CONTRACT' && f.contractId === cid);
@@ -681,7 +682,9 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
       else if (cResPlan.affordableList.length > 0) nextStep = `שדרג ${cResPlan.totalLevelsBought} רמות מחקר בחוזה (${cResPlan.affordableList[0].r.name}...)`;
       else nextStep = boostPlan.summary || 'ממתין לצבירת כסף או טוקנים לבוסט';
     } else if (waitingCoop) {
-      nextStep = 'כל היעדים הושלמו — ממתין לסגירת הקבוצה במשחק.';
+      nextStep = isExpired && !csRaw?.allGoalsAchieved
+        ? 'זמן החוזה הסתיים — ממתין שחברי הקבוצה יסנכרנו כדי לסגור.'
+        : 'כל היעדים הושלמו — ממתין לסגירת הקבוצה במשחק.';
     } else {
       nextStep = !c.coopIdentifier
         ? 'הצטרף לקו-אופ במשחק והיכנס לחוות החוזה כדי לטעון מחקר ובוסטים.'
@@ -725,9 +728,18 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
       const ceilingTotalRate = myCeilingRate + othersRate;
       const neededMult = (effectiveTotalRate > 0 && neededRate > 0) ? (neededRate / effectiveTotalRate) : 0;
       const ceilingRatio = (ceilingTotalRate > 0 && neededRate > 0) ? (neededRate / ceilingTotalRate) : 0;
+      const habPctNow = cPhys ? Number(cPhys.habPct || 0) : 0;
+      const isEarlyContract = !cPhys || (
+        deadlineSec > 24 * 3600 && (
+          maxCap < 50e6 ||
+          estPop < 5e5 ||
+          (habPctNow < 25 && deadlineSec > 36 * 3600)
+        )
+      );
       let paceStatus = null;
       if (finalGoal > 0 && deadlineSec > 0 && remEggs > 0) {
         if (onTrack === true) paceStatus = 'ON_TRACK';
+        else if (isEarlyContract) paceStatus = 'EARLY';
         else if (ceilingTotalRate > 0 && ceilingTotalRate >= neededRate) paceStatus = 'RECOVERABLE';
         else if (ceilingTotalRate > 0 && ceilingRatio <= 2.0) paceStatus = 'TEAM_DEPENDENT';
         else paceStatus = 'UNREALISTIC';
@@ -769,6 +781,7 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
         pctDone,
         etaSec,
         deadlineSec,
+        isExpired,
         onTrack,
         behindBySec,
         marginSec,
@@ -787,6 +800,7 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
       achieved,
       totGoals,
       waitingCoop,
+      isExpired,
       pointsOnly,
       seasonId: c.contract?.seasonId || k?.seasonId || '',
       hasPE: rew.hasPE,

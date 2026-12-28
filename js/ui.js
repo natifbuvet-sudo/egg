@@ -360,15 +360,19 @@ export function renderTabContracts(plan) {
         const gReachTxt = c.liveCoop?.nextReachableGoal
           ? ` (יעד ${c.liveCoop.nextReachableGoal.index} בר השגה${c.liveCoop.nextReachableGoal.hasPE ? ' — PE' : ''})`
           : '';
-        const coopPaceBadge = c.liveCoop?.paceStatus === 'ON_TRACK'
-          ? ' • <span style="color:var(--ok)">✓ בזמן</span>'
-          : c.liveCoop?.paceStatus === 'RECOVERABLE'
-            ? ` • <span style="color:var(--warn)">⚠ בפיגור של ${hrs(c.liveCoop.behindBySec)} — בר השגה</span>`
-            : c.liveCoop?.paceStatus === 'TEAM_DEPENDENT'
-              ? ` • <span style="color:var(--warn)">⚠ בפיגור של ${hrs(c.liveCoop.behindBySec)} — תלוי בקבוצה</span>`
-              : c.liveCoop?.paceStatus === 'UNREALISTIC'
-                ? ` • <span style="color:var(--bad,#ff6b6b)">✕ פער לא ריאלי (${hrs(c.liveCoop.behindBySec)} פיגור)${gReachTxt}</span>`
-                : '';
+        const coopPaceBadge = c.liveCoop?.isExpired
+          ? ' • <span style="color:var(--mut)">⌛ הזמן הסתיים — ממתין לסנכרון</span>'
+          : c.liveCoop?.paceStatus === 'ON_TRACK'
+            ? ' • <span style="color:var(--ok)">✓ בזמן</span>'
+            : c.liveCoop?.paceStatus === 'EARLY'
+              ? ' • <span style="color:var(--mut)">⏳ בתחילת חוזה (מוקדם להערכת פיגור)</span>'
+              : c.liveCoop?.paceStatus === 'RECOVERABLE'
+                ? ` • <span style="color:var(--warn)">⚠ בפיגור של ${hrs(c.liveCoop.behindBySec)} — בר השגה</span>`
+                : c.liveCoop?.paceStatus === 'TEAM_DEPENDENT'
+                  ? ` • <span style="color:var(--warn)">⚠ בפיגור של ${hrs(c.liveCoop.behindBySec)} — תלוי בקבוצה</span>`
+                  : c.liveCoop?.paceStatus === 'UNREALISTIC'
+                    ? ` • <span style="color:var(--bad,#ff6b6b)">✕ פער לא ריאלי (${hrs(c.liveCoop.behindBySec)} פיגור)${gReachTxt}</span>`
+                    : '';
         const coopProgTxt = c.liveCoop?.finalGoal > 0
           ? `${coopPctTxt}% (${fmt(c.liveCoop.totalAmount)}/${fmt(c.liveCoop.finalGoal)})`
           : `${fmt(c.liveCoop?.totalAmount || 0)} ביצים${c.liveCoop?.goalDebug ? ` [${esc(c.liveCoop.goalDebug)}]` : ''}`;
