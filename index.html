@@ -120,11 +120,50 @@
     /* Wide desktop screen breathing room */
     .desktop-grid-2, .desktop-grid-cards { display:block; }
     @media (min-width:1100px) {
-      main { max-width:min(96vw, 1520px); padding:14px 20px 48px; }
-      .kpi-grid { grid-template-columns:repeat(4,1fr); }
-      .desktop-grid-2 { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; align-items:start; }
+      body:not(.tv-mode) { font-size:16px; line-height:1.5; }
+      body:not(.tv-mode) main { max-width:min(94vw, 1320px); padding:18px 24px 56px; }
+      body:not(.tv-mode) header { margin-bottom:10px; }
+      body:not(.tv-mode) h1 { font-size:1.32rem; gap:9px; }
+      body:not(.tv-mode) .ver { font-size:.82rem; padding:3px 9px; }
+      body:not(.tv-mode) .btn-sm { padding:6px 12px; font-size:.84rem; }
+      body:not(.tv-mode) .btn-icon { padding:6px 9px; }
+      body:not(.tv-mode) .backup-bar { padding:8px 14px; font-size:.86rem; margin-bottom:10px; }
+      body:not(.tv-mode) .pills-stack { gap:6px; margin-bottom:12px; }
+      body:not(.tv-mode) .pill { padding:4px 12px; font-size:.84rem; gap:5px; }
+      body:not(.tv-mode) .pill.ev-pill .ev-cd { font-size:.76rem; }
+      body:not(.tv-mode) .pill-bar { width:44px; height:5px; }
+      body:not(.tv-mode) .tabs { gap:8px; padding:7px 0; margin-bottom:14px; }
+      body:not(.tv-mode) .tab { padding:10px 8px; font-size:.94rem; border-radius:11px; }
+      body:not(.tv-mode) .hero { padding:18px 22px; margin-bottom:12px; border-radius:14px; }
+      body:not(.tv-mode) .hero small { font-size:.82rem; margin-bottom:4px; }
+      body:not(.tv-mode) .hero h2 { font-size:1.35rem; margin-bottom:6px; }
+      body:not(.tv-mode) .hero p { font-size:.96rem; }
+      body:not(.tv-mode) .step-list li { padding:11px 14px; margin-bottom:8px; border-radius:11px; }
+      body:not(.tv-mode) .step-list li b { font-size:.98rem; }
+      body:not(.tv-mode) .step-list li small { font-size:.86rem; margin-top:3px; }
+      body:not(.tv-mode) .num { font-size:.78rem; padding:1px 7px; }
+      body:not(.tv-mode) .card { padding:15px 18px; margin-bottom:12px; border-radius:14px; }
+      body:not(.tv-mode) .card h3 { font-size:1.08rem; margin-bottom:10px; }
+      body:not(.tv-mode) .card h3 small { font-size:.84rem; }
+      body:not(.tv-mode) .kpi-grid { grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:10px; }
+      body:not(.tv-mode) .kpi { padding:10px 13px; border-radius:11px; }
+      body:not(.tv-mode) .kpi small { font-size:.8rem; }
+      body:not(.tv-mode) .kpi b { font-size:1.08rem; }
+      body:not(.tv-mode) .row-kv { padding:7px 0; font-size:.94rem; }
+      body:not(.tv-mode) .sub { font-size:.86rem; }
+      body:not(.tv-mode) .banner { padding:10px 14px; border-radius:10px; }
+      body:not(.tv-mode) .banner b { font-size:.94rem; }
+      body:not(.tv-mode) .banner small { font-size:.85rem; }
+      body:not(.tv-mode) .banner.triv-tab { padding:7px 11px; }
+      body:not(.tv-mode) .banner.triv-tab b { font-size:.86rem; }
+      body:not(.tv-mode) .banner.triv-tab small { font-size:.8rem; }
+      body:not(.tv-mode) .badge { font-size:.78rem; padding:2px 8px; }
+      body:not(.tv-mode) .art-chip { font-size:.82rem; padding:3px 9px; border-radius:8px; }
+      body:not(.tv-mode) .item-box { padding:12px 14px; border-radius:11px; margin-bottom:10px; }
+      body:not(.tv-mode) details.card summary { font-size:.95rem; }
+      .desktop-grid-2 { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; align-items:start; }
       .desktop-grid-2 > .card { margin-bottom:0; }
-      .desktop-grid-cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(460px, 1fr)); gap:10px; align-items:start; }
+      .desktop-grid-cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(520px, 1fr)); gap:14px; align-items:start; }
       .desktop-grid-cards > .item-box { margin-bottom:0; }
     }
     /* Smart TV / 10-foot Mode */
@@ -192,7 +231,7 @@
 <body>
   <main>
     <header>
-      <h1>Egg Inc V2 <span class="ver">V2.115</span></h1>
+      <h1>Egg Inc V2 <span class="ver">V2.115.1</span></h1>
       <div class="header-actions">
         <button class="btn-sm btn-ghost btn-icon" id="btn-tv" aria-label="מצב טלוויזיה" title="מצב טלוויזיה וניווט עם שלט">📺</button>
         <button class="btn-sm btn-ghost btn-icon" id="btn-notif" aria-label="התראות" title="התראות דפדפן כשהספינות חוזרות">🔔</button>
