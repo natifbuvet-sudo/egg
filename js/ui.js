@@ -579,7 +579,7 @@ export function renderTabContracts(plan) {
 
     <div class="card">
       <h3>חוזים פעילים (${cData.activeList.length})</h3>
-      ${activeHtml}
+      <div class="desktop-grid-cards">${activeHtml}</div>
     </div>
 
     <div class="card">
@@ -651,6 +651,7 @@ export function renderTabShipsArt(plan) {
     : '';
 
   return `
+    <div class="desktop-grid-2">
     <div class="card">
       <h3>ספינות ודלק <small>${sh.busyCount || 0}/${sh.shipSlots || 3} בטיסה</small></h3>
       <div class="banner ${sh.readyCount > 0 ? 'do' : ''}">
@@ -681,6 +682,7 @@ export function renderTabShipsArt(plan) {
       ${ar.prestigeStoneAdvice ? `<div class="sub" style="margin-top:6px"><b>אבנים:</b> ${esc(ar.prestigeStoneAdvice)}</div>` : ''}
       ${missingArts ? `<div class="sub"><b>חסרים שכדאי להביא מספינות:</b> ${esc(missingArts)}</div>` : ''}
       ${optBlock}
+    </div>
     </div>
   `;
 }
@@ -735,6 +737,7 @@ export function renderTabEconomy(plan, state) {
   }).join('');
 
   return `
+    <div class="desktop-grid-2">
     <div class="card">
       <h3>כלכלת GE ומחקרי Epic <small>פנוי: ${fmt(plan.epicGE.availGE)} GE</small></h3>
       <div class="banner">
@@ -756,6 +759,7 @@ export function renderTabEconomy(plan, state) {
         <div class="sub" style="margin:6px 0 4px;">עדכן כאן אם השלמת 10M/100M/1B/10B בחוזי עבר:</div>
         ${colRows}
       </details>
+    </div>
     </div>
   `;
 }
