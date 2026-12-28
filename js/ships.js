@@ -143,11 +143,19 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
   const tMeta = SHIP_META[target] || SHIP_META.CHICKEN_ONE;
   const isTargetUnlocked = tIdx <= unlockedIdx;
 
-  // Duration selection: Short to unlock next ships fast; Extended for Henerprise/Atreggies
+  // Duration selection: Short to unlock next ships fast; Extended for Henerprise/Atreggies or final launch of 2x Capacity event
   const has2xCap = (events.missionCapacityMultiplier || 1) > 1;
-  const preferExtended = target === 'ATREGGIES' || (!isAuto && target === 'HENERPRISE') || (target === 'HENERPRISE' && (curSE < 5e13 || has2xCap)) || (has2xCap && tIdx >= unlockedIdx && tIdx >= 7);
+  const capEndMs = Number(events?.endTimes?.missionCapacity || 0);
+  const capRemSec = (has2xCap && capEndMs > 0) ? Math.max(0, (capEndMs - Date.now()) / 1000) : null;
+  const targetFtlLv = Math.min(60, Number((g.epicResearch || []).find(e => e.id === 'afx_mission_time')?.level || 0));
+  const targetFtlEarly = tIdx >= SHIP_ORDER.indexOf('QUINTILLION_CHICKEN') ? Math.max(0.4, 1 - 0.01 * targetFtlLv) : 1;
+  const targetShortSec = Math.round((tMeta.shortSecs || 0) * targetFtlEarly);
+  const isFinal2xCapLaunch = !!(has2xCap && capRemSec !== null && capRemSec > 0 && targetShortSec > 0 && capRemSec < targetShortSec);
+  const preferExtended = isFinal2xCapLaunch || target === 'ATREGGIES' || (!isAuto && target === 'HENERPRISE') || (target === 'HENERPRISE' && (curSE < 5e13 || has2xCap)) || (has2xCap && tIdx >= unlockedIdx && tIdx >= 7);
   const durKey = preferExtended ? 'EXTENDED' : 'SHORT';
-  const missionDur = has2xCap ? (preferExtended ? 'Extended (2x קיבולת!)' : 'Short (2x קיבולת!)') : (preferExtended ? 'Extended' : 'Short');
+  const missionDur = has2xCap
+    ? (isFinal2xCapLaunch ? 'Extended (שיגור אחרון ב-2x!)' : (preferExtended ? 'Extended (2x קיבולת!)' : 'Short (2x קיבולת!)'))
+    : (preferExtended ? 'Extended' : 'Short');
 
   // Stars & XP
   const stArr = tMeta.stars || [10, 25];
@@ -468,6 +476,9 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
     isTargetUnlocked,
     cappedReason,
     missionDur,
+    durKey,
+    isFinal2xCapLaunch,
+    capRemSec,
     fundCost: tMeta.fundCost,
     canAffordFund,
     canFuelNow,
