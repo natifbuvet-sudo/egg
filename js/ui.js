@@ -426,9 +426,9 @@ export function renderTabContracts(plan) {
         const cr = c.chickenRun;
         const crNamesTxt = cr?.readyNames?.length ? ` (${cr.readyNames.join(', ')})` : '';
         const crKey = cr ? `cr:${c.id}:${Math.floor(Date.now() / (3 * 3600 * 1000))}` : '';
-        const chickenRunLine = (cr && !c.waitingCoop && cr.readyCount > 0)
+        const chickenRunLine = (cr && cr.hasRunLog && !c.waitingCoop && cr.readyCount > 0)
           ? `<div class="sub" style="color:var(--ok);margin-top:2px;">🐔 זמין להריץ תרנגולות ל-<b>${cr.readyCount}</b> חברים${esc(crNamesTxt)}</div>`
-          : (cr && !c.waitingCoop && cr.nextReadyAtMs > 0
+          : (cr && cr.hasRunLog && !c.waitingCoop && cr.nextReadyAtMs > 0
             ? `<div class="sub" style="color:var(--mut);margin-top:2px;">🐔 הרצת תרנגולות הבאה בעוד <span class="cd-timer" data-cd-end="${cr.nextReadyAtMs}" data-cd-done="זמין עכשיו!" data-cd-key="${esc(crKey)}" data-cd-notify="זמינה הרצת תרנגולות בחוזה ${esc(c.name)}!">${fmtClock(cr.nextReadySec)}</span></div>`
             : '');
         const modsBadges = (cp?.contractModifiers || []).length
@@ -1143,10 +1143,10 @@ async function syncBackgroundAlerts(plan) {
   // 1. Chicken Runs (ready now + upcoming 3h cooldown expiry)
   for (const c of (plan.contracts?.activeList || [])) {
     if (c.waitingCoop) continue;
-    if (c.chickenRun?.readyCount > 0) {
+    if (c.chickenRun?.hasRunLog && c.chickenRun.readyCount > 0) {
       const key = `cr:${c.id}:${bucket3h}`;
       alerts.push({ key, atMs: nowMs, msg: `🐔 זמין להריץ תרנגולות ל-${c.chickenRun.readyCount} חברים בחוזה ${c.name}!` });
-    } else if (c.chickenRun?.nextReadyAtMs > nowMs) {
+    } else if (c.chickenRun?.hasRunLog && c.chickenRun.nextReadyAtMs > nowMs) {
       const key = `cr:${c.id}:${Math.floor(c.chickenRun.nextReadyAtMs / (3 * 3600 * 1000))}`;
       alerts.push({ key, atMs: c.chickenRun.nextReadyAtMs, msg: `🐔 זמינה הרצת תרנגולות בחוזה ${c.name}!` });
     }
@@ -1392,14 +1392,14 @@ function buildDiagnosticsSnapshot(state, plan) {
       } : null,
       chickenRunDebug: (() => {
         const rawList = Array.isArray(b.contracts?.contracts) ? b.contracts.contracts : [];
-        const raw = rawList.find(x => (x?.contract?.identifier || x?.contractId || '') === c.id) || {};
-        const runKeys = Object.keys(raw).filter(k => /chicken|run|coop/i.test(k));
+        const raw = rawList.find(x => (x?.contract?.identifier || x?.contractId || x?.contract?.id || '') === c.id) || null;
         return {
           parsed: c.chickenRun || null,
-          rawRunKeys: runKeys,
-          coopLastChickenRunTimes: raw.coopLastChickenRunTimes ?? null,
-          coop_last_chicken_run_times: raw.coop_last_chicken_run_times ?? null,
-          coopLastSyncTime: raw.coopLastSyncTime ?? null
+          rawCount: rawList.length,
+          rawMatchFound: !!raw,
+          rawAllKeys: raw ? Object.keys(raw) : [],
+          contractsKeys: b.contracts ? Object.keys(b.contracts) : [],
+          coopLastChickenRunTimes: raw?.coopLastChickenRunTimes ?? null
         };
       })(),
       nextStep: c.nextStep
