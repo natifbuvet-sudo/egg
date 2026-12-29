@@ -1693,7 +1693,7 @@ await test('liveCoop computes IHR-based projectedTotal and realistic etaSec matc
         allGoalsAchieved: false,
         teamParams: [
           // Teammate with huge IHR growth room
-          { rate: 5e5, pop: 1e6, cap: 1e9, elr: 5e5, ihr: 5000, sr: 1e12, hasPP: true }
+          { rate: 5e5, pop: 1e6, cap: 1e9, elr: 0.5, ihr: 5000, sr: 1e12, hasPP: true }
         ]
       }
     },
