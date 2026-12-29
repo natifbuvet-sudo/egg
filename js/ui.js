@@ -750,7 +750,7 @@ function recordProgressSnapshot(se, pe, eb, trophies, epicPct) {
 
 function colorBarHtml(pct, color) {
   const w = Math.max(0, Math.min(100, Number(pct) || 0)).toFixed(1);
-  return `<div class="prog" style="background:rgba(255,255,255,.08);"><i style="width:${w}%;background:${color};"></i></div>`;
+  return `<div class="prog" style="height:8px;border-radius:6px;background:rgba(255,255,255,.09);"><i style="width:${w}%;background:${color};border-radius:6px;"></i></div>`;
 }
 
 function svgRing(pct, color, size = 94, stroke = 9, labelTop = '', labelSub = '') {
@@ -765,8 +765,8 @@ function svgRing(pct, color, size = 94, stroke = 9, labelTop = '', labelSub = ''
         <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" />
       </svg>
       <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.15;">
-        <b class="ltr-num" style="font-size:${size >= 88 ? 17 : 13}px;color:${color};">${esc(labelTop || `${p.toFixed(1)}%`)}</b>
-        ${labelSub ? `<small style="font-size:10px;color:var(--mut);margin-top:2px;">${esc(labelSub)}</small>` : ''}
+        <b class="ltr-num" style="font-size:${size >= 96 ? 22 : 16}px;color:${color};">${esc(labelTop || `${p.toFixed(1)}%`)}</b>
+        ${labelSub ? `<small style="font-size:12px;color:var(--mut);margin-top:2px;">${esc(labelSub)}</small>` : ''}
       </div>
     </div>`;
 }
@@ -797,11 +797,11 @@ function svgGrowthChart(hist) {
         <line x1="${padX}" y1="${padY}" x2="${W - padX}" y2="${padY}" stroke="rgba(255,255,255,.07)" stroke-dasharray="3 3"/>
         <line x1="${padX}" y1="${(H / 2).toFixed(1)}" x2="${W - padX}" y2="${(H / 2).toFixed(1)}" stroke="rgba(255,255,255,.07)" stroke-dasharray="3 3"/>
         <line x1="${padX}" y1="${H - padY}" x2="${W - padX}" y2="${H - padY}" stroke="rgba(255,255,255,.07)"/>
-        ${normLine('se', '#38bdf8')}
+        ${normLine('se', '#c084fc')}
         ${normLine('pe', '#fbbf24')}
-        ${normLine('eb', '#c084fc')}
+        ${normLine('eb', '#38bdf8')}
       </svg>
-      <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--mut);margin-top:2px;">
+      <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:4px;">
         <span class="ltr-num">${esc(pts[0].label || '')}</span>
         <span>${pts.length} שינויים</span>
         <span class="ltr-num">${esc(pts[pts.length - 1].label || '')}</span>
@@ -927,10 +927,10 @@ export function renderTabProgress(plan, state) {
   }
 
   const statTile = (title, val, sub, color) => `
-    <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-top:2px solid ${color};border-radius:10px;padding:9px 10px;">
-      <div style="font-size:11px;color:var(--mut);">${title}</div>
-      <div class="ltr-num" style="font-size:16px;font-weight:700;color:${color};margin-top:2px;">${val}</div>
-      <div style="font-size:10px;color:var(--mut);margin-top:2px;">${sub}</div>
+    <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-top:3px solid ${color};border-radius:12px;padding:12px 13px;">
+      <div style="font-size:13px;color:var(--mut);">${title}</div>
+      <div class="ltr-num" style="font-size:21px;font-weight:700;color:${color};margin-top:4px;">${val}</div>
+      <div style="font-size:12px;color:var(--mut);margin-top:4px;line-height:1.35;">${sub}</div>
     </div>`;
 
   const showVirtueProminent = v.totalEoT > 0 || p.isVirt || p.isEnl || se >= 5e16;
@@ -944,26 +944,26 @@ export function renderTabProgress(plan, state) {
   return `
     <div class="card">
       <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-        ${svgRing(overallPct, '#38bdf8', 98, 9, `${overallPct.toFixed(1)}%`, 'סיום משחק')}
+        ${svgRing(overallPct, '#38bdf8', 112, 10, `${overallPct.toFixed(1)}%`, 'סיום משחק')}
         <div style="flex:1;min-width:170px;">
           <h3 style="margin:0 0 4px;">התקדמות ריאלית לסוף המשחק</h3>
-          <div class="sub" style="line-height:1.45;">משוקלל לפי היעדים האמיתיים של האנדגיים: גביעי יהלום (35%), PE (20%), GE אפיק+Hyperloop (20%), ביצים לא-לינארי (10%), ספינות לא-לינארי (10%), Colleggtibles (5%).</div>
+          <div style="font-size:13.5px;color:var(--mut);line-height:1.5;">משוקלל לפי היעדים האמיתיים של האנדגיים: גביעי יהלום (35%), PE (20%), GE אפיק+Hyperloop (20%), ביצים לא-לינארי (10%), ספינות לא-לינארי (10%), Colleggtibles (5%).</div>
         </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">
-        ${statTile('Soul Eggs (SE)', fmt(se), `+${fmt(pr.unclaimedSE || 0)} ב-Prestige (+${Number(pr.gainPct || 0).toFixed(1)}%)`, '#38bdf8')}
+        ${statTile('Soul Eggs (SE)', fmt(se), `+${fmt(pr.unclaimedSE || 0)} ב-Prestige (+${Number(pr.gainPct || 0).toFixed(1)}%)`, '#c084fc')}
         ${statTile('Prophecy Eggs (PE)', `${pe} / ${PE_ENDGAME_REF}`, `${pePct.toFixed(1)}% מאנדגיים`, '#fbbf24')}
-        ${statTile('Earnings Bonus (EB%)', `${fmt(eb)}%`, `${esc(curRole.name)} (${rolePct.toFixed(0)}% להבא)`, '#c084fc')}
+        ${statTile('Earnings Bonus (EB%)', `${fmt(eb)}%`, `${esc(curRole.name)} (${rolePct.toFixed(0)}% להבא)`, '#38bdf8')}
         ${statTile('תקציב GE שהושקע', `${gePct.toFixed(1)}%`, `${fmt(geTotalSpent)} / ${fmt(geTotalNeeded)} GE`, '#34d399')}
       </div>
     </div>
 
     <div class="card">
       <h3>גרף גדילה (SE / PE / EB%) <small>${hist.length} עדכונים</small></h3>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:11px;margin-bottom:2px;">
-        <span style="color:#38bdf8;">● SE <b class="ltr-num">${dSePct >= 0 ? '+' : ''}${dSePct.toFixed(1)}%</b></span>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px;margin-bottom:4px;">
+        <span style="color:#c084fc;">● SE <b class="ltr-num">${dSePct >= 0 ? '+' : ''}${dSePct.toFixed(1)}%</b></span>
         <span style="color:#fbbf24;">● PE <b class="ltr-num">${dPe >= 0 ? '+' : ''}${dPe}</b></span>
-        <span style="color:#c084fc;">● EB% <b class="ltr-num">${dEbPct >= 0 ? '+' : ''}${dEbPct.toFixed(1)}%</b></span>
+        <span style="color:#38bdf8;">● EB% <b class="ltr-num">${dEbPct >= 0 ? '+' : ''}${dEbPct.toFixed(1)}%</b></span>
       </div>
       ${svgGrowthChart(hist)}
     </div>
@@ -980,8 +980,8 @@ export function renderTabProgress(plan, state) {
     <div class="card">
       <h3>תקציב GE ומחקר אפיק <small>${gePct.toFixed(1)}% הושלם</small></h3>
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
-        ${svgRing(gePct, '#f59e0b', 68, 7, `${gePct.toFixed(0)}%`, 'GE')}
-        <div style="flex:1;font-size:12px;line-height:1.5;">
+        ${svgRing(gePct, '#f59e0b', 82, 8, `${gePct.toFixed(0)}%`, 'GE')}
+        <div style="flex:1;font-size:14px;line-height:1.65;">
           <div>מחקר אפיק: <b>${fmt(epicSpentGE)} / ${fmt(epicTotalGE)} GE</b> (${epicPct.toFixed(1)}%, רמות ${eg.epicDoneLevels || 0}/${eg.epicTotalLevels || 0})</div>
           <div>Hyperloop: <b>${eg.hasHyperloop ? '✅ נרכש (50K)' : '⏳ חסר (50K)'}</b></div>
           <div>נשאר סה״כ: <b>${fmt(geTotalRem)} GE</b> (ללא Fuel Tank)</div>
