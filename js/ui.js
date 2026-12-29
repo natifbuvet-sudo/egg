@@ -1680,14 +1680,21 @@ function buildDiagnosticsSnapshot(state, plan) {
       } : null,
       chickenRunDebug: (() => {
         const rawList = Array.isArray(b.contracts?.contracts) ? b.contracts.contracts : [];
-        const raw = rawList.find(x => (x?.contract?.identifier || x?.contractId || x?.contract?.id || '') === c.id) || null;
+        const raw0 = rawList[0] || null;
+        const runFields = {};
+        if (raw0) {
+          for (const k of Object.keys(raw0)) {
+            if (/chicken|run|time|coop|id/i.test(k)) runFields[k] = raw0[k];
+          }
+        }
         return {
           parsed: c.chickenRun || null,
+          contractId: c.id,
           rawCount: rawList.length,
-          rawMatchFound: !!raw,
-          rawAllKeys: raw ? Object.keys(raw) : [],
-          contractsKeys: b.contracts ? Object.keys(b.contracts) : [],
-          coopLastChickenRunTimes: raw?.coopLastChickenRunTimes ?? null
+          raw0Keys: raw0 ? Object.keys(raw0) : [],
+          raw0ContractKeys: raw0?.contract ? Object.keys(raw0.contract) : [],
+          raw0ContractId: raw0?.contract?.identifier || raw0?.contract?.id || raw0?.contractId || null,
+          runFields
         };
       })(),
       nextStep: c.nextStep
