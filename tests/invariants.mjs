@@ -1633,3 +1633,87 @@ await test('findTrivialInfraAlerts surfaces negligible (<1% cash) hab & vehicle 
 });
 
 console.log(`\nALL ${passed} INVARIANT TESTS PASSED!`);
+
+// 63. V2.115.5: hardened EARLY guard (48h+, <35% elapsed, low habPct / Mirror), team growth ceiling, and consistent UNREALISTIC boost suppression
+await test('contracts.js protects early/mirror contracts from UNREALISTIC and clears contradictory boostPlan on UNREALISTIC', () => {
+  const st = {
+    researches: [],
+    periodicals: { events: {}, serverContracts: [], customEggs: [] },
+    archive: [],
+    coopStatuses: {
+      'c-48h:h1': { totalAmount: 1e10, totalRate: 1e5, myReportedRate: 1e5, myReportedAmount: 1e10, memberCount: 4, secondsRemaining: 50 * 3600, allGoalsAchieved: false },
+      'c-elap:e1': { totalAmount: 1e10, totalRate: 1e5, myReportedRate: 1e5, myReportedAmount: 1e10, memberCount: 4, secondsRemaining: 40 * 3600, allGoalsAchieved: false },
+      'c-hab:a1': { totalAmount: 1e10, totalRate: 1e5, myReportedRate: 1e5, myReportedAmount: 1e10, memberCount: 4, secondsRemaining: 30 * 3600, allGoalsAchieved: false },
+      'c-dead2:d2': { totalAmount: 1e11, totalRate: 1e7, myReportedRate: 1e7, myReportedAmount: 1e11, memberCount: 2, secondsRemaining: 3600, allGoalsAchieved: false }
+    },
+    backup: {
+      game: { soulEggsD: 1e9, eggsOfProphecy: 10, permitLevel: 0, epicResearch: [] },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', habPopulation: [1e6, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-48h', eggsLaid: 1e10, habPopulation: [2e8, 0, 0, 0], habs: [15,15,15,15], vehicles: [10,10,10,10], trainLength: [0,0,0,0], silosOwned: 2, commonResearch: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-elap', eggsLaid: 1e10, habPopulation: [2e8, 0, 0, 0], habs: [15,15,15,15], vehicles: [10,10,10,10], trainLength: [0,0,0,0], silosOwned: 2, commonResearch: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-hab', eggsLaid: 1e10, habPopulation: [3e7, 0, 0, 0], habs: [15,15,15,15], vehicles: [10,10,10,10], trainLength: [0,0,0,0], silosOwned: 2, commonResearch: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-dead2', eggsLaid: 1e11, habPopulation: [3.15e8, 0, 0, 0], habs: [15,15,15,15], vehicles: [10,10,10,10,10], trainLength: [0,0,0,0,0], silosOwned: 2, commonResearch: [] }
+      ],
+      contracts: {
+        contracts: [
+          { accepted: true, contractIdentifier: 'c-48h', coopIdentifier: 'h1', grade: 'GRADE_C', contract: { identifier: 'c-48h', name: 'Over48h', gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 1e18, rewardType: 'BOOST', rewardAmount: 1 }] }] } },
+          { accepted: true, contractIdentifier: 'c-elap', coopIdentifier: 'e1', grade: 'GRADE_C', contract: { identifier: 'c-elap', name: 'EarlyElapsed', lengthSeconds: 60 * 3600, gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 1e18, rewardType: 'BOOST', rewardAmount: 1 }] }] } },
+          { accepted: true, contractIdentifier: 'c-hab', coopIdentifier: 'a1', grade: 'GRADE_C', contract: { identifier: 'c-hab', name: 'LowHab30h', gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 1e18, rewardType: 'BOOST', rewardAmount: 1 }] }] } },
+          { accepted: true, contractIdentifier: 'c-dead2', coopIdentifier: 'd2', grade: 'GRADE_C', contract: { identifier: 'c-dead2', name: 'DeadNoContradict', gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 1e18, rewardType: 'BOOST', rewardAmount: 1 }] }] } }
+        ]
+      }
+    }
+  };
+  const res = analyzeContracts(st, null, null, {}, {});
+  assert.equal(res.activeList.find(c => c.id === 'c-48h').liveCoop.paceStatus, 'EARLY', '50h remaining must be EARLY');
+  assert.equal(res.activeList.find(c => c.id === 'c-elap').liveCoop.paceStatus, 'EARLY', 'Less than 35% elapsed must be EARLY');
+  assert.equal(res.activeList.find(c => c.id === 'c-hab').liveCoop.paceStatus, 'EARLY', 'habPct < 40% with >24h left must be EARLY');
+  const cDead = res.activeList.find(c => c.id === 'c-dead2');
+  assert.equal(cDead.liveCoop.paceStatus, 'UNREALISTIC');
+  assert.equal(cDead.boostPlan.suppressExpensive, true);
+  assert.equal(cDead.boostPlan.combo.length, 0, 'UNREALISTIC must clear recommended boost combo');
+  assert.equal(cDead.boostPlan.summary, '', 'UNREALISTIC must clear contradictory boost summary');
+});
+
+// 64. V2.115.6: exact analytical IHR trapezoid projection + shipping cap + teammate productionParams
+await test('liveCoop computes IHR-based projectedTotal and realistic etaSec matching in-game projection', () => {
+  const st = {
+    researches: [],
+    periodicals: { events: {}, serverContracts: [], customEggs: [] },
+    archive: [],
+    coopStatuses: {
+      'c-proj:p1': {
+        totalAmount: 1e12,
+        totalRate: 1e6,
+        myReportedRate: 5e5,
+        myReportedAmount: 5e11,
+        memberCount: 2,
+        secondsRemaining: 72 * 3600,
+        allGoalsAchieved: false,
+        teamParams: [
+          // Teammate with huge IHR growth room
+          { rate: 5e5, pop: 1e6, cap: 1e9, elr: 5e5, ihr: 5000, sr: 1e12, hasPP: true }
+        ]
+      }
+    },
+    backup: {
+      game: { soulEggsD: 1e9, eggsOfProphecy: 10, permitLevel: 0, epicResearch: [] },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', habPopulation: [1e6, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-proj', eggsLaid: 5e11, habPopulation: [1e6, 0, 0, 0], habs: [17,17,17,17], vehicles: [10,10,10,10,10], trainLength: [0,0,0,0,0], silosOwned: 2, commonResearch: [] }
+      ],
+      contracts: {
+        contracts: [
+          { accepted: true, contractIdentifier: 'c-proj', coopIdentifier: 'p1', grade: 'GRADE_C', contract: { identifier: 'c-proj', name: 'ProjTest', gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 2e12, rewardType: 'BOOST', rewardAmount: 1 }] }] } }
+        ]
+      }
+    }
+  };
+  const res = analyzeContracts(st, null, null, {}, {});
+  const lc = res.activeList[0].liveCoop;
+  assert.equal(lc.hasTeamParams, true, 'Expected teammate productionParams to be used');
+  assert.ok(lc.projectedTotal > lc.totalAmount + lc.effectiveTotalRate * lc.deadlineSec, 'Projected total must exceed flat linear rate projection');
+  assert.ok(lc.etaSec < lc.linearEtaSec, 'IHR-aware ETA must be shorter than flat linear ETA');
+  assert.equal(lc.onTrack, true, 'Expected projectedTotal >= finalGoal to mark ON_TRACK');
+});
