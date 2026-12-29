@@ -1041,6 +1041,38 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
       artSet,
       liveCoop,
       runCap: Math.min(Math.max(0, Number(k?.maxCoopSize || c.contract?.maxCoopSize || 0) - 1), 20),
+      chickenRun: (() => {
+        if (waitingCoop || !c.coopIdentifier || !csRaw) return null;
+        const mates = Array.isArray(csRaw.chickenRunMates) ? csRaw.chickenRunMates : [];
+        if (!mates.length) return null;
+        const runLog = Array.isArray(c.coopLastChickenRunTimes) ? c.coopLastChickenRunTimes : [];
+        const lastRunByUid = {};
+        for (const entry of runLog) {
+          const uid = String(entry?.userId || entry?.user_id || '');
+          let ts = Number(entry?.timestamp || entry?.time || 0);
+          if (ts > 1e12) ts /= 1000;
+          if (uid && ts > 0 && (!lastRunByUid[uid] || ts > lastRunByUid[uid])) lastRunByUid[uid] = ts;
+        }
+        const COOLDOWN = 3 * 3600;
+        const eligible = mates.filter(m => !(m.farmCap > 0 && m.farmPop >= m.farmCap));
+        const readyMates = [];
+        let nextReadySec = Infinity;
+        for (const m of eligible) {
+          const lastTs = lastRunByUid[m.userId] || 0;
+          const rem = lastTs > 0 ? (lastTs + COOLDOWN - now) : 0;
+          if (rem <= 0) readyMates.push(m);
+          else if (rem < nextReadySec) nextReadySec = rem;
+        }
+        const finalNextSec = readyMates.length > 0 ? 0 : (isFinite(nextReadySec) ? Math.ceil(nextReadySec) : 0);
+        return {
+          readyCount: readyMates.length,
+          readyNames: readyMates.map(m => m.userName).filter(Boolean).slice(0, 3),
+          totalTeammates: eligible.length,
+          nextReadySec: finalNextSec,
+          nextReadyAtMs: finalNextSec > 0 ? Math.round((now + finalNextSec) * 1000) : 0,
+          hasRunLog: runLog.length > 0
+        };
+      })(),
       csRulesNote: (() => {
         const sid = String(c.contract?.seasonId || k?.seasonId || '').toLowerCase();
         const isNewCS = /fall_2025|winter_2025|202[6-9]/.test(sid);

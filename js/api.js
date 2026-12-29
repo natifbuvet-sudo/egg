@@ -374,6 +374,7 @@ export async function fetchCoopStatusesWithMeta(eid, backup) {
         let deflectorCount = 0;
         let siabCount = 0;
         const teamParams = [];
+        const chickenRunMates = [];
         for (const m of dec.contributors || []) {
           rate += Number(m.contributionRate || 0);
           sumAmount += Number(m.contributionAmount || 0);
@@ -400,6 +401,13 @@ export async function fetchCoopStatusesWithMeta(eid, backup) {
               awaySec: Math.round(awaySec),
               hasTs: farmTs > 0,
               hasPP: !!(pp && Number(pp.farmCapacity || 0) > 0 && Number(pp.elr || 0) > 0)
+            });
+            chickenRunMates.push({
+              userId: String(m.userId || m.uuid || ''),
+              userName: String(m.userName || ''),
+              farmPop: pp ? Math.max(0, Number(pp.farmPopulation || 0)) : 0,
+              farmCap: pp ? Math.max(0, Number(pp.farmCapacity || 0)) : 0,
+              recentlyActive: !!m.recentlyActive
             });
             if (isFinite(sp) && sp > maxOtherSP) maxOtherSP = sp;
             const eq = m.farmInfo?.equippedArtifacts || [];
@@ -429,6 +437,7 @@ export async function fetchCoopStatusesWithMeta(eid, backup) {
           deflectorCount,
           siabCount,
           teamParams,
+          chickenRunMates,
           secondsRemaining: Number(dec.secondsRemaining || 0),
           allGoalsAchieved: !!dec.allGoalsAchieved,
           clearedForExit: !!dec.clearedForExit,

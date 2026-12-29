@@ -1,3 +1,4 @@
+import { syncPushAlerts } from './push.js';
 import { loadAccountState } from './api.js';
 import { fmt, COLLEGG_FALLBACK } from './constants.js';
 import { computeColleggtibles, getManualContractMods } from './farmMath.js';
@@ -423,6 +424,14 @@ export function renderTabContracts(plan) {
         const teamBuffLine = tbParts.length
           ? `<div class="sub" style="color:var(--ok);margin-top:2px;"><b>באפים מהקבוצה:</b> ${esc(tbParts.join(' • '))}</div>`
           : '';
+        const cr = c.chickenRun;
+        const crNamesTxt = cr?.readyNames?.length ? ` (${cr.readyNames.join(', ')})` : '';
+        const crKey = cr ? `cr:${c.id}:${Math.floor(Date.now() / (3 * 3600 * 1000))}` : '';
+        const chickenRunLine = (cr && !c.waitingCoop && cr.readyCount > 0)
+          ? `<div class="sub" style="color:var(--ok);margin-top:2px;">🐔 זמין להריץ תרנגולות ל-<b>${cr.readyCount}</b> חברים${esc(crNamesTxt)}</div>`
+          : (cr && !c.waitingCoop && cr.nextReadyAtMs > 0
+            ? `<div class="sub" style="color:var(--mut);margin-top:2px;">🐔 הרצת תרנגולות הבאה בעוד <span class="cd-timer" data-cd-end="${cr.nextReadyAtMs}" data-cd-done="זמין עכשיו!" data-cd-key="${esc(crKey)}" data-cd-notify="זמינה הרצת תרנגולות בחוזה ${esc(c.name)}!">${fmtClock(cr.nextReadySec)}</span></div>`
+            : '');
         const modsBadges = (cp?.contractModifiers || []).length
           ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin:4px 0;">${cp.contractModifiers.map(m => `<span class="badge ${isBadMod(m.dimension, m.value) ? 'y' : 'ok'}">${esc(modLabels[m.dimension] || m.dimension)} ×${m.value}</span>`).join('')}</div>`
           : '';
@@ -491,7 +500,7 @@ export function renderTabContracts(plan) {
             </div>
             ${modsBadges}
             ${coopLine}
-            ${teamBuffLine}
+            ${teamBuffLine}${chickenRunLine}
             <div class="sub" style="color:var(--ink); margin-top:4px;"><b>הבא:</b> ${esc(c.nextStep)}</div>
             ${!c.waitingCoop ? `
               ${physLine}
@@ -830,6 +839,7 @@ function renderAll(state) {
   const collegg = computeColleggtibles(state.backup, state.periodicals, getManualCollegg());
   const plan = buildOptimalNextSteps(state, { collegg, activeTab, homeOffline: getHomeOffline(), contractOffline: getContractOfflineMap(), manualCustomEggs: getManualCustomEggs() });
   lastPlan = plan;
+  syncBackgroundAlerts(plan);
   const p = plan.homePhys;
   const v = plan.endgame.virtue;
   const se = Number(state.backup?.game?.soulEggsD || state.backup?.game?.soulEggs || 0);
@@ -1107,12 +1117,100 @@ function updateLiveCountdowns() {
   }
 }
 
+const SW_SCHED_CACHE = 'egg-v2-notify-v1';
+const SW_SCHED_KEY = '/__chicken_run_schedule.json';
+let swRegPromise = null;
+
+function ensureServiceWorker() {
+  if (swRegPromise) return swRegPromise;
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return Promise.resolve(null);
+  swRegPromise = navigator.serviceWorker.register('./sw.js').then(async reg => {
+    try {
+      if (getNotifEnabled() && 'periodicSync' in reg) {
+        await reg.periodicSync.register('check-chicken-runs', { minInterval: 15 * 60 * 1000 });
+      }
+    } catch (_) {}
+    return reg;
+  }).catch(() => null);
+  return swRegPromise;
+}
+
+async function syncBackgroundAlerts(plan) {
+  if (!plan || typeof caches === 'undefined') return;
+  const alerts = [];
+  const nowMs = Date.now();
+  const bucket3h = Math.floor(nowMs / (3 * 3600 * 1000));
+
+  // 1. Chicken Runs (ready now + upcoming 3h cooldown expiry)
+  for (const c of (plan.contracts?.activeList || [])) {
+    if (c.waitingCoop) continue;
+    if (c.chickenRun?.readyCount > 0) {
+      const key = `cr:${c.id}:${bucket3h}`;
+      alerts.push({ key, atMs: nowMs, msg: `🐔 זמין להריץ תרנגולות ל-${c.chickenRun.readyCount} חברים בחוזה ${c.name}!` });
+    } else if (c.chickenRun?.nextReadyAtMs > nowMs) {
+      const key = `cr:${c.id}:${Math.floor(c.chickenRun.nextReadyAtMs / (3 * 3600 * 1000))}`;
+      alerts.push({ key, atMs: c.chickenRun.nextReadyAtMs, msg: `🐔 זמינה הרצת תרנגולות בחוזה ${c.name}!` });
+    }
+    // 2. Contract deadline 2h warning
+    const dlSec = Number(c.liveCoop?.deadlineSec || 0);
+    if (dlSec > 7200 && !c.liveCoop?.onTrack) {
+      const warnMs = nowMs + (dlSec - 7200) * 1000;
+      alerts.push({ key: `cdl:${c.id}:2h`, atMs: warnMs, msg: `⚠️ החוזה ${c.name} מסתיים בעוד שעתיים!` });
+    }
+  }
+
+  // 3. Ships returning
+  for (const m of (plan.ships?.activeMissions || [])) {
+    const endMs = Number(m?.endSec || 0) * 1000;
+    if (endMs > nowMs) {
+      alerts.push({ key: `ship:${m.ship}:${Math.round(m.endSec)}`, atMs: endMs, msg: `🚀 הספינה ${m.ship} (${m.duration || ''}) חזרה!` });
+    }
+  }
+
+  // 4. Events ending (30m warning + end)
+  const evItems = buildActiveEventsList(lastState?.periodicals?.events || {});
+  for (const ev of evItems) {
+    const endMs = Number(ev?.endMs || 0);
+    if (endMs <= nowMs) continue;
+    const warnMs = endMs - 30 * 60 * 1000;
+    if (warnMs > nowMs) {
+      alerts.push({ key: `ev30:${ev.label}:${Math.round(endMs / 60000)}`, atMs: warnMs, msg: `⏰ האירוע ${ev.label} מסתיים בעוד 30 דקות!` });
+    }
+    alerts.push({ key: `evend:${ev.label}:${Math.round(endMs / 60000)}`, atMs: endMs, msg: `🏁 האירוע ${ev.label} הסתיים.` });
+  }
+
+  alerts.sort((a, b) => a.atMs - b.atMs);
+  try {
+    const cache = await caches.open(SW_SCHED_CACHE);
+    const prevRes = await cache.match(SW_SCHED_KEY);
+    const prevSent = prevRes ? ((await prevRes.json())?.sent || []) : [];
+    await cache.put(SW_SCHED_KEY, new Response(JSON.stringify({ alerts, sent: prevSent }), {
+      headers: { 'Content-Type': 'application/json' }
+    }));
+    const notifOn = getNotifEnabled() && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+    if (notifOn) {
+      const reg = await ensureServiceWorker();
+      if (reg?.active) reg.active.postMessage({ type: 'CHECK_ALERTS' });
+      else {
+        for (const al of alerts) {
+          if (al.atMs <= nowMs && !notifiedKeys.has(al.key)) {
+            markNotified(al.key);
+            try { new Notification('Egg Inc V2', { body: al.msg, tag: al.key }); } catch (_) {}
+          }
+        }
+      }
+      const eid = ($('eid')?.value || localStorage.getItem('egg_v2_eid') || '').trim();
+      if (reg && eid) syncPushAlerts(reg, eid, alerts).catch(() => {});
+    }
+  } catch (_) {}
+}
+
 function syncNotifBtn() {
   const btn = $('btn-notif');
   if (!btn) return;
   const ok = getNotifEnabled() && typeof Notification !== 'undefined' && Notification.permission === 'granted';
   btn.textContent = '🔔';
-  btn.title = ok ? 'התראות פעילות (לחץ לכיבוי)' : 'התראות דפדפן כשהספינות חוזרות';
+  btn.title = ok ? 'התראות פעילות (לחץ לכיבוי)' : 'התראות מדויקות לספינות, חוזים, אירועים והרצת תרנגולות';
   btn.setAttribute('aria-label', ok ? 'התראות פעילות' : 'התראות');
   btn.setAttribute('aria-pressed', ok ? 'true' : 'false');
   btn.style.borderColor = ok ? 'var(--ok)' : '';
@@ -1529,6 +1627,7 @@ if (typeof document !== 'undefined') {
     }
   });
   syncNotifBtn();
+  if (getNotifEnabled()) ensureServiceWorker();
   $('btn-notif')?.addEventListener('click', async () => {
     if (typeof Notification === 'undefined') return;
     if (getNotifEnabled() && Notification.permission === 'granted') {
@@ -1539,6 +1638,7 @@ if (typeof document !== 'undefined') {
     const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
     setNotifEnabled(perm === 'granted');
     syncNotifBtn();
+    if (perm === 'granted') { await ensureServiceWorker(); if (lastPlan) syncBackgroundAlerts(lastPlan); }
   });
   $('btn-eid')?.addEventListener('click', toggleEidBar);
   $('btn-ref')?.addEventListener('click', () => runLoad(false));
