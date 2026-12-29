@@ -373,6 +373,7 @@ export async function fetchCoopStatusesWithMeta(eid, backup) {
         let teamEarnBuff = 0;
         let deflectorCount = 0;
         let siabCount = 0;
+        const teamParams = [];
         for (const m of dec.contributors || []) {
           rate += Number(m.contributionRate || 0);
           sumAmount += Number(m.contributionAmount || 0);
@@ -384,6 +385,16 @@ export async function fetchCoopStatusesWithMeta(eid, backup) {
             myReportedAmount = Number(m.contributionAmount || 0);
             if (isFinite(sp)) mySP = sp;
           } else {
+            const pp = m.productionParams;
+            teamParams.push({
+              rate: Math.max(0, Number(m.contributionRate || 0)),
+              pop: pp ? Math.max(0, Number(pp.farmPopulation || 0)) : 0,
+              cap: pp ? Math.max(0, Number(pp.farmCapacity || 0)) : 0,
+              elr: pp ? Math.max(0, Number(pp.elr || 0)) : 0,
+              ihr: pp ? Math.max(0, Number(pp.ihr || 0)) : 0,
+              sr: pp ? Math.max(0, Number(pp.sr || 0)) : 0,
+              hasPP: !!(pp && Number(pp.farmCapacity || 0) > 0 && Number(pp.elr || 0) > 0)
+            });
             if (isFinite(sp) && sp > maxOtherSP) maxOtherSP = sp;
             const eq = m.farmInfo?.equippedArtifacts || [];
             if (eq.some(x => String(x?.spec?.name || '').includes('TACHYON_DEFLECTOR') || x?.spec?.name === 29)) deflectorCount++;
@@ -411,6 +422,7 @@ export async function fetchCoopStatusesWithMeta(eid, backup) {
           teamEarnBuffPct: Math.round(teamEarnBuff * 100),
           deflectorCount,
           siabCount,
+          teamParams,
           secondsRemaining: Number(dec.secondsRemaining || 0),
           allGoalsAchieved: !!dec.allGoalsAchieved,
           clearedForExit: !!dec.clearedForExit,

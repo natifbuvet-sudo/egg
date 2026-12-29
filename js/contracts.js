@@ -818,13 +818,78 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
       const effectiveTotalRate = reportedRate + myRateDelta;
 
       const remEggs = finalGoal > 0 ? Math.max(0, finalGoal - totalAmount) : 0;
-      const etaSec = remEggs > 0 && effectiveTotalRate > 0 ? remEggs / effectiveTotalRate : 0;
+      const linearEtaSec = remEggs > 0 && effectiveTotalRate > 0 ? remEggs / effectiveTotalRate : 0;
       const deadlineSec = Math.max(0, Number(csRaw.secondsRemaining || 0));
+
+      // Analytical Egg, Inc. steady-state projection: linear IHR growth capped by min(habCap, shippingCap)
+      const projFarm = (p0, pMax, ihrPerSec, elrPerSec, shipCapSec, T) => {
+        if (T <= 0) return { eggs: 0, tCap: 0, r0: 0, rCap: 0, slope: 0 };
+        const layPerChick = (p0 > 0 && elrPerSec > 0) ? (elrPerSec / p0) : 0;
+        const r0 = Math.max(0, shipCapSec > 0 ? Math.min(elrPerSec, shipCapSec) : elrPerSec);
+        if (ihrPerSec <= 0 || layPerChick <= 0 || pMax <= p0 || (shipCapSec > 0 && elrPerSec >= shipCapSec)) {
+          return { eggs: r0 * T, tCap: 0, r0, rCap: r0, slope: 0 };
+        }
+        const pShip = shipCapSec > 0 ? (shipCapSec / layPerChick) : Infinity;
+        const pEff = Math.min(pMax, pShip);
+        if (pEff <= p0) return { eggs: r0 * T, tCap: 0, r0, rCap: r0, slope: 0 };
+        const tCap = (pEff - p0) / ihrPerSec;
+        const t1 = Math.min(T, tCap);
+        const r1 = (p0 + ihrPerSec * t1) * layPerChick;
+        const e1 = 0.5 * (r0 + r1) * t1;
+        const e2 = T > tCap ? r1 * (T - tCap) : 0;
+        return { eggs: e1 + e2, tCap, r0, rCap: pEff * layPerChick, slope: ihrPerSec * layPerChick };
+      };
+
+      const myIhrSec = cPhys ? Math.max(0, Number(cPhys.ihrOfflinePerMin || 0) / 60) : 0;
+      const myLaySec = cPhys ? Math.max(0, Number(cPhys.layRatePerSec || 0)) : 0;
+      const myShipSec = cPhys ? Math.max(0, Number(cPhys.shipCapPerSec || 0)) : 0;
+      const myPop0 = cPhys ? Math.max(0, Number(cPhys.estPopNow || 0)) : 0;
+      const myCap0 = cPhys ? Math.max(0, Number(cPhys.maxCap || 0)) : 0;
+      const myProjObj = cPhys
+        ? projFarm(myPop0, myCap0, myIhrSec, myLaySec, myShipSec, deadlineSec)
+        : { eggs: myLiveRate * deadlineSec, tCap: 0, r0: myLiveRate, rCap: myLiveRate, slope: 0 };
+      const myProjEggs = myProjObj.eggs;
+
+      const othersRateEarly = myReportedRate !== null
+        ? Math.max(0, reportedRate - myReportedRate)
+        : Math.max(0, reportedRate - myLiveRate);
+      let othersProjEggs = othersRateEarly * deadlineSec;
+      let hasTeamParams = false;
+      if (Array.isArray(csRaw.teamParams) && csRaw.teamParams.some(tp => tp.hasPP)) {
+        hasTeamParams = true;
+        othersProjEggs = csRaw.teamParams.reduce((acc, tp) => {
+          if (!tp.hasPP) return acc + (Number(tp.rate || 0) * deadlineSec);
+          const curElr = tp.elr > 0 && tp.pop > 0 ? tp.elr : tp.rate;
+          const pr = projFarm(tp.pop, tp.cap, tp.ihr, curElr, tp.sr, deadlineSec);
+          return acc + Math.max(pr.eggs, Number(tp.rate || 0) * deadlineSec);
+        }, 0);
+      }
+      const projectedTotal = deadlineSec > 0 ? (totalAmount + myProjEggs + othersProjEggs) : totalAmount;
+
+      // Realistic ETA using steady-state IHR growth on your farm + average others rate
+      let etaSec = linearEtaSec;
+      if (remEggs > 0 && deadlineSec > 0) {
+        const avgOthersRate = deadlineSec > 0 ? (othersProjEggs / deadlineSec) : othersRateEarly;
+        const rBase = myProjObj.r0 + avgOthersRate;
+        const a = 0.5 * myProjObj.slope;
+        if (a > 0 && myProjObj.tCap > 0) {
+          const eAtCap = rBase * myProjObj.tCap + a * myProjObj.tCap * myProjObj.tCap;
+          if (eAtCap >= remEggs) {
+            const disc = rBase * rBase + 4 * a * remEggs;
+            etaSec = disc >= 0 ? ((-rBase + Math.sqrt(disc)) / (2 * a)) : linearEtaSec;
+          } else {
+            const rPlat = myProjObj.rCap + avgOthersRate;
+            etaSec = rPlat > 0 ? (myProjObj.tCap + (remEggs - eAtCap) / rPlat) : linearEtaSec;
+          }
+        } else {
+          etaSec = rBase > 0 ? (remEggs / rBase) : linearEtaSec;
+        }
+      }
       const onTrack = (finalGoal > 0 && deadlineSec > 0)
-        ? (remEggs <= 0 || (effectiveTotalRate > 0 && etaSec <= deadlineSec))
+        ? (remEggs <= 0 || projectedTotal >= finalGoal || (effectiveTotalRate > 0 && linearEtaSec <= deadlineSec))
         : null;
-      const behindBySec = (onTrack === false && effectiveTotalRate > 0) ? Math.max(0, etaSec - deadlineSec) : 0;
-      const marginSec = (onTrack === true && remEggs > 0 && effectiveTotalRate > 0) ? Math.max(0, deadlineSec - etaSec) : 0;
+      const behindBySec = (onTrack === false && etaSec > deadlineSec) ? Math.max(0, etaSec - deadlineSec) : 0;
+      const marginSec = (onTrack === true && remEggs > 0 && etaSec > 0 && deadlineSec > etaSec) ? Math.max(0, deadlineSec - etaSec) : 0;
       const atRisk = onTrack === false;
       const urgentDeadline = (finalGoal > 0 && deadlineSec > 0 && deadlineSec <= 86400 && remEggs > 0);
       const neededRate = (finalGoal > 0 && deadlineSec > 0 && remEggs > 0) ? (remEggs / deadlineSec) : 0;
@@ -836,16 +901,27 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
       const maxCap = cPhys ? Math.max(0, Number(cPhys.maxCap || 0)) : 0;
       const popFactor = (estPop > 0 && maxCap > estPop) ? (maxCap / estPop) : 1;
       const myCeilingRate = Math.max(myLiveRate, myRawLayRate * popFactor);
-      const ceilingTotalRate = myCeilingRate + othersRate;
+      const memberCount = Math.max(1, Number(csRaw.memberCount || csRaw.contributors?.length || 1));
+      const teamGrowthMult = (memberCount > 1 && deadlineSec > 24 * 3600)
+        ? Math.min(4, 1 + Math.max(0, (deadlineSec - 24 * 3600) / (24 * 3600)))
+        : 1;
+      const othersCeilingRate = othersRate * teamGrowthMult;
+      const ceilingTotalRate = myCeilingRate + othersCeilingRate;
       const neededMult = (effectiveTotalRate > 0 && neededRate > 0) ? (neededRate / effectiveTotalRate) : 0;
       const ceilingRatio = (ceilingTotalRate > 0 && neededRate > 0) ? (neededRate / ceilingTotalRate) : 0;
       const habPctNow = cPhys ? Number(cPhys.habPct || 0) : 0;
+      const totalLenSec = Math.max(0, Number(k?.lengthSeconds || c.contract?.lengthSeconds || csRaw?.lengthSeconds || 0));
+      const elapsedFrac = (totalLenSec > 0 && deadlineSec > 0 && totalLenSec >= deadlineSec) ? (1 - deadlineSec / totalLenSec) : null;
+      const hasStrongMirror = !!(boostPlan?.combo?.some(x => x.cat === 'mirror') || (boostPlan?.stage === 'RESEARCH' && /Soul Mirror/i.test(boostPlan?.summary || '')));
       const isEarlyContract = !cPhys || (
-        deadlineSec > 24 * 3600 && (
+        deadlineSec >= 48 * 3600 ||
+        (elapsedFrac !== null && elapsedFrac < 0.35 && deadlineSec > 12 * 3600) ||
+        (deadlineSec > 24 * 3600 && (
           maxCap < 50e6 ||
           estPop < 5e5 ||
-          (habPctNow < 25 && deadlineSec > 36 * 3600)
-        )
+          habPctNow < 40 ||
+          hasStrongMirror
+        ))
       );
       let paceStatus = null;
       if (finalGoal > 0 && deadlineSec > 0 && remEggs > 0) {
@@ -891,6 +967,11 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
         finalGoal,
         pctDone,
         etaSec,
+        linearEtaSec,
+        projectedTotal,
+        myProjEggs,
+        othersProjEggs,
+        hasTeamParams,
         deadlineSec,
         isExpired,
         onTrack,
@@ -943,7 +1024,9 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
       researchPlan: cResPlan,
       infraAlerts: cInfra,
       boostPlan: (liveCoop?.paceStatus === 'UNREALISTIC' && !liveCoop?.nextReachableGoal?.hasPE && boostPlan)
-        ? { ...boostPlan, suppressExpensive: true, reason: `${boostPlan.reason ? boostPlan.reason + ' • ' : ''}אזהרה: היעד האחרון לא ריאלי בקצב המקסימלי — אל תבזבז בוסטים יקרים.` }
+        ? ((boostPlan.stage === 'ACTIVE_EARNINGS_BOOST' || boostPlan.stage === 'ACTIVE_HATCHERY_BOOST')
+            ? { ...boostPlan, suppressExpensive: true, reason: `${boostPlan.reason ? boostPlan.reason + ' • ' : ''}אזהרה: היעד האחרון לא ריאלי בקצב המקסימלי — אל תבזבז בוסטים יקרים.` }
+            : { ...boostPlan, combo: [], tokensNeeded: 0, summary: '', detail: '', suppressExpensive: true, reason: 'היעד האחרון לא ריאלי בקצב המקסימלי — אל תבזבז בוסטים.' })
         : boostPlan,
       artSet,
       liveCoop,

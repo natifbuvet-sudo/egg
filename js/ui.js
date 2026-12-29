@@ -369,6 +369,10 @@ export function renderTabContracts(plan) {
         const lcRate = c.liveCoop?.effectiveTotalRate || c.liveCoop?.totalRate || 0;
         const rateTitle = (c.liveCoop?.myRateDelta || 0) > 0 ? ' title="כולל הקצב העדכני שלך לפני סנכרון שרת"' : '';
         const coopRateTxt = lcRate > 0 ? ` • <span${rateTitle}>${fmt(lcRate * 3600)}/ש׳</span>` : '';
+        const projOk = c.liveCoop?.finalGoal > 0 && c.liveCoop?.projectedTotal >= c.liveCoop.finalGoal;
+        const coopProjTxt = (c.liveCoop?.finalGoal > 0 && c.liveCoop?.projectedTotal > 0 && c.liveCoop?.deadlineSec > 0)
+          ? ` • <span style="color:${projOk ? 'var(--ok)' : 'var(--warn)'}">פרוג׳קשן: ${fmt(c.liveCoop.projectedTotal)}/${fmt(c.liveCoop.finalGoal)}</span>`
+          : '';
         const coopEtaTxt = c.liveCoop?.etaSec > 0 ? ` • סיום משוער בעוד ${hrs(c.liveCoop.etaSec)}` : '';
         const coopDeadlineTxt = c.liveCoop?.deadlineSec > 0 ? ` • נותרו ${hrs(c.liveCoop.deadlineSec)}` : '';
         const gReachTxt = c.liveCoop?.nextReachableGoal
@@ -391,7 +395,7 @@ export function renderTabContracts(plan) {
           ? `${coopPctTxt}% (${fmt(c.liveCoop.totalAmount)}/${fmt(c.liveCoop.finalGoal)})`
           : `${fmt(c.liveCoop?.totalAmount || 0)} ביצים${c.liveCoop?.goalDebug ? ` [${esc(c.liveCoop.goalDebug)}]` : ''}`;
         const coopLine = c.liveCoop
-          ? `<div class="sub">קו-אופ <b>${esc(c.coop)}</b>: ${coopProgTxt}${coopRateTxt}${coopEtaTxt}${coopDeadlineTxt}${coopPaceBadge}</div>${barHtml(c.liveCoop.pctDone, '', true)}`
+          ? `<div class="sub">קו-אופ <b>${esc(c.coop)}</b>: ${coopProgTxt}${coopProjTxt}${coopRateTxt}${coopEtaTxt}${coopDeadlineTxt}${coopPaceBadge}</div>${barHtml(c.liveCoop.pctDone, '', true)}`
           : (c.coop ? `<div class="sub">קו-אופ: <b>${esc(c.coop)}</b></div>` : '<div class="sub">עדיין ללא קו-אופ</div>');
 
         const cp = c.physics;
@@ -1217,6 +1221,21 @@ function buildDiagnosticsSnapshot(state, plan) {
       isEarnBoost: c.artSet?.isEarnBoost,
       teamLayBuffPct: c.liveCoop?.teamLayBuffPct || 0,
       teamEarnBuffPct: c.liveCoop?.teamEarnBuffPct || 0,
+      liveCoop: c.liveCoop ? {
+        totalAmount: c.liveCoop.totalAmount,
+        finalGoal: c.liveCoop.finalGoal,
+        totalRate: c.liveCoop.totalRate,
+        effectiveTotalRate: c.liveCoop.effectiveTotalRate,
+        projectedTotal: c.liveCoop.projectedTotal,
+        myProjEggs: c.liveCoop.myProjEggs,
+        othersProjEggs: c.liveCoop.othersProjEggs,
+        hasTeamParams: !!c.liveCoop.hasTeamParams,
+        deadlineSec: c.liveCoop.deadlineSec,
+        etaSec: c.liveCoop.etaSec,
+        linearEtaSec: c.liveCoop.linearEtaSec,
+        paceStatus: c.liveCoop.paceStatus,
+        memberCount: c.liveCoop.memberCount
+      } : null,
       nextStep: c.nextStep
     })),
     topActions: (plan.actions || []).slice(0, 6).map(a => ({ prio: a.prio, sec: a.sec, title: a.title }))
