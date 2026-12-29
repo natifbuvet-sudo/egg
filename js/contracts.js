@@ -859,7 +859,7 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
         hasTeamParams = true;
         othersProjEggs = csRaw.teamParams.reduce((acc, tp) => {
           if (!tp.hasPP) return acc + (Number(tp.rate || 0) * deadlineSec);
-          const curElr = tp.elr > 0 && tp.pop > 0 ? tp.elr : tp.rate;
+          const curElr = (tp.elr > 0 && tp.pop > 0) ? (tp.elr * tp.pop) : tp.rate;
           const pr = projFarm(tp.pop, tp.cap, tp.ihr, curElr, tp.sr, deadlineSec);
           return acc + Math.max(pr.eggs, Number(tp.rate || 0) * deadlineSec);
         }, 0);
