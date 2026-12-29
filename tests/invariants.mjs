@@ -1756,3 +1756,49 @@ await test('liveCoop fast-forwards teammate projection when awaySec > 0', () => 
   assert.ok(r1.othersProjEggs > r0.othersProjEggs, `Expected awaySec=4h (${r1.othersProjEggs}) > awaySec=0 (${r0.othersProjEggs})`);
   assert.ok(r1.projectedTotal > r0.projectedTotal);
 });
+
+// 66. V2.116: chickenRun availability, 3h cooldown, full-hab exclusion, and waitingCoop suppression
+await test('contracts.js computes chickenRun readyCount, nextReadySec, and excludes full-hab mates', () => {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const st = {
+    researches: [],
+    periodicals: { events: {}, serverContracts: [], customEggs: [] },
+    archive: [],
+    coopStatuses: {
+      'c-cr:r1': {
+        totalAmount: 1e12, totalRate: 1e6, myReportedRate: 5e5, myReportedAmount: 5e11,
+        memberCount: 4, secondsRemaining: 72 * 3600, allGoalsAchieved: false,
+        chickenRunMates: [
+          { userId: 'u-ready', userName: 'Alice', farmPop: 1e7, farmCap: 1e9 },
+          { userId: 'u-cool', userName: 'Bob', farmPop: 1e7, farmCap: 1e9 },
+          { userId: 'u-full', userName: 'FullGuy', farmPop: 1e9, farmCap: 1e9 }
+        ]
+      }
+    },
+    backup: {
+      game: { soulEggsD: 1e9, eggsOfProphecy: 10, permitLevel: 0, epicResearch: [] },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', habPopulation: [1e6, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-cr', eggsLaid: 5e11, habPopulation: [1e6, 0, 0, 0], habs: [17,17,17,17], vehicles: [10,10,10,10,10], trainLength: [0,0,0,0,0], silosOwned: 2, commonResearch: [] }
+      ],
+      contracts: {
+        contracts: [
+          {
+            accepted: true, contractIdentifier: 'c-cr', coopIdentifier: 'r1', grade: 'GRADE_A',
+            coopLastChickenRunTimes: [
+              { userId: 'u-ready', timestamp: nowSec - 4 * 3600 },
+              { userId: 'u-cool', timestamp: nowSec - 1 * 3600 }
+            ],
+            contract: { identifier: 'c-cr', name: 'CRTest', gradeSpecs: [{ grade: 'GRADE_A', goals: [{ targetAmount: 1e16, rewardType: 'BOOST', rewardAmount: 1 }] }] }
+          }
+        ]
+      }
+    }
+  };
+  const cr = analyzeContracts(st, null, null, {}, {}).activeList[0].chickenRun;
+  assert.ok(cr, 'Expected chickenRun object on active coop contract');
+  assert.equal(cr.totalTeammates, 2, 'Full-hab mate must be excluded from eligible teammates');
+  assert.equal(cr.readyCount, 1, 'Expected only Alice (4h ago) to be ready');
+  assert.deepEqual(cr.readyNames, ['Alice']);
+  assert.equal(cr.nextReadySec, 0, 'nextReadySec should be 0 when readyCount > 0');
+});
