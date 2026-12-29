@@ -860,10 +860,18 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
         if (!hasTeamParams) return othersRateEarly * T;
         return csRaw.teamParams.reduce((acc, tp) => {
           if (!tp.hasPP) return acc + (Number(tp.rate || 0) * T);
-          const curElr = (tp.elr > 0 && tp.pop > 0) ? (tp.elr * tp.pop) : tp.rate;
           const offlineIhr = Number(tp.ihr || 0) * 3;
-          const pr = projFarm(tp.pop, tp.cap, offlineIhr, curElr, tp.sr, T);
-          return acc + Math.max(pr.eggs, Number(tp.rate || 0) * T);
+          const away = Math.max(0, Number(tp.awaySec || 0));
+          let pop0 = Number(tp.pop || 0);
+          let unsyncedEggs = 0;
+          if (away > 0 && pop0 > 0 && tp.cap > 0 && tp.elr > 0) {
+            const awayPr = projFarm(pop0, tp.cap, offlineIhr, tp.elr * pop0, tp.sr, away);
+            unsyncedEggs = awayPr.eggs;
+            pop0 = Math.min(tp.cap, pop0 + offlineIhr * away);
+          }
+          const curElr = (tp.elr > 0 && pop0 > 0) ? (tp.elr * pop0) : tp.rate;
+          const pr = projFarm(pop0, tp.cap, offlineIhr, curElr, tp.sr, T);
+          return acc + unsyncedEggs + Math.max(pr.eggs, Number(tp.rate || 0) * T);
         }, 0);
       };
       const othersProjEggs = calcOthersEggsAt(deadlineSec);

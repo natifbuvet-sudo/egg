@@ -386,6 +386,10 @@ export async function fetchCoopStatusesWithMeta(eid, backup) {
             if (isFinite(sp)) mySP = sp;
           } else {
             const pp = m.productionParams || m.farmInfo?.productionParams || null;
+            const rawTs = Number(m.farmInfo?.timestamp || m.timestamp || m.lastUpdate || 0);
+            const farmTs = rawTs > 1e12 ? rawTs / 1000 : (rawTs > 1e9 ? rawTs : 0);
+            const nowSec = Date.now() / 1000;
+            const awaySec = farmTs > 0 && nowSec > farmTs ? Math.min(nowSec - farmTs, 24 * 3600) : 0;
             teamParams.push({
               rate: Math.max(0, Number(m.contributionRate || 0)),
               pop: pp ? Math.max(0, Number(pp.farmPopulation || 0)) : 0,
@@ -393,6 +397,8 @@ export async function fetchCoopStatusesWithMeta(eid, backup) {
               elr: pp ? Math.max(0, Number(pp.elr || 0)) : 0,
               ihr: pp ? Math.max(0, Number(pp.ihr || 0)) : 0,
               sr: pp ? Math.max(0, Number(pp.sr || 0)) : 0,
+              awaySec: Math.round(awaySec),
+              hasTs: farmTs > 0,
               hasPP: !!(pp && Number(pp.farmCapacity || 0) > 0 && Number(pp.elr || 0) > 0)
             });
             if (isFinite(sp) && sp > maxOtherSP) maxOtherSP = sp;
