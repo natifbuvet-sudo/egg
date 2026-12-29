@@ -313,7 +313,7 @@ export function renderTabHome(plan, state) {
 
   const virtueCard = showVirtueProminent
     ? `<div class="card"><h3>מפת הדרך ל-490 ביצי האמת (Path of Virtue)</h3>${virtueInner}</div>`
-    : `<details class="card"><summary>מסלול EoT מתקדם (490 ביצי האמת) — יופעל כשתתקרב ל-Enlightenment</summary>${virtueInner}</details>`;
+    : '';
 
   const heroNav = navAttrs(hero);
   return `
