@@ -1,0 +1,11 @@
+{
+  "name": "Egg Inc V2 — יועץ חכם",
+  "short_name": "Egg Inc V2",
+  "description": "יועץ חכם בעברית ל-Egg, Inc. עם מעקב חוזים, ספינות והתראות הרצת תרנגולות",
+  "lang": "he",
+  "dir": "rtl",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0d111a",
+  "theme_color": "#0d111a"
+}
