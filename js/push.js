@@ -1,7 +1,8 @@
+```javascript
 // Optional Web Push client helper for exact closed-app notifications (Egg Inc V2.116).
 // After creating your Cloudflare Worker, paste its URL into DEFAULT_PUSH_API_BASE below
 // so every device (PC, phone, tablet) connects automatically when you tap the bell icon.
-export const DEFAULT_PUSH_API_BASE = '';
+export const DEFAULT_PUSH_API_BASE = 'https://egg-inc-v2-push.natifbuvet.workers.dev';
 
 export function getPushApiBase() {
   try {
@@ -56,3 +57,4 @@ export async function syncPushAlerts(reg, eid, alerts) {
     return false;
   }
 }
+```
