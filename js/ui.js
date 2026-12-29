@@ -785,6 +785,13 @@ function smoothCurvePath(xy) {
   return d;
 }
 
+function splitDateTime(label) {
+  const s = String(label || '').trim();
+  const parts = s.split(/,\s*|\s+/);
+  if (parts.length >= 2) return [parts[0], parts[1]];
+  return [s, ''];
+}
+
 function svgSingleMetricChart(pts, key, title, color, gradId, fmtVal, fmtTick = fmtVal) {
   const vals = pts.map(p => Math.max(0, Number(p[key] || 0)));
   let minV = Math.min(...vals);
@@ -794,18 +801,20 @@ function svgSingleMetricChart(pts, key, title, color, gradId, fmtVal, fmtTick = 
     minV = Math.max(0, minV - pad);
     maxV = maxV + pad;
   } else {
-    const pad = (maxV - minV) * 0.16;
+    const pad = (maxV - minV) * 0.18;
     minV = Math.max(0, minV - pad);
     maxV = maxV + pad;
   }
   const span = Math.max(1e-9, maxV - minV);
   const midV = (minV + maxV) / 2;
 
-  const W = 380, H = 132, padL = 70, padR = 18, padT = 22, padB = 26;
-  const innerW = W - padL - padR, innerH = H - padT - padB;
+  const W = 380, H = 122, padL = 62, padR = 16, padT = 18, padB = 12, plotInset = 14;
+  const innerW = W - padL - padR - plotInset * 2;
+  const innerH = H - padT - padB;
   const baseY = padT + innerH;
+  const xStart = padL + plotInset;
   const xy = vals.map((v, i) => {
-    const x = padL + (pts.length === 1 ? innerW / 2 : (i / (pts.length - 1)) * innerW);
+    const x = xStart + (pts.length === 1 ? innerW / 2 : (i / (pts.length - 1)) * innerW);
     const y = padT + innerH - ((v - minV) / span) * innerH;
     return [x, y, v, pts[i].label || ''];
   });
@@ -814,58 +823,67 @@ function svgSingleMetricChart(pts, key, title, color, gradId, fmtVal, fmtTick = 
 
   const last = xy[xy.length - 1];
   const dots = xy.slice(0, -1).map(([x, y, v, lbl]) =>
-    `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${xy.length <= 12 ? 3.2 : 2.1}" fill="#0d1021" stroke="${color}" stroke-width="1.8"><title>${esc(lbl)}: ${esc(fmtVal(v))}</title></circle>`
+    `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${xy.length <= 12 ? 3.4 : 2.2}" fill="#0d1021" stroke="${color}" stroke-width="2"><title>${esc(lbl)}: ${esc(fmtVal(v))}</title></circle>`
   ).join('');
   const endDot = `
-    <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="8" fill="${color}" opacity="0.22"/>
-    <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="4.2" fill="${color}" stroke="#ffffff" stroke-width="1.4"><title>${esc(last[3])}: ${esc(fmtVal(last[2]))}</title></circle>`;
+    <line x1="${last[0].toFixed(1)}" y1="${last[1].toFixed(1)}" x2="${last[0].toFixed(1)}" y2="${baseY.toFixed(1)}" stroke="${color}" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.45"/>
+    <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="8.5" fill="${color}" opacity="0.22"/>
+    <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="4.4" fill="${color}" stroke="#ffffff" stroke-width="1.5"><title>${esc(last[3])}: ${esc(fmtVal(last[2]))}</title></circle>`;
 
-  const firstLbl = pts[0]?.label || '';
-  const midLbl = pts.length >= 3 ? (pts[Math.floor((pts.length - 1) / 2)]?.label || '') : '';
-  const lastLbl = pts[pts.length - 1]?.label || '';
+  const [d0, t0] = splitDateTime(pts[0]?.label || '');
+  const midPt = pts.length >= 3 ? pts[Math.floor((pts.length - 1) / 2)] : null;
+  const [dm, tm] = midPt ? splitDateTime(midPt.label || '') : ['', ''];
+  const [d1, t1] = splitDateTime(pts[pts.length - 1]?.label || '');
+
   const curVal = vals[vals.length - 1];
   const firstVal = vals[0];
   const deltaTxt = key === 'pe'
     ? `${curVal - firstVal >= 0 ? '+' : ''}${Math.round(curVal - firstVal)}`
     : `${firstVal > 0 ? `${curVal - firstVal >= 0 ? '+' : ''}${(((curVal - firstVal) / firstVal) * 100).toFixed(1)}%` : '0%'}`;
 
-  const glowId = `${gradId}-glow`;
+  const yTick = (y, val) => `
+    <text x="${padL - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="#9ca3af" font-family="system-ui, sans-serif">${esc(fmtTick(val))}</text>`;
+
+  const xAxisCell = (d, t, align, highlight = false) => `
+    <div style="text-align:${align};line-height:1.25;">
+      <div style="font-size:11px;font-weight:600;color:${highlight ? '#e5e7eb' : '#cbd5e1'};">${esc(d)}</div>
+      ${t ? `<div style="font-size:10.5px;color:${highlight ? '#cbd5e1' : '#9ca3af'};">${esc(t)}</div>` : ''}
+    </div>`;
+
   return `
-    <div style="background:linear-gradient(180deg, rgba(255,255,255,.035), rgba(0,0,0,.22));border:1px solid rgba(255,255,255,.09);border-top:2px solid ${color};border-radius:12px;padding:10px 10px 6px;margin-top:10px;overflow:hidden;">
+    <div style="background:linear-gradient(180deg, rgba(255,255,255,.04), rgba(0,0,0,.25));border:1px solid rgba(255,255,255,.09);border-top:2px solid ${color};border-radius:12px;padding:10px 10px 8px;margin-top:10px;overflow:hidden;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;font-size:13.5px;">
         <span style="color:${color};font-weight:700;white-space:nowrap;">● <span class="ltr-num">${esc(title)}</span></span>
-        <span class="ltr-num" style="font-size:13px;color:#f3f4f6;white-space:nowrap;"><b>${esc(fmtVal(curVal))}</b> <span style="background:rgba(255,255,255,.08);color:${color};padding:1px 6px;border-radius:999px;font-size:11.5px;margin-inline-start:4px;">${esc(deltaTxt)}</span></span>
+        <span class="ltr-num" style="font-size:13px;color:#f3f4f6;white-space:nowrap;"><b>${esc(fmtVal(curVal))}</b> <span style="background:rgba(255,255,255,.09);color:${color};padding:1px 7px;border-radius:999px;font-size:11.5px;margin-inline-start:4px;">${esc(deltaTxt)}</span></span>
       </div>
-      <svg dir="ltr" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" style="width:100%;height:auto;max-height:142px;display:block;overflow:hidden;">
-        <defs>
-          <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="${color}" stop-opacity="0.38"/>
-            <stop offset="70%" stop-color="${color}" stop-opacity="0.09"/>
-            <stop offset="100%" stop-color="${color}" stop-opacity="0.01"/>
-          </linearGradient>
-          <filter id="${glowId}" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="2.4" result="blur"/>
-            <feMerge>
-              <feMergeNode in="blur"/>
-              <feMergeNode in="SourceGraphic"/>
-            </feMerge>
-          </filter>
-        </defs>
-        <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="rgba(255,255,255,.07)" stroke-dasharray="3 4"/>
-        <line x1="${padL}" y1="${(padT + innerH / 2).toFixed(1)}" x2="${W - padR}" y2="${(padT + innerH / 2).toFixed(1)}" stroke="rgba(255,255,255,.07)" stroke-dasharray="3 4"/>
-        <line x1="${padL}" y1="${baseY}" x2="${W - padR}" y2="${baseY}" stroke="rgba(255,255,255,.18)"/>
-        <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${baseY}" stroke="rgba(255,255,255,.14)"/>
-        <text x="${padL - 8}" y="${padT + 4}" text-anchor="end" font-size="11" fill="#9ca3af" font-family="system-ui, sans-serif">${esc(fmtTick(maxV))}</text>
-        <text x="${padL - 8}" y="${(padT + innerH / 2 + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="#9ca3af" font-family="system-ui, sans-serif">${esc(fmtTick(midV))}</text>
-        <text x="${padL - 8}" y="${baseY + 4}" text-anchor="end" font-size="11" fill="#9ca3af" font-family="system-ui, sans-serif">${esc(fmtTick(minV))}</text>
-        <path d="${areaPath}" fill="url(#${gradId})"/>
-        <path d="${curvePath}" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" filter="url(#${glowId})"/>
-        ${dots}
-        ${endDot}
-        <text x="${padL}" y="${H - 6}" text-anchor="start" font-size="10.5" fill="#9ca3af" font-family="system-ui, sans-serif">${esc(firstLbl)}</text>
-        ${midLbl ? `<text x="${(padL + innerW / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="10.5" fill="#6b7280" font-family="system-ui, sans-serif">${esc(midLbl)}</text>` : ''}
-        <text x="${W - padR}" y="${H - 6}" text-anchor="end" font-size="10.5" fill="#cbd5e1" font-family="system-ui, sans-serif">${esc(lastLbl)}</text>
-      </svg>
+      <div dir="ltr">
+        <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" style="width:100%;height:auto;max-height:132px;display:block;">
+          <defs>
+            <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${color}" stop-opacity="0.34"/>
+              <stop offset="75%" stop-color="${color}" stop-opacity="0.08"/>
+              <stop offset="100%" stop-color="${color}" stop-opacity="0.01"/>
+            </linearGradient>
+          </defs>
+          <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="rgba(255,255,255,.07)" stroke-dasharray="3 4"/>
+          <line x1="${padL}" y1="${(padT + innerH / 2).toFixed(1)}" x2="${W - padR}" y2="${(padT + innerH / 2).toFixed(1)}" stroke="rgba(255,255,255,.07)" stroke-dasharray="3 4"/>
+          <line x1="${padL}" y1="${baseY}" x2="${W - padR}" y2="${baseY}" stroke="rgba(255,255,255,.2)"/>
+          <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${baseY}" stroke="rgba(255,255,255,.15)"/>
+          ${yTick(padT, maxV)}
+          ${yTick(padT + innerH / 2, midV)}
+          ${yTick(baseY, minV)}
+          <path d="${areaPath}" fill="url(#${gradId})"/>
+          <path d="${curvePath}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.22"/>
+          <path d="${curvePath}" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          ${dots}
+          ${endDot}
+        </svg>
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;padding:3px 10px 0 16%;gap:6px;">
+          ${xAxisCell(d0, t0, 'left', false)}
+          ${midPt ? xAxisCell(dm, tm, 'center', false) : ''}
+          ${xAxisCell(d1, t1, 'right', true)}
+        </div>
+      </div>
     </div>`;
 }
 
@@ -1031,7 +1049,7 @@ export function renderTabProgress(plan, state) {
     </div>
 
     <div class="card">
-      <h3>גרפי גדילה (<span class="ltr-num">SE / PE / EB%</span>) <small>${hist.length} עדכונים • משמאל לימין לפי תאריך</small></h3>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px;margin-bottom:4px;"><h3 style="margin:0;">גרפי גדילה</h3><small style="color:var(--mut);font-size:12px;">${hist.length} עדכונים • ציר X משמאל לימין</small></div>
       ${svgGrowthChart(hist)}
     </div>
 
