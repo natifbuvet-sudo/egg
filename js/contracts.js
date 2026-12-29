@@ -853,36 +853,38 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
       const othersRateEarly = myReportedRate !== null
         ? Math.max(0, reportedRate - myReportedRate)
         : Math.max(0, reportedRate - myLiveRate);
-      let othersProjEggs = othersRateEarly * deadlineSec;
-      let hasTeamParams = false;
-      if (Array.isArray(csRaw.teamParams) && csRaw.teamParams.some(tp => tp.hasPP)) {
-        hasTeamParams = true;
-        othersProjEggs = csRaw.teamParams.reduce((acc, tp) => {
-          if (!tp.hasPP) return acc + (Number(tp.rate || 0) * deadlineSec);
+      // Teammate productionParams.ihr is online IHR before Internal Hatchery Calm (up to 3x offline).
+      const hasTeamParams = Array.isArray(csRaw.teamParams) && csRaw.teamParams.some(tp => tp.hasPP);
+      const calcOthersEggsAt = (T) => {
+        if (T <= 0) return 0;
+        if (!hasTeamParams) return othersRateEarly * T;
+        return csRaw.teamParams.reduce((acc, tp) => {
+          if (!tp.hasPP) return acc + (Number(tp.rate || 0) * T);
           const curElr = (tp.elr > 0 && tp.pop > 0) ? (tp.elr * tp.pop) : tp.rate;
-          const pr = projFarm(tp.pop, tp.cap, tp.ihr, curElr, tp.sr, deadlineSec);
-          return acc + Math.max(pr.eggs, Number(tp.rate || 0) * deadlineSec);
+          const offlineIhr = Number(tp.ihr || 0) * 3;
+          const pr = projFarm(tp.pop, tp.cap, offlineIhr, curElr, tp.sr, T);
+          return acc + Math.max(pr.eggs, Number(tp.rate || 0) * T);
         }, 0);
-      }
+      };
+      const othersProjEggs = calcOthersEggsAt(deadlineSec);
       const projectedTotal = deadlineSec > 0 ? (totalAmount + myProjEggs + othersProjEggs) : totalAmount;
 
-      // Realistic ETA using steady-state IHR growth on your farm + average others rate
+      // Exact team-wide ETA via binary search on the summed IHR projection curve
       let etaSec = linearEtaSec;
-      if (remEggs > 0 && deadlineSec > 0) {
-        const avgOthersRate = deadlineSec > 0 ? (othersProjEggs / deadlineSec) : othersRateEarly;
-        const rBase = myProjObj.r0 + avgOthersRate;
-        const a = 0.5 * myProjObj.slope;
-        if (a > 0 && myProjObj.tCap > 0) {
-          const eAtCap = rBase * myProjObj.tCap + a * myProjObj.tCap * myProjObj.tCap;
-          if (eAtCap >= remEggs) {
-            const disc = rBase * rBase + 4 * a * remEggs;
-            etaSec = disc >= 0 ? ((-rBase + Math.sqrt(disc)) / (2 * a)) : linearEtaSec;
-          } else {
-            const rPlat = myProjObj.rCap + avgOthersRate;
-            etaSec = rPlat > 0 ? (myProjObj.tCap + (remEggs - eAtCap) / rPlat) : linearEtaSec;
+      if (remEggs > 0 && effectiveTotalRate > 0) {
+        const calcTeamAt = (T) => {
+          const mp = cPhys ? projFarm(myPop0, myCap0, myIhrSec, myLaySec, myShipSec, T).eggs : (myLiveRate * T);
+          return mp + calcOthersEggsAt(T);
+        };
+        const maxT = Math.max(deadlineSec > 0 ? deadlineSec * 4 : 0, linearEtaSec * 1.2, 14 * 86400);
+        if (calcTeamAt(maxT) >= remEggs) {
+          let lo = 0, hi = maxT;
+          for (let it = 0; it < 28; it++) {
+            const mid = 0.5 * (lo + hi);
+            if (calcTeamAt(mid) >= remEggs) hi = mid;
+            else lo = mid;
           }
-        } else {
-          etaSec = rBase > 0 ? (remEggs / rBase) : linearEtaSec;
+          etaSec = hi;
         }
       }
       const onTrack = (finalGoal > 0 && deadlineSec > 0)
