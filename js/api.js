@@ -385,7 +385,7 @@ export async function fetchCoopStatusesWithMeta(eid, backup) {
             myReportedAmount = Number(m.contributionAmount || 0);
             if (isFinite(sp)) mySP = sp;
           } else {
-            const pp = m.productionParams;
+            const pp = m.productionParams || m.farmInfo?.productionParams || null;
             teamParams.push({
               rate: Math.max(0, Number(m.contributionRate || 0)),
               pop: pp ? Math.max(0, Number(pp.farmPopulation || 0)) : 0,

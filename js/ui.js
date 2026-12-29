@@ -368,34 +368,43 @@ export function renderTabContracts(plan) {
           : '0';
         const lcRate = c.liveCoop?.effectiveTotalRate || c.liveCoop?.totalRate || 0;
         const rateTitle = (c.liveCoop?.myRateDelta || 0) > 0 ? ' title="כולל הקצב העדכני שלך לפני סנכרון שרת"' : '';
-        const coopRateTxt = lcRate > 0 ? ` • <span${rateTitle}>${fmt(lcRate * 3600)}/ש׳</span>` : '';
+        const coopParts = [];
+        const coopProgTxt = c.liveCoop?.finalGoal > 0
+          ? `<span class="ltr-num">${coopPctTxt}% (${fmt(c.liveCoop.totalAmount)}/${fmt(c.liveCoop.finalGoal)})</span>`
+          : `<span class="ltr-num">${fmt(c.liveCoop?.totalAmount || 0)}</span> ביצים${c.liveCoop?.goalDebug ? ` [${esc(c.liveCoop.goalDebug)}]` : ''}`;
+        coopParts.push(`<span>קו-אופ <b>${esc(c.coop)}</b>: ${coopProgTxt}</span>`);
         const projOk = c.liveCoop?.finalGoal > 0 && c.liveCoop?.projectedTotal >= c.liveCoop.finalGoal;
-        const coopProjTxt = (c.liveCoop?.finalGoal > 0 && c.liveCoop?.projectedTotal > 0 && c.liveCoop?.deadlineSec > 0)
-          ? ` • <span style="color:${projOk ? 'var(--ok)' : 'var(--warn)'}">פרוג׳קשן: ${fmt(c.liveCoop.projectedTotal)}/${fmt(c.liveCoop.finalGoal)}</span>`
-          : '';
-        const coopEtaTxt = c.liveCoop?.etaSec > 0 ? ` • סיום משוער בעוד ${hrs(c.liveCoop.etaSec)}` : '';
-        const coopDeadlineTxt = c.liveCoop?.deadlineSec > 0 ? ` • נותרו ${hrs(c.liveCoop.deadlineSec)}` : '';
+        if (c.liveCoop?.finalGoal > 0 && c.liveCoop?.projectedTotal > 0 && c.liveCoop?.deadlineSec > 0) {
+          coopParts.push(`<span style="color:${projOk ? 'var(--ok)' : 'var(--warn)'}">פרוג׳קשן: <b class="ltr-num">${fmt(c.liveCoop.projectedTotal)}/${fmt(c.liveCoop.finalGoal)}</b></span>`);
+        }
+        if (lcRate > 0) {
+          coopParts.push(`<span${rateTitle}>קצב: <span class="ltr-num">${fmt(lcRate * 3600)}</span>/ש׳</span>`);
+        }
+        if (c.liveCoop?.etaSec > 0) {
+          coopParts.push(`<span>סיום משוער: <b>${hrs(c.liveCoop.etaSec)}</b></span>`);
+        }
+        if (c.liveCoop?.deadlineSec > 0) {
+          coopParts.push(`<span>נותרו: <b>${hrs(c.liveCoop.deadlineSec)}</b></span>`);
+        }
         const gReachTxt = c.liveCoop?.nextReachableGoal
           ? ` (יעד ${c.liveCoop.nextReachableGoal.index} בר השגה${c.liveCoop.nextReachableGoal.hasPE ? ' — PE' : ''})`
           : '';
         const coopPaceBadge = c.liveCoop?.isExpired
-          ? ' • <span style="color:var(--mut)">⌛ הזמן הסתיים — ממתין לסנכרון</span>'
+          ? '<span style="color:var(--mut)">⌛ הזמן הסתיים — ממתין לסנכרון</span>'
           : c.liveCoop?.paceStatus === 'ON_TRACK'
-            ? ' • <span style="color:var(--ok)">✓ בזמן</span>'
+            ? '<span style="color:var(--ok)">✓ בזמן</span>'
             : c.liveCoop?.paceStatus === 'EARLY'
-              ? ' • <span style="color:var(--mut)">⏳ בתחילת חוזה (מוקדם להערכת פיגור)</span>'
+              ? '<span style="color:var(--mut)">⏳ בתחילת חוזה (מוקדם להערכת פיגור)</span>'
               : c.liveCoop?.paceStatus === 'RECOVERABLE'
-                ? ` • <span style="color:var(--warn)">⚠ בפיגור של ${hrs(c.liveCoop.behindBySec)} — בר השגה</span>`
+                ? `<span style="color:var(--warn)">⚠ בפיגור של ${hrs(c.liveCoop.behindBySec)} — בר השגה</span>`
                 : c.liveCoop?.paceStatus === 'TEAM_DEPENDENT'
-                  ? ` • <span style="color:var(--warn)">⚠ בפיגור של ${hrs(c.liveCoop.behindBySec)} — תלוי בקבוצה</span>`
+                  ? `<span style="color:var(--warn)">⚠ בפיגור של ${hrs(c.liveCoop.behindBySec)} — תלוי בקבוצה</span>`
                   : c.liveCoop?.paceStatus === 'UNREALISTIC'
-                    ? ` • <span style="color:var(--bad,#ff6b6b)">✕ פער לא ריאלי (${hrs(c.liveCoop.behindBySec)} פיגור)${gReachTxt}</span>`
+                    ? `<span style="color:var(--bad,#ff6b6b)">✕ פער לא ריאלי (${hrs(c.liveCoop.behindBySec)} פיגור)${gReachTxt}</span>`
                     : '';
-        const coopProgTxt = c.liveCoop?.finalGoal > 0
-          ? `${coopPctTxt}% (${fmt(c.liveCoop.totalAmount)}/${fmt(c.liveCoop.finalGoal)})`
-          : `${fmt(c.liveCoop?.totalAmount || 0)} ביצים${c.liveCoop?.goalDebug ? ` [${esc(c.liveCoop.goalDebug)}]` : ''}`;
+        if (coopPaceBadge) coopParts.push(coopPaceBadge);
         const coopLine = c.liveCoop
-          ? `<div class="sub">קו-אופ <b>${esc(c.coop)}</b>: ${coopProgTxt}${coopProjTxt}${coopRateTxt}${coopEtaTxt}${coopDeadlineTxt}${coopPaceBadge}</div>${barHtml(c.liveCoop.pctDone, '', true)}`
+          ? `<div class="sub" style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;">${coopParts.join('')}</div>${barHtml(c.liveCoop.pctDone, '', true)}`
           : (c.coop ? `<div class="sub">קו-אופ: <b>${esc(c.coop)}</b></div>` : '<div class="sub">עדיין ללא קו-אופ</div>');
 
         const cp = c.physics;
@@ -1230,6 +1239,8 @@ function buildDiagnosticsSnapshot(state, plan) {
         myProjEggs: c.liveCoop.myProjEggs,
         othersProjEggs: c.liveCoop.othersProjEggs,
         hasTeamParams: !!c.liveCoop.hasTeamParams,
+        teamParamsCount: Array.isArray(c.liveCoop.teamParams) ? c.liveCoop.teamParams.length : 0,
+        teamParamsSample: Array.isArray(c.liveCoop.teamParams) ? c.liveCoop.teamParams.slice(0, 3) : [],
         deadlineSec: c.liveCoop.deadlineSec,
         etaSec: c.liveCoop.etaSec,
         linearEtaSec: c.liveCoop.linearEtaSec,
