@@ -718,18 +718,95 @@ function recordProgressSnapshot(se, pe, eb, trophies, epicPct) {
   if (typeof localStorage === 'undefined') return [];
   try {
     const raw = localStorage.getItem(PROG_HIST_KEY);
-    const list = Array.isArray(raw ? JSON.parse(raw) : null) ? JSON.parse(raw) : [];
-    const day = new Date().toISOString().slice(0, 10);
-    const snap = { day, ts: Date.now(), se: Number(se) || 0, pe: Number(pe) || 0, eb: Number(eb) || 0, trophies: Number(trophies) || 0, epicPct: Number(epicPct) || 0 };
-    const idx = list.findIndex(x => x && x.day === day);
-    if (idx >= 0) list[idx] = snap;
-    else list.push(snap);
-    const trimmed = list.slice(-30);
-    localStorage.setItem(PROG_HIST_KEY, JSON.stringify(trimmed));
-    return trimmed;
+    const parsed = raw ? JSON.parse(raw) : [];
+    const list = Array.isArray(parsed) ? parsed : [];
+    const now = Date.now();
+    const label = new Date(now).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const snap = {
+      ts: now,
+      label,
+      se: Number(se) || 0,
+      pe: Number(pe) || 0,
+      eb: Number(eb) || 0,
+      trophies: Number(trophies) || 0,
+      epicPct: Number(epicPct) || 0
+    };
+    const last = list[list.length - 1];
+    const changed = !last
+      || Math.abs(snap.se - Number(last.se || 0)) > Math.max(1, Number(last.se || 0) * 0.001)
+      || snap.pe !== Number(last.pe || 0)
+      || Math.abs(snap.eb - Number(last.eb || 0)) > Math.max(1, Number(last.eb || 0) * 0.001);
+    if (changed) {
+      list.push(snap);
+      const trimmed = list.slice(-40);
+      localStorage.setItem(PROG_HIST_KEY, JSON.stringify(trimmed));
+      return trimmed;
+    }
+    return list;
   } catch (_) {
     return [];
   }
+}
+
+function colorBarHtml(pct, color) {
+  const w = Math.max(0, Math.min(100, Number(pct) || 0)).toFixed(1);
+  return `<div class="prog" style="background:rgba(255,255,255,.08);"><i style="width:${w}%;background:${color};"></i></div>`;
+}
+
+function svgRing(pct, color, size = 94, stroke = 9, labelTop = '', labelSub = '') {
+  const p = Math.max(0, Math.min(100, Number(pct) || 0));
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const off = c * (1 - p / 100);
+  return `
+    <div style="position:relative;width:${size}px;height:${size}px;flex:0 0 auto;">
+      <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="transform:rotate(-90deg);">
+        <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="${stroke}" />
+        <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" />
+      </svg>
+      <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.15;">
+        <b class="ltr-num" style="font-size:${size >= 88 ? 17 : 13}px;color:${color};">${esc(labelTop || `${p.toFixed(1)}%`)}</b>
+        ${labelSub ? `<small style="font-size:10px;color:var(--mut);margin-top:2px;">${esc(labelSub)}</small>` : ''}
+      </div>
+    </div>`;
+}
+
+function svgGrowthChart(hist) {
+  if (!Array.isArray(hist) || hist.length < 2) {
+    return '<div class="sub" style="margin-top:6px;">הגרף ייווצר אוטומטית מהשינוי הבא ב-SE, PE או EB% (נרשמת נקודה חדשה בכל עדכון שבו אחד מהם משתנה).</div>';
+  }
+  const pts = hist.slice(-24);
+  const W = 320, H = 110, padX = 8, padY = 12;
+  const innerW = W - padX * 2, innerH = H - padY * 2;
+  const normLine = (key, color) => {
+    const vals = pts.map(p => Math.max(0, Number(p[key] || 0)));
+    const minV = Math.min(...vals), maxV = Math.max(...vals);
+    const span = maxV - minV;
+    const coords = vals.map((v, i) => {
+      const x = padX + (pts.length === 1 ? innerW / 2 : (i / (pts.length - 1)) * innerW);
+      const y = span > 0 ? (padY + innerH - ((v - minV) / span) * innerH) : (padY + innerH / 2);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+    const lastX = padX + innerW;
+    const lastY = span > 0 ? (padY + innerH - ((vals[vals.length - 1] - minV) / span) * innerH) : (padY + innerH / 2);
+    return `<polyline fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${coords}" /><circle cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="3.2" fill="${color}" />`;
+  };
+  return `
+    <div style="background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:8px 8px 4px;margin-top:8px;">
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:110px;display:block;overflow:visible;">
+        <line x1="${padX}" y1="${padY}" x2="${W - padX}" y2="${padY}" stroke="rgba(255,255,255,.07)" stroke-dasharray="3 3"/>
+        <line x1="${padX}" y1="${(H / 2).toFixed(1)}" x2="${W - padX}" y2="${(H / 2).toFixed(1)}" stroke="rgba(255,255,255,.07)" stroke-dasharray="3 3"/>
+        <line x1="${padX}" y1="${H - padY}" x2="${W - padX}" y2="${H - padY}" stroke="rgba(255,255,255,.07)"/>
+        ${normLine('se', '#38bdf8')}
+        ${normLine('pe', '#fbbf24')}
+        ${normLine('eb', '#c084fc')}
+      </svg>
+      <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--mut);margin-top:2px;">
+        <span class="ltr-num">${esc(pts[0].label || '')}</span>
+        <span>${pts.length} שינויים</span>
+        <span class="ltr-num">${esc(pts[pts.length - 1].label || '')}</span>
+      </div>
+    </div>`;
 }
 
 const ROLE_TIERS = [
@@ -762,7 +839,7 @@ export function renderTabProgress(plan, state) {
   const pe = Number(g.eggsOfProphecy || 0);
   const eb = Number(p.ebPercent || 0);
 
-  // 1. Eggs unlocked (out of 19)
+  // 1. Eggs unlocked (non-linear endgame weighting: cubed so midgame eggs don't inflate total %)
   const rawMaxEgg = g.maxEggReached;
   let highestEggIdx = -1;
   if (typeof rawMaxEgg === 'string') highestEggIdx = EGG_ORDER.indexOf(rawMaxEgg);
@@ -770,24 +847,30 @@ export function renderTabProgress(plan, state) {
   const curEggIdx = Math.max(0, EGG_ORDER.indexOf(p.eggType || 'EDIBLE'));
   const eggsUnlocked = Math.min(EGG_ORDER.length, Math.max(0, highestEggIdx, curEggIdx) + 1);
   const eggsPct = (eggsUnlocked / EGG_ORDER.length) * 100;
+  const eggsWeightedPct = Math.pow(eggsUnlocked / EGG_ORDER.length, 3) * 100;
 
-  // 2. Ships unlocked (out of 11 toward Atreggies Henliner)
+  // 2. Ships unlocked (squared weighting toward Atreggies Henliner)
   const shipKeys = Object.keys(SHIP_NAMES);
   const targetShipIdx = Math.max(0, shipKeys.indexOf(sh.targetShip || sh.recommendedAction?.ship || 'CHICKEN_ONE'));
   const shipsUnlocked = Math.min(shipKeys.length, targetShipIdx + 1);
   const shipsPct = (shipsUnlocked / shipKeys.length) * 100;
+  const shipsWeightedPct = Math.pow(shipsUnlocked / shipKeys.length, 2) * 100;
 
-  // 3. Trophies (Diamond / 18)
+  // 3. Diamond Trophies (35% weight — true endgame core)
   const trophiesDone = Number(tr.completed || 0);
   const trophiesPct = (trophiesDone / 18) * 100;
 
-  // 4. Colleggtibles
+  // 4. PE progress toward ~225 endgame cap (20% weight)
+  const PE_ENDGAME_REF = 225;
+  const pePct = Math.min(100, (pe / PE_ENDGAME_REF) * 100);
+
+  // 5. Colleggtibles (5% weight)
   const colleggMap = computeColleggtibles(b, state.periodicals, getManualCollegg())?.tierById || {};
   const colleggTotal = Math.max(Object.keys(COLLEGG_FALLBACK).length, Object.keys(colleggMap).length, 1);
   const colleggMaxed = Object.values(colleggMap).filter(t => Number(t) >= 3).length;
   const colleggPct = (colleggMaxed / colleggTotal) * 100;
 
-  // 5. GE Budget: Epic Research + Hyperloop ONLY (no Fuel Tank — Pro Permit only)
+  // 6. GE Budget: Epic Research + Hyperloop ONLY (no Fuel Tank — Pro Permit only) (20% weight)
   const epicTotalGE = Number(eg.epicTotalGE || 0);
   const epicSpentGE = Number(eg.epicSpentGE || 0);
   const epicRemGE = Number(eg.epicRemGE || Math.max(0, epicTotalGE - epicSpentGE));
@@ -802,13 +885,14 @@ export function renderTabProgress(plan, state) {
   const nextUpCost = eg.buyList?.[0]?.sum || eg.topPriority?.[0]?.price || (eg.hasHyperloop ? 0 : hlCost);
   const walletPct = nextUpCost > 0 ? Math.min(100, (walletGE / nextUpCost) * 100) : 100;
 
-  // Overall weighted completion %
+  // Realistic endgame-weighted overall %
   const overallPct = (
-    eggsPct * 0.20 +
-    trophiesPct * 0.30 +
-    gePct * 0.25 +
-    shipsPct * 0.15 +
-    colleggPct * 0.10
+    trophiesPct * 0.35 +
+    pePct * 0.20 +
+    gePct * 0.20 +
+    eggsWeightedPct * 0.10 +
+    shipsWeightedPct * 0.10 +
+    colleggPct * 0.05
   );
 
   // Farmer role log-scale progress
@@ -823,88 +907,92 @@ export function renderTabProgress(plan, state) {
     rolePct = Math.max(0, Math.min(100, ((Math.log10(Math.max(eb, lo)) - Math.log10(lo)) / (Math.log10(hi) - Math.log10(lo))) * 100));
   }
 
-  // History snapshots
+  // Event-driven history snapshots (only appended when SE, PE, or EB changes)
   const hist = recordProgressSnapshot(se, pe, eb, trophiesDone, gePct);
-  let deltaHtml = '<div class="sub">צילומי מצב יומיים ייאספו אוטומטית מהיום כדי להציג קצב גדילה לאורך זמן.</div>';
-  if (hist.length >= 2) {
-    const prev = hist.length >= 7 ? hist[hist.length - 7] : hist[0];
-    const dSePct = prev.se > 0 ? ((se - prev.se) / prev.se) * 100 : 0;
-    const dPe = pe - prev.pe;
-    const dEbPct = prev.eb > 0 ? ((eb - prev.eb) / prev.eb) * 100 : 0;
-    const dGe = gePct - prev.epicPct;
-    const days = Math.max(1, Math.round((Date.now() - Number(prev.ts || Date.now())) / 86400000));
-    const maxSe = Math.max(...hist.map(h => h.se || 0), 1);
-    const bars = hist.slice(-10).map(h => {
-      const pct = Math.max(8, Math.round(((h.se || 0) / maxSe) * 100));
-      return `<span title="${esc(h.day)}: ${fmt(h.se)} SE" style="flex:1;height:${pct}%;background:var(--acc);border-radius:3px 3px 0 0;opacity:.85;"></span>`;
-    }).join('');
-    deltaHtml = `
-      <div class="sub">שינוי מאז ${esc(prev.day)} (${days} ימים):
-        <b class="ltr-num">${dSePct >= 0 ? '+' : ''}${dSePct.toFixed(1)}% SE</b> •
-        <b class="ltr-num">${dPe >= 0 ? '+' : ''}${dPe} PE</b> •
-        <b class="ltr-num">${dEbPct >= 0 ? '+' : ''}${dEbPct.toFixed(1)}% EB</b> •
-        <b class="ltr-num">${dGe >= 0 ? '+' : ''}${dGe.toFixed(1)}% GE</b>
-      </div>
-      <div style="display:flex;align-items:flex-end;gap:3px;height:36px;margin-top:8px;">${bars}</div>
-    `;
-  }
+  const firstSnap = hist[0] || { se, pe, eb };
+  const dSePct = firstSnap.se > 0 ? ((se - firstSnap.se) / firstSnap.se) * 100 : 0;
+  const dPe = pe - Number(firstSnap.pe || 0);
+  const dEbPct = firstSnap.eb > 0 ? ((eb - firstSnap.eb) / firstSnap.eb) * 100 : 0;
 
   // Closest milestones
   const milestones = [];
-  if (ep.nextName) {
-    milestones.push({ title: `ביצה הבאה: ${ep.nextName}`, pct: Math.min(100, Number(ep.pct || 0)), note: `${Number(ep.pct || 0).toFixed(1)}%` });
-  }
-  if (nextRole) {
-    milestones.push({ title: `דרגה הבאה: ${nextRole.name}`, pct: rolePct, note: `${fmt(eb)}% / ${fmt(nextRole.min)}% EB` });
-  }
+  if (ep.nextName) milestones.push({ title: `ביצה הבאה: ${ep.nextName}`, pct: Math.min(100, Number(ep.pct || 0)), note: `${Number(ep.pct || 0).toFixed(1)}%`, color: '#34d399' });
+  if (nextRole) milestones.push({ title: `דרגה הבאה: ${nextRole.name}`, pct: rolePct, note: `${fmt(eb)}% / ${fmt(nextRole.min)}%`, color: '#fbbf24' });
   if (tr.nextTrophy) {
     const tLabel = typeof tr.nextTrophy === 'string' ? tr.nextTrophy : (tr.nextTrophy.name || tr.nextTrophy.egg || 'גביע הבא');
-    milestones.push({ title: `גביע יהלום קרוב: ${tLabel}`, pct: trophiesPct, note: `${trophiesDone}/18 הושלמו` });
+    milestones.push({ title: `גביע יהלום קרוב: ${tLabel}`, pct: trophiesPct, note: `${trophiesDone}/18`, color: '#38bdf8' });
   }
   if (sh.targetName && shipsUnlocked < shipKeys.length) {
-    milestones.push({ title: `ספינת יעד: ${sh.targetName}`, pct: shipsPct, note: `${shipsUnlocked}/${shipKeys.length} ספינות` });
+    milestones.push({ title: `ספינת יעד: ${sh.targetName}`, pct: shipsPct, note: `${shipsUnlocked}/${shipKeys.length}`, color: '#818cf8' });
   }
+
+  const statTile = (title, val, sub, color) => `
+    <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-top:2px solid ${color};border-radius:10px;padding:9px 10px;">
+      <div style="font-size:11px;color:var(--mut);">${title}</div>
+      <div class="ltr-num" style="font-size:16px;font-weight:700;color:${color};margin-top:2px;">${val}</div>
+      <div style="font-size:10px;color:var(--mut);margin-top:2px;">${sub}</div>
+    </div>`;
 
   const showVirtueProminent = v.totalEoT > 0 || p.isVirt || p.isEnl || se >= 5e16;
   const virtueBlock = showVirtueProminent
     ? `<div class="card"><h3>Enlightenment ו-Path of Virtue</h3>
-        <div class="prog-wrap"><div class="prog-head"><span>ביצי האמת (EoT)</span><b>${v.totalEoT}/490</b></div>${barHtml((v.totalEoT / 490) * 100)}</div>
+        <div class="prog-wrap"><div class="prog-head"><span>ביצי האמת (EoT)</span><b>${v.totalEoT}/490</b></div>${colorBarHtml((v.totalEoT / 490) * 100, '#c084fc')}</div>
         <div class="row-kv"><span>עלות Shift הבא</span><b>~${fmt(v.nextShiftSECost)} SE (${v.shifts} החלפות)</b></div>
       </div>`
     : '';
 
   return `
     <div class="card">
-      <h3>תמונת מצב כוללת <small>${overallPct.toFixed(1)}% משוקלל</small></h3>
-      <div class="prog-wrap"><div class="prog-head"><span>השלמת משחק כוללת (ביצים, גביעים, GE, ספינות, Colleggtibles)</span><b>${overallPct.toFixed(1)}%</b></div>${barHtml(overallPct)}</div>
-      <div class="prog-wrap"><div class="prog-head"><span>ביצים שנפתחו</span><b>${eggsUnlocked}/${EGG_ORDER.length} (${eggsPct.toFixed(0)}%)</b></div>${barHtml(eggsPct)}</div>
-      <div class="prog-wrap"><div class="prog-head"><span>גביעי יהלום</span><b>${trophiesDone}/18 (${trophiesPct.toFixed(0)}%)</b></div>${barHtml(trophiesPct)}</div>
-      <div class="prog-wrap"><div class="prog-head"><span>ספינות עד Henliner</span><b>${shipsUnlocked}/${shipKeys.length} (${shipsPct.toFixed(0)}%)</b></div>${barHtml(shipsPct)}</div>
-      <div class="prog-wrap"><div class="prog-head"><span>Colleggtibles (רמה 3+)</span><b>${colleggMaxed}/${colleggTotal} (${colleggPct.toFixed(0)}%)</b></div>${barHtml(colleggPct)}</div>
-      <div class="prog-wrap"><div class="prog-head"><span>דרגת חקלאי: ${esc(curRole.name)}${nextRole ? ` → ${esc(nextRole.name)}` : ''}</span><b>${rolePct.toFixed(0)}%</b></div>${barHtml(rolePct)}</div>
+      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+        ${svgRing(overallPct, '#38bdf8', 98, 9, `${overallPct.toFixed(1)}%`, 'סיום משחק')}
+        <div style="flex:1;min-width:170px;">
+          <h3 style="margin:0 0 4px;">התקדמות ריאלית לסוף המשחק</h3>
+          <div class="sub" style="line-height:1.45;">משוקלל לפי היעדים האמיתיים של האנדגיים: גביעי יהלום (35%), PE (20%), GE אפיק+Hyperloop (20%), ביצים לא-לינארי (10%), ספינות לא-לינארי (10%), Colleggtibles (5%).</div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">
+        ${statTile('Soul Eggs (SE)', fmt(se), `+${fmt(pr.unclaimedSE || 0)} ב-Prestige (+${Number(pr.gainPct || 0).toFixed(1)}%)`, '#38bdf8')}
+        ${statTile('Prophecy Eggs (PE)', `${pe} / ${PE_ENDGAME_REF}`, `${pePct.toFixed(1)}% מאנדגיים`, '#fbbf24')}
+        ${statTile('Earnings Bonus (EB%)', `${fmt(eb)}%`, `${esc(curRole.name)} (${rolePct.toFixed(0)}% להבא)`, '#c084fc')}
+        ${statTile('תקציב GE שהושקע', `${gePct.toFixed(1)}%`, `${fmt(geTotalSpent)} / ${fmt(geTotalNeeded)} GE`, '#34d399')}
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>גרף גדילה (SE / PE / EB%) <small>${hist.length} עדכונים</small></h3>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:11px;margin-bottom:2px;">
+        <span style="color:#38bdf8;">● SE <b class="ltr-num">${dSePct >= 0 ? '+' : ''}${dSePct.toFixed(1)}%</b></span>
+        <span style="color:#fbbf24;">● PE <b class="ltr-num">${dPe >= 0 ? '+' : ''}${dPe}</b></span>
+        <span style="color:#c084fc;">● EB% <b class="ltr-num">${dEbPct >= 0 ? '+' : ''}${dEbPct.toFixed(1)}%</b></span>
+      </div>
+      ${svgGrowthChart(hist)}
+    </div>
+
+    <div class="card">
+      <h3>פירוק לפי קטגוריה</h3>
+      <div class="prog-wrap"><div class="prog-head"><span>🏆 גביעי יהלום</span><b>${trophiesDone}/18 (${trophiesPct.toFixed(0)}%)</b></div>${colorBarHtml(trophiesPct, '#38bdf8')}</div>
+      <div class="prog-wrap"><div class="prog-head"><span>🥚 ביצים שנפתחו</span><b>${eggsUnlocked}/${EGG_ORDER.length} (${eggsPct.toFixed(0)}%, משקל ריאלי ${eggsWeightedPct.toFixed(0)}%)</b></div>${colorBarHtml(eggsPct, '#34d399')}</div>
+      <div class="prog-wrap"><div class="prog-head"><span>🚀 ספינות עד Henliner</span><b>${shipsUnlocked}/${shipKeys.length} (${shipsPct.toFixed(0)}%, משקל ריאלי ${shipsWeightedPct.toFixed(0)}%)</b></div>${colorBarHtml(shipsPct, '#818cf8')}</div>
+      <div class="prog-wrap"><div class="prog-head"><span>⭐ Colleggtibles (רמה 3+)</span><b>${colleggMaxed}/${colleggTotal} (${colleggPct.toFixed(0)}%)</b></div>${colorBarHtml(colleggPct, '#f472b6')}</div>
+      <div class="prog-wrap"><div class="prog-head"><span>👑 דרגת חקלאי: ${esc(curRole.name)}${nextRole ? ` → ${esc(nextRole.name)}` : ''}</span><b>${rolePct.toFixed(0)}%</b></div>${colorBarHtml(rolePct, '#fbbf24')}</div>
     </div>
 
     <div class="card">
       <h3>תקציב GE ומחקר אפיק <small>${gePct.toFixed(1)}% הושלם</small></h3>
-      <div class="prog-wrap"><div class="prog-head"><span>סה״כ GE שהושקע (מחקר אפיק + Hyperloop)</span><b>${fmt(geTotalSpent)} / ${fmt(geTotalNeeded)} GE</b></div>${barHtml(gePct)}</div>
-      <div class="row-kv"><span>מחקר אפיק</span><b>${fmt(epicSpentGE)} / ${fmt(epicTotalGE)} GE (${epicPct.toFixed(1)}%, רמות ${eg.epicDoneLevels || 0}/${eg.epicTotalLevels || 0})</b></div>
-      <div class="row-kv"><span>נשאר לסיים מחקר אפיק</span><b>${fmt(epicRemGE)} GE</b></div>
-      <div class="row-kv"><span>Hyperloop Station</span><b>${eg.hasHyperloop ? '✅ נרכש (50K GE)' : '⏳ חסר (50K GE)'}</b></div>
-      <div class="row-kv"><span>נשאר סה״כ (ללא Fuel Tank — Pro Permit בלבד)</span><b>${fmt(geTotalRem)} GE</b></div>
-      ${nextUpCost > 0 ? `<div class="prog-wrap" style="margin-top:8px;"><div class="prog-head"><span>בארנק מול השדרוג הבא</span><b>${fmt(walletGE)} / ${fmt(nextUpCost)} GE</b></div>${barHtml(walletPct)}</div>` : ''}
-    </div>
-
-    <div class="card">
-      <h3>SE, PE וקצב גדילה</h3>
-      <div class="row-kv"><span>Soul Eggs (SE)</span><b>${fmt(se)} (+${fmt(pr.unclaimedSE || 0)} ב-Prestige הבא, +${Number(pr.gainPct || 0).toFixed(1)}%)</b></div>
-      <div class="row-kv"><span>Eggs of Prophecy (PE)</span><b>${pe}</b></div>
-      <div class="row-kv"><span>Earnings Bonus (EB%)</span><b>${fmt(eb)}% (${esc(curRole.name)})</b></div>
-      <div style="margin-top:8px;">${deltaHtml}</div>
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
+        ${svgRing(gePct, '#f59e0b', 68, 7, `${gePct.toFixed(0)}%`, 'GE')}
+        <div style="flex:1;font-size:12px;line-height:1.5;">
+          <div>מחקר אפיק: <b>${fmt(epicSpentGE)} / ${fmt(epicTotalGE)} GE</b> (${epicPct.toFixed(1)}%, רמות ${eg.epicDoneLevels || 0}/${eg.epicTotalLevels || 0})</div>
+          <div>Hyperloop: <b>${eg.hasHyperloop ? '✅ נרכש (50K)' : '⏳ חסר (50K)'}</b></div>
+          <div>נשאר סה״כ: <b>${fmt(geTotalRem)} GE</b> (ללא Fuel Tank)</div>
+        </div>
+      </div>
+      ${nextUpCost > 0 ? `<div class="prog-wrap"><div class="prog-head"><span>בארנק מול השדרוג הבא</span><b>${fmt(walletGE)} / ${fmt(nextUpCost)} GE</b></div>${colorBarHtml(walletPct, '#f59e0b')}</div>` : ''}
     </div>
 
     <div class="card">
       <h3>אבני הדרך הקרובות</h3>
-      ${milestones.length ? milestones.map(m => `<div class="prog-wrap"><div class="prog-head"><span>${esc(m.title)}</span><b>${esc(m.note)}</b></div>${barHtml(m.pct)}</div>`).join('') : '<div class="sub">כל אבני הדרך הראשיות הושלמו.</div>'}
+      ${milestones.length ? milestones.map(m => `<div class="prog-wrap"><div class="prog-head"><span>${esc(m.title)}</span><b>${esc(m.note)}</b></div>${colorBarHtml(m.pct, m.color)}</div>`).join('') : '<div class="sub">כל אבני הדרך הראשיות הושלמו.</div>'}
     </div>
 
     ${virtueBlock}
