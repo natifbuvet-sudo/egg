@@ -1,4 +1,4 @@
-import { syncPushAlerts } from './push.js';
+```javascript
 import { loadAccountState } from './api.js';
 import { fmt, COLLEGG_FALLBACK } from './constants.js';
 import { computeColleggtibles, getManualContractMods } from './farmMath.js';
@@ -1200,7 +1200,7 @@ async function syncBackgroundAlerts(plan) {
         }
       }
       const eid = ($('eid')?.value || localStorage.getItem('egg_v2_eid') || '').trim();
-      if (reg && eid) syncPushAlerts(reg, eid, alerts).catch(() => {});
+      if (reg && eid) import('./push.js').then(m => m.syncPushAlerts?.(reg, eid, alerts)).catch(() => {});
     }
   } catch (_) {}
 }
@@ -1675,3 +1675,4 @@ if (typeof document !== 'undefined') {
     runLoad(false);
   }
 }
+```
