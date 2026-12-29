@@ -1717,3 +1717,42 @@ await test('liveCoop computes IHR-based projectedTotal and realistic etaSec matc
   assert.ok(lc.etaSec < lc.linearEtaSec, 'IHR-aware ETA must be shorter than flat linear ETA');
   assert.equal(lc.onTrack, true, 'Expected projectedTotal >= finalGoal to mark ON_TRACK');
 });
+
+// 65. V2.115.10: teammate awaySec fast-forwards un-synced population & eggs laid since last farmInfo.timestamp
+await test('liveCoop fast-forwards teammate projection when awaySec > 0', () => {
+  const mkState = (awaySec) => ({
+    researches: [],
+    periodicals: { events: {}, serverContracts: [], customEggs: [] },
+    archive: [],
+    coopStatuses: {
+      'c-away:a1': {
+        totalAmount: 1e12,
+        totalRate: 1e6,
+        myReportedRate: 5e5,
+        myReportedAmount: 5e11,
+        memberCount: 2,
+        secondsRemaining: 72 * 3600,
+        allGoalsAchieved: false,
+        teamParams: [
+          { rate: 5e5, pop: 1e6, cap: 1e9, elr: 0.5, ihr: 500, sr: 1e12, awaySec, hasTs: awaySec > 0, hasPP: true }
+        ]
+      }
+    },
+    backup: {
+      game: { soulEggsD: 1e9, eggsOfProphecy: 10, permitLevel: 0, epicResearch: [] },
+      farms: [
+        { eggType: 'TERRAFORM', farmType: 'HOME', habPopulation: [1e6, 0, 0, 0], habs: [15,15,15,15], vehicles: [10], trainLength: [0], silosOwned: 2, commonResearch: [] },
+        { eggType: 'FUSION', farmType: 'CONTRACT', contractId: 'c-away', eggsLaid: 5e11, habPopulation: [1e6, 0, 0, 0], habs: [17,17,17,17], vehicles: [10,10,10,10,10], trainLength: [0,0,0,0,0], silosOwned: 2, commonResearch: [] }
+      ],
+      contracts: {
+        contracts: [
+          { accepted: true, contractIdentifier: 'c-away', coopIdentifier: 'a1', grade: 'GRADE_C', contract: { identifier: 'c-away', name: 'AwayTest', gradeSpecs: [{ grade: 'GRADE_C', goals: [{ targetAmount: 1e16, rewardType: 'BOOST', rewardAmount: 1 }] }] } }
+        ]
+      }
+    }
+  });
+  const r0 = analyzeContracts(mkState(0), null, null, {}, {}).activeList[0].liveCoop;
+  const r1 = analyzeContracts(mkState(4 * 3600), null, null, {}, {}).activeList[0].liveCoop;
+  assert.ok(r1.othersProjEggs > r0.othersProjEggs, `Expected awaySec=4h (${r1.othersProjEggs}) > awaySec=0 (${r0.othersProjEggs})`);
+  assert.ok(r1.projectedTotal > r0.projectedTotal);
+});
