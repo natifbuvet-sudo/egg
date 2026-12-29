@@ -1,4 +1,3 @@
-```javascript
 import { loadAccountState } from './api.js';
 import { fmt, COLLEGG_FALLBACK } from './constants.js';
 import { computeColleggtibles, getManualContractMods } from './farmMath.js';
@@ -1675,4 +1674,3 @@ if (typeof document !== 'undefined') {
     runLoad(false);
   }
 }
-```
