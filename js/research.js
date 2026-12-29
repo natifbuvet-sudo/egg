@@ -407,13 +407,29 @@ export function planEpicAndGE(backup, researches, physics, events = {}, ctx = {}
   const epicDisc = events.epicResearchDiscount || 0;
   const discMult = Math.fround(1 - epicDisc);
 
-  const ep = (researches || [])
+  const allEp = (researches || [])
     .filter(r => r.type === 'epic')
     .map(r => {
       const pr = getEpicPrices(r);
       return { ...r, prices: pr, levels: pr.length || r.levels };
-    })
-    .filter(r => (elv[r.id] || 0) < r.levels);
+    });
+  let epicTotalGE = 0;
+  let epicSpentGE = 0;
+  let epicRemGE = 0;
+  let epicDoneLevels = 0;
+  let epicTotalLevels = 0;
+  for (const r of allEp) {
+    const L = Math.min(r.levels, elv[r.id] || 0);
+    epicTotalLevels += r.levels;
+    epicDoneLevels += L;
+    for (let i = 0; i < r.levels; i++) {
+      const baseP = Math.max(0, Number(r.prices[i] || 0));
+      epicTotalGE += baseP;
+      if (i < L) epicSpentGE += baseP;
+      else epicRemGE += baseP;
+    }
+  }
+  const ep = allEp.filter(r => (elv[r.id] || 0) < r.levels);
 
   const rows = ep.map(r => {
     const L = elv[r.id] || 0;
@@ -509,6 +525,13 @@ export function planEpicAndGE(backup, researches, physics, events = {}, ctx = {}
   return {
     availGE,
     epicDiscountPct: Math.round(epicDisc * 100),
+    epicTotalGE,
+    epicSpentGE,
+    epicRemGE,
+    epicDoneLevels,
+    epicTotalLevels,
+    hasHyperloop: !!g.hyperloopStation,
+    hyperloopCost: 50000,
     needHyperloop,
     geRecommendation,
     buyList,
