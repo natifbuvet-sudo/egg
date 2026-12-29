@@ -424,14 +424,6 @@ export function renderTabContracts(plan) {
         const teamBuffLine = tbParts.length
           ? `<div class="sub" style="color:var(--ok);margin-top:2px;"><b>באפים מהקבוצה:</b> ${esc(tbParts.join(' • '))}</div>`
           : '';
-        const cr = c.chickenRun;
-        const crNamesTxt = cr?.readyNames?.length ? ` (${cr.readyNames.join(', ')})` : '';
-        const crKey = cr ? `cr:${c.id}:${Math.floor(Date.now() / (3 * 3600 * 1000))}` : '';
-        const chickenRunLine = (cr && cr.hasRunLog && !c.waitingCoop && cr.readyCount > 0)
-          ? `<div class="sub" style="color:var(--ok);margin-top:2px;">🐔 זמין להריץ תרנגולות ל-<b>${cr.readyCount}</b> חברים${esc(crNamesTxt)}</div>`
-          : (cr && cr.hasRunLog && !c.waitingCoop && cr.nextReadyAtMs > 0
-            ? `<div class="sub" style="color:var(--mut);margin-top:2px;">🐔 הרצת תרנגולות הבאה בעוד <span class="cd-timer" data-cd-end="${cr.nextReadyAtMs}" data-cd-done="זמין עכשיו!" data-cd-key="${esc(crKey)}" data-cd-notify="זמינה הרצת תרנגולות בחוזה ${esc(c.name)}!">${fmtClock(cr.nextReadySec)}</span></div>`
-            : '');
         const modsBadges = (cp?.contractModifiers || []).length
           ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin:4px 0;">${cp.contractModifiers.map(m => `<span class="badge ${isBadMod(m.dimension, m.value) ? 'y' : 'ok'}">${esc(modLabels[m.dimension] || m.dimension)} ×${m.value}</span>`).join('')}</div>`
           : '';
@@ -500,7 +492,7 @@ export function renderTabContracts(plan) {
             </div>
             ${modsBadges}
             ${coopLine}
-            ${teamBuffLine}${chickenRunLine}
+            ${teamBuffLine}
             <div class="sub" style="color:var(--ink); margin-top:4px;"><b>הבא:</b> ${esc(c.nextStep)}</div>
             ${!c.waitingCoop ? `
               ${physLine}
@@ -1428,16 +1420,8 @@ async function syncBackgroundAlerts(plan) {
   const nowMs = Date.now();
   const bucket3h = Math.floor(nowMs / (3 * 3600 * 1000));
 
-  // 1. Chicken Runs (ready now + upcoming 3h cooldown expiry)
   for (const c of (plan.contracts?.activeList || [])) {
     if (c.waitingCoop) continue;
-    if (c.chickenRun?.hasRunLog && c.chickenRun.readyCount > 0) {
-      const key = `cr:${c.id}:${bucket3h}`;
-      alerts.push({ key, atMs: nowMs, msg: `🐔 זמין להריץ תרנגולות ל-${c.chickenRun.readyCount} חברים בחוזה ${c.name}!` });
-    } else if (c.chickenRun?.hasRunLog && c.chickenRun.nextReadyAtMs > nowMs) {
-      const key = `cr:${c.id}:${Math.floor(c.chickenRun.nextReadyAtMs / (3 * 3600 * 1000))}`;
-      alerts.push({ key, atMs: c.chickenRun.nextReadyAtMs, msg: `🐔 זמינה הרצת תרנגולות בחוזה ${c.name}!` });
-    }
     // 2. Contract deadline 2h warning
     const dlSec = Number(c.liveCoop?.deadlineSec || 0);
     if (dlSec > 7200 && !c.liveCoop?.onTrack) {
@@ -1543,7 +1527,7 @@ function syncNotifBtn() {
   if (!btn) return;
   const ok = getNotifEnabled() && typeof Notification !== 'undefined' && Notification.permission === 'granted';
   btn.textContent = '🔔';
-  btn.title = ok ? 'התראות פעילות (לחץ לכיבוי)' : 'התראות מדויקות לספינות, חוזים, אירועים והרצת תרנגולות';
+  btn.title = ok ? 'התראות פעילות (לחץ לכיבוי)' : 'התראות מדויקות לספינות, חוזים ואירועים';
   btn.setAttribute('aria-label', ok ? 'התראות פעילות' : 'התראות');
   btn.setAttribute('aria-pressed', ok ? 'true' : 'false');
   btn.style.borderColor = ok ? 'var(--ok)' : '';
@@ -1678,25 +1662,6 @@ function buildDiagnosticsSnapshot(state, plan) {
         paceStatus: c.liveCoop.paceStatus,
         memberCount: c.liveCoop.memberCount
       } : null,
-      chickenRunDebug: (() => {
-        const rawList = Array.isArray(b.contracts?.contracts) ? b.contracts.contracts : [];
-        const raw0 = rawList[0] || null;
-        const runFields = {};
-        if (raw0) {
-          for (const k of Object.keys(raw0)) {
-            if (/chicken|run|time|coop|id/i.test(k)) runFields[k] = raw0[k];
-          }
-        }
-        return {
-          parsed: c.chickenRun || null,
-          contractId: c.id,
-          rawCount: rawList.length,
-          raw0Keys: raw0 ? Object.keys(raw0) : [],
-          raw0ContractKeys: raw0?.contract ? Object.keys(raw0.contract) : [],
-          raw0ContractId: raw0?.contract?.identifier || raw0?.contract?.id || raw0?.contractId || null,
-          runFields
-        };
-      })(),
       nextStep: c.nextStep
     })),
     topActions: (plan.actions || []).slice(0, 6).map(a => ({ prio: a.prio, sec: a.sec, title: a.title }))
