@@ -763,9 +763,12 @@ export function renderTabProgress(plan, state) {
   const eb = Number(p.ebPercent || 0);
 
   // 1. Eggs unlocked (out of 19)
-  const highestEggIdx = Math.max(0, Number(g.maxEggReached ?? EGG_ORDER.indexOf(p.eggType ?? 'EDIBLE')));
+  const rawMaxEgg = g.maxEggReached;
+  let highestEggIdx = -1;
+  if (typeof rawMaxEgg === 'string') highestEggIdx = EGG_ORDER.indexOf(rawMaxEgg);
+  else if (typeof rawMaxEgg === 'number' && Number.isFinite(rawMaxEgg)) highestEggIdx = Math.floor(rawMaxEgg);
   const curEggIdx = Math.max(0, EGG_ORDER.indexOf(p.eggType || 'EDIBLE'));
-  const eggsUnlocked = Math.min(EGG_ORDER.length, Math.max(highestEggIdx, curEggIdx) + 1);
+  const eggsUnlocked = Math.min(EGG_ORDER.length, Math.max(0, highestEggIdx, curEggIdx) + 1);
   const eggsPct = (eggsUnlocked / EGG_ORDER.length) * 100;
 
   // 2. Ships unlocked (out of 11 toward Atreggies Henliner)
