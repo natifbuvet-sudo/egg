@@ -763,42 +763,82 @@ function svgRing(pct, color, size = 94, stroke = 9, labelTop = '', labelSub = ''
     </div>`;
 }
 
+function svgSingleMetricChart(pts, key, title, color, gradId, fmtVal) {
+  const vals = pts.map(p => Math.max(0, Number(p[key] || 0)));
+  let minV = Math.min(...vals);
+  let maxV = Math.max(...vals);
+  if (maxV === minV) {
+    const pad = key === 'pe' ? 1 : Math.max(1, maxV * 0.1);
+    minV = Math.max(0, minV - pad);
+    maxV = maxV + pad;
+  } else {
+    const pad = (maxV - minV) * 0.12;
+    minV = Math.max(0, minV - pad);
+    maxV = maxV + pad;
+  }
+  const span = Math.max(1e-9, maxV - minV);
+  const midV = (minV + maxV) / 2;
+
+  const W = 360, H = 104, padL = 56, padR = 12, padT = 14, padB = 22;
+  const innerW = W - padL - padR, innerH = H - padT - padB;
+  const xy = vals.map((v, i) => {
+    const x = padL + (pts.length === 1 ? innerW / 2 : (i / (pts.length - 1)) * innerW);
+    const y = padT + innerH - ((v - minV) / span) * innerH;
+    return [x, y, v, pts[i].label || ''];
+  });
+  const linePts = xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const areaPts = `${xy[0][0].toFixed(1)},${(padT + innerH).toFixed(1)} ${linePts} ${xy[xy.length - 1][0].toFixed(1)},${(padT + innerH).toFixed(1)}`;
+  const dots = xy.map(([x, y, v, lbl]) =>
+    `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${xy.length <= 14 ? 3.2 : 2.1}" fill="${color}" stroke="#0d1021" stroke-width="1.2"><title>${esc(lbl)}: ${esc(fmtVal(v))}</title></circle>`
+  ).join('');
+
+  const firstLbl = pts[0]?.label || '';
+  const lastLbl = pts[pts.length - 1]?.label || '';
+  const curVal = vals[vals.length - 1];
+  const firstVal = vals[0];
+  const deltaTxt = key === 'pe'
+    ? `${curVal - firstVal >= 0 ? '+' : ''}${Math.round(curVal - firstVal)}`
+    : `${firstVal > 0 ? `${curVal - firstVal >= 0 ? '+' : ''}${(((curVal - firstVal) / firstVal) * 100).toFixed(1)}%` : '0%'}`;
+
+  return `
+    <div style="background:rgba(0,0,0,.24);border:1px solid rgba(255,255,255,.08);border-radius:11px;padding:8px 10px 6px;margin-top:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-size:13px;">
+        <span style="color:${color};font-weight:700;">● <span class="ltr-num">${esc(title)}</span></span>
+        <span class="ltr-num" style="font-size:12.5px;color:#e5e7eb;"><b>${esc(fmtVal(curVal))}</b> <small style="color:${color};">(${esc(deltaTxt)})</small></span>
+      </div>
+      <svg dir="ltr" viewBox="0 0 ${W} ${H}" style="width:100%;height:108px;display:block;overflow:visible;">
+        <defs>
+          <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${color}" stop-opacity="0.32"/>
+            <stop offset="100%" stop-color="${color}" stop-opacity="0.02"/>
+          </linearGradient>
+        </defs>
+        <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="rgba(255,255,255,.08)" stroke-dasharray="3 3"/>
+        <line x1="${padL}" y1="${(padT + innerH / 2).toFixed(1)}" x2="${W - padR}" y2="${(padT + innerH / 2).toFixed(1)}" stroke="rgba(255,255,255,.08)" stroke-dasharray="3 3"/>
+        <line x1="${padL}" y1="${padT + innerH}" x2="${W - padR}" y2="${padT + innerH}" stroke="rgba(255,255,255,.18)"/>
+        <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + innerH}" stroke="rgba(255,255,255,.18)"/>
+        <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" font-size="10.5" fill="#9ca3af">${esc(fmtVal(maxV))}</text>
+        <text x="${padL - 6}" y="${(padT + innerH / 2 + 4).toFixed(1)}" text-anchor="end" font-size="10.5" fill="#9ca3af">${esc(fmtVal(midV))}</text>
+        <text x="${padL - 6}" y="${padT + innerH + 4}" text-anchor="end" font-size="10.5" fill="#9ca3af">${esc(fmtVal(minV))}</text>
+        <polygon fill="url(#${gradId})" points="${areaPts}"/>
+        <polyline fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" points="${linePts}"/>
+        ${dots}
+        <text x="${padL}" y="${H - 4}" text-anchor="start" font-size="10.5" fill="#9ca3af">${esc(firstLbl)}</text>
+        <text x="${W - padR}" y="${H - 4}" text-anchor="end" font-size="10.5" fill="#9ca3af">${esc(lastLbl)}</text>
+      </svg>
+    </div>`;
+}
+
 function svgGrowthChart(hist) {
   if (!Array.isArray(hist) || hist.length < 2) {
-    return '<div class="sub" style="margin-top:6px;">הגרף ייווצר אוטומטית מהשינוי הבא ב-SE, PE או EB% (נרשמת נקודה חדשה בכל עדכון שבו אחד מהם משתנה).</div>';
+    return '<div class="sub" style="margin-top:6px;">הגרפים ייווצרו אוטומטית מהשינוי הבא ב-SE, PE או EB% (נרשמת נקודה חדשה בכל עדכון שבו אחד מהם משתנה).</div>';
   }
-  const pts = hist.slice(-24);
-  const W = 320, H = 110, padX = 8, padY = 12;
-  const innerW = W - padX * 2, innerH = H - padY * 2;
-  const normLine = (key, color) => {
-    const vals = pts.map(p => Math.max(0, Number(p[key] || 0)));
-    const minV = Math.min(...vals), maxV = Math.max(...vals);
-    const span = maxV - minV;
-    const coords = vals.map((v, i) => {
-      const x = padX + (pts.length === 1 ? innerW / 2 : (i / (pts.length - 1)) * innerW);
-      const y = span > 0 ? (padY + innerH - ((v - minV) / span) * innerH) : (padY + innerH / 2);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    }).join(' ');
-    const lastX = padX + innerW;
-    const lastY = span > 0 ? (padY + innerH - ((vals[vals.length - 1] - minV) / span) * innerH) : (padY + innerH / 2);
-    return `<polyline fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${coords}" /><circle cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="3.2" fill="${color}" />`;
-  };
-  return `
-    <div style="background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:8px 8px 4px;margin-top:8px;">
-      <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:110px;display:block;overflow:visible;">
-        <line x1="${padX}" y1="${padY}" x2="${W - padX}" y2="${padY}" stroke="rgba(255,255,255,.07)" stroke-dasharray="3 3"/>
-        <line x1="${padX}" y1="${(H / 2).toFixed(1)}" x2="${W - padX}" y2="${(H / 2).toFixed(1)}" stroke="rgba(255,255,255,.07)" stroke-dasharray="3 3"/>
-        <line x1="${padX}" y1="${H - padY}" x2="${W - padX}" y2="${H - padY}" stroke="rgba(255,255,255,.07)"/>
-        ${normLine('se', '#c084fc')}
-        ${normLine('pe', '#fbbf24')}
-        ${normLine('eb', '#38bdf8')}
-      </svg>
-      <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:4px;">
-        <span class="ltr-num">${esc(pts[0].label || '')}</span>
-        <span>${pts.length} שינויים</span>
-        <span class="ltr-num">${esc(pts[pts.length - 1].label || '')}</span>
-      </div>
-    </div>`;
+  const pts = [...hist].sort((a, b) => Number(a.ts || 0) - Number(b.ts || 0)).slice(-24);
+  return [
+    svgSingleMetricChart(pts, 'se', 'SE (Soul Eggs)', '#c084fc', 'grad-se', v => fmt(v)),
+    svgSingleMetricChart(pts, 'pe', 'PE (Prophecy Eggs)', '#fbbf24', 'grad-pe', v => `${Math.round(v)}`),
+    svgSingleMetricChart(pts, 'eb', 'EB% (Earnings Bonus)', '#38bdf8', 'grad-eb', v => `${fmt(v)}%`)
+  ].join('');
 }
 
 const ROLE_TIERS = [
@@ -951,12 +991,7 @@ export function renderTabProgress(plan, state) {
     </div>
 
     <div class="card">
-      <h3>גרף גדילה (SE / PE / EB%) <small>${hist.length} עדכונים</small></h3>
-      <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px;margin-bottom:4px;">
-        <span style="color:#c084fc;">● SE <b class="ltr-num">${dSePct >= 0 ? '+' : ''}${dSePct.toFixed(1)}%</b></span>
-        <span style="color:#fbbf24;">● PE <b class="ltr-num">${dPe >= 0 ? '+' : ''}${dPe}</b></span>
-        <span style="color:#38bdf8;">● EB% <b class="ltr-num">${dEbPct >= 0 ? '+' : ''}${dEbPct.toFixed(1)}%</b></span>
-      </div>
+      <h3>גרפי גדילה (<span class="ltr-num">SE / PE / EB%</span>) <small>${hist.length} עדכונים • משמאל לימין לפי תאריך</small></h3>
       ${svgGrowthChart(hist)}
     </div>
 
