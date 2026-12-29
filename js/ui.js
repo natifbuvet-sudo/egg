@@ -1167,7 +1167,7 @@ async function syncBackgroundAlerts(plan) {
   }
 
   // 4. Events ending (30m warning + end)
-  const evItems = buildActiveEventsList(lastState?.periodicals?.events || {});
+  const evItems = getActiveEventItems(lastState?.periodicals?.events);
   for (const ev of evItems) {
     const endMs = Number(ev?.endMs || 0);
     if (endMs <= nowMs) continue;
