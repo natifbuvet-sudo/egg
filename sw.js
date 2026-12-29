@@ -54,15 +54,21 @@ async function checkScheduledAlerts() {
     let changed = false;
     for (const al of alerts) {
       if (!al || !al.key || !al.msg) continue;
-      if (Number(al.atMs || 0) <= now && !sent.has(al.key)) {
+      const atMs = Number(al.atMs || 0);
+      if (atMs > now || sent.has(al.key)) continue;
+      const expMs = Number(al.expiresAtMs || 0);
+      if (expMs > 0 && now > expMs) {
         sent.add(al.key);
         changed = true;
-        await self.registration.showNotification('Egg Inc V2', {
-          body: al.msg,
-          tag: al.key,
-          renotify: false
-        });
+        continue;
       }
+      sent.add(al.key);
+      changed = true;
+      await self.registration.showNotification('Egg Inc V2', {
+        body: al.msg,
+        tag: al.key,
+        renotify: false
+      });
     }
     if (changed) {
       const keepSent = Array.from(sent).slice(-50);
