@@ -1166,16 +1166,62 @@ async function syncBackgroundAlerts(plan) {
     }
   }
 
-  // 4. Events ending (30m warning + end)
+  // 4. Events ending — dynamic strategic lead-time + expiresAtMs so stale warnings never fire late
   const evItems = getActiveEventItems(lastState?.periodicals?.events);
   for (const ev of evItems) {
     const endMs = Number(ev?.endMs || 0);
     if (endMs <= nowMs) continue;
-    const warnMs = endMs - 30 * 60 * 1000;
-    if (warnMs > nowMs) {
-      alerts.push({ key: `ev30:${ev.label}:${Math.round(endMs / 60000)}`, atMs: warnMs, msg: `⏰ האירוע ${ev.label} מסתיים בעוד 30 דקות!` });
+    const lbl = String(ev?.label || '');
+    const cls = String(ev?.cls || '');
+    let leadMin = 30;
+    let tip = '';
+    if (cls === 'ev-ship' || /קיבולת|Mission|Capacity/i.test(lbl)) {
+      const sh = plan.ships || {};
+      const act = sh.recommendedAction || {};
+      const shipName = act.shipName || sh.targetName || 'ספינה';
+      const needsRefuel = act.type === 'REFUEL' || sh.activePadNeedsCurEgg || (sh.padMissingCurEgg || 0) > 0;
+      if (needsRefuel || act.tankReady) {
+        leadMin = 120;
+        tip = ` — זמן ל-Prestige / תדלוק ולשגר ${shipName} אחרונה לפני סיום ה-2x`;
+      } else if ((sh.freeSlots || 0) > 0) {
+        leadMin = 30;
+        tip = ` — שגר ${shipName} לפני סיום ה-2x`;
+      } else {
+        const soonest = (sh.activeMissions || []).map(m => Number(m.endSec || 0) * 1000).filter(t => t > nowMs && t < endMs).sort((a, b) => a - b)[0];
+        if (soonest) {
+          const minsBeforeEnd = Math.round((endMs - soonest) / 60000);
+          leadMin = Math.max(20, Math.min(120, minsBeforeEnd));
+          tip = ` — תתפנה ספינה לפני סוף ה-2x, היכנס לשגר`;
+        } else {
+          leadMin = 45;
+        }
+      }
+    } else if (cls === 'ev-prestige' || /פרסטיז|Prestige/i.test(lbl)) {
+      const waitMin = Number(plan.prestige?.blockingNext?.activeWaitMins || 0);
+      const boostMin = plan.prestigeBoosts?.readyToBoost ? 15 : 0;
+      leadMin = Math.max(45, Math.min(180, Math.round(waitMin + boostMin + 30)));
+      tip = ` — זמן להספיק בוסט ולעשות Prestige לפני סיום האירוע`;
+    } else if (/מחקר|Research|Crafting|קראפטינג/i.test(lbl)) {
+      leadMin = 45;
+      tip = ` — זמן לנצל את ההנחה לפני סיום האירוע`;
     }
-    alerts.push({ key: `evend:${ev.label}:${Math.round(endMs / 60000)}`, atMs: endMs, msg: `🏁 האירוע ${ev.label} הסתיים.` });
+    const warnMs = endMs - leadMin * 60 * 1000;
+    const expMs = endMs - 60 * 1000;
+    if (warnMs > nowMs && warnMs < expMs) {
+      const timeTxt = leadMin >= 120 ? `${(leadMin / 60).toFixed(leadMin % 60 === 0 ? 0 : 1)} שעות` : `${leadMin} דקות`;
+      alerts.push({
+        key: `evwarn:${lbl}:${Math.round(endMs / 60000)}:${leadMin}`,
+        atMs: warnMs,
+        expiresAtMs: expMs,
+        msg: `⏰ האירוע ${lbl} מסתיים בעוד ${timeTxt}${tip}`
+      });
+    }
+    alerts.push({
+      key: `evend:${lbl}:${Math.round(endMs / 60000)}`,
+      atMs: endMs,
+      expiresAtMs: endMs + 20 * 60 * 1000,
+      msg: `🏁 האירוע ${lbl} הסתיים.`
+    });
   }
 
   alerts.sort((a, b) => a.atMs - b.atMs);
@@ -1192,7 +1238,7 @@ async function syncBackgroundAlerts(plan) {
       if (reg?.active) reg.active.postMessage({ type: 'CHECK_ALERTS' });
       else {
         for (const al of alerts) {
-          if (al.atMs <= nowMs && !notifiedKeys.has(al.key)) {
+          if (al.atMs <= nowMs && !(al.expiresAtMs && nowMs > al.expiresAtMs) && !notifiedKeys.has(al.key)) {
             markNotified(al.key);
             try { new Notification('Egg Inc V2', { body: al.msg, tag: al.key }); } catch (_) {}
           }
@@ -1344,6 +1390,18 @@ function buildDiagnosticsSnapshot(state, plan) {
         paceStatus: c.liveCoop.paceStatus,
         memberCount: c.liveCoop.memberCount
       } : null,
+      chickenRunDebug: (() => {
+        const rawList = Array.isArray(b.contracts?.contracts) ? b.contracts.contracts : [];
+        const raw = rawList.find(x => (x?.contract?.identifier || x?.contractId || '') === c.id) || {};
+        const runKeys = Object.keys(raw).filter(k => /chicken|run|coop/i.test(k));
+        return {
+          parsed: c.chickenRun || null,
+          rawRunKeys: runKeys,
+          coopLastChickenRunTimes: raw.coopLastChickenRunTimes ?? null,
+          coop_last_chicken_run_times: raw.coop_last_chicken_run_times ?? null,
+          coopLastSyncTime: raw.coopLastSyncTime ?? null
+        };
+      })(),
       nextStep: c.nextStep
     })),
     topActions: (plan.actions || []).slice(0, 6).map(a => ({ prio: a.prio, sec: a.sec, title: a.title }))
