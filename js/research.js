@@ -573,9 +573,10 @@ function _groupTrivialOps(ops, names, labels) {
 export function findTrivialInfraAlerts(farm, phys, backup, elv = {}, maxIncomeSec = 10) {
   const out = [];
   const cash = Number(phys?.cash || 0);
-  const incPerSec = Math.max(Number(phys?.activeIncomePerSec || 0), Number(phys?.idleIncomePerSec || 0), 0);
+  // V2.124: use egg-only income (exclude drones/gifts/video) and cap at 5% of cash so trivial stays truly negligible
+  const incPerSec = Math.max(Number(phys?.eggActivePerSec || 0), Number(phys?.idleIncomePerSec || 0), 0);
   if (!farm || !phys || !isFinite(cash) || cash <= 0 || !isFinite(incPerSec) || incPerSec <= 0 || maxIncomeSec <= 0) return out;
-  const budgetCap = Math.min(cash, incPerSec * maxIncomeSec);
+  const budgetCap = Math.min(cash * 0.05, incPerSec * maxIncomeSec);
   const capLabel = `<${Math.round(maxIncomeSec)} שנ׳ הכנסה`;
 
   // 1) Habs (skip if already near full — urgent hab alert handles that)

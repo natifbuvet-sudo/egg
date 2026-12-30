@@ -819,8 +819,10 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   const reqUpgradeFV = nextEgg ? (EGG_UPGRADE_FV[eggIdx + 1] || 0) : 0;
   const nextEggPct = reqUpgradeFV > 0 ? Math.min(100, (farmValue / reqUpgradeFV) * 100) : 100;
 
+  const evVehMult = Math.max(0.05, 1 - Math.min(0.95, Number(events?.vehicleSaleDiscount || 0)));
+  const effVehCostMods = cm.vehCost * cMods.vehCost * evVehMult;
   const vehPlan = (!isContract || unusedVehSlots > 0 || shipBottleneck || rawShipUtilPct >= 75)
-    ? calcBestVehicleOption(farm, { cash: farmCash(farm), vehCostMods: cm.vehCost * cMods.vehCost, shipCapPerMin: totalShipCap, layRatePerMin, unusedVehSlots }, backup, elv)
+    ? calcBestVehicleOption(farm, { cash: farmCash(farm), vehCostMods: effVehCostMods, shipCapPerMin: totalShipCap, layRatePerMin, unusedVehSlots }, backup, elv)
     : null;
 
   return {
@@ -837,7 +839,7 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
     contractModifiers: cMods.list,
     puzzleCubeMult: art.puzzleCubeMult,
     researchCostMods: cm.researchCost * cMods.researchCost,
-    vehCostMods: cm.vehCost * cMods.vehCost,
+    vehCostMods: effVehCostMods,
     habCostMods: cm.habCost * cMods.habCost,
     popSnapshot: pop,
     rawPop: pop,
