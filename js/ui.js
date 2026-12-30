@@ -138,31 +138,35 @@ function effectLabel(r) {
 }
 
 function buildLevelPips(fromLv, toLv, maxLv, color, extraMeta = '') {
-  const cap = Math.min(maxLv || 20, 20);
+  const cap = Math.min(maxLv || 20, 18);
   const ratio = maxLv > cap ? cap / maxLv : 1;
   const onN = Math.round(fromLv * ratio);
   const nextN = Math.max(onN + 1, Math.round(toLv * ratio));
-  let out = '';
+  let dots = '';
   for (let i = 0; i < cap; i++) {
     const cls = i < onN ? 'on' : (i < nextN ? 'next' : '');
-    out += `<span class="ep-pip ${cls}"></span>`;
+    dots += `<span class="ep-pip ${cls}"></span>`;
   }
-  const meta = `${toLv}/${maxLv || '?'}${extraMeta ? ` • ${extraMeta}` : ''}`;
-  return `<div class="ep-pips" style="--c:${color};" dir="ltr">${out}<span class="ep-pip-meta">${meta}</span></div>`;
+  const extra = extraMeta ? `<span>• ${extraMeta}</span>` : '';
+  return `<div class="cr-pips-wrap" style="--c:${color};"><span class="cr-pips-dots">${dots}</span><span class="ep-pip-meta ltr-num" style="margin:0;">${toLv}/${maxLv || '?'}</span>${extra}</div>`;
+}
+
+function heroDialSvg(pct, color = '#fbbf24') {
+  const p = Math.max(0, Math.min(100, Number(pct) || 0));
+  const off = Math.round(163 * (1 - p / 100));
+  return `<div class="ht-dial"><svg viewBox="0 0 128 74" width="100%" height="100%"><path d="M 12 66 A 52 52 0 0 1 116 66" fill="none" stroke="rgba(255,255,255,.11)" stroke-width="10" stroke-linecap="round"/><path d="M 12 66 A 52 52 0 0 1 116 66" fill="none" stroke="${color}" stroke-width="10" stroke-linecap="round" stroke-dasharray="163" stroke-dashoffset="${off}"/></svg><div class="ht-pct ltr-num">${Math.round(p)}%</div></div>`;
 }
 
 function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמינים בתקציב.', nextItems = [], totalSpent = 0, scope = 'home', availCash = 0) {
   const chkMap = getResCheckedMap();
   const isDoneKey = (k) => !!chkMap[k];
 
-  // Buy-now list: sorted top-to-bottom in Lab order (tier ascending)
   const buySorted = [...(items || [])].sort((a, b) => {
     const ta = Number(a.r?.tier || 99), tb = Number(b.r?.tier || 99);
     if (ta !== tb) return ta - tb;
     return Number(b.firstScore || 0) - Number(a.firstScore || 0);
   });
 
-  // Next/waiting list: sorted by highest ROI first (fallback: shortest wait)
   const nxtSorted = [...(nextItems || [])].sort((a, b) => {
     const sa = Number(a.score ?? a.firstScore ?? -1), sb = Number(b.score ?? b.firstScore ?? -1);
     if (sa >= 0 && sb >= 0 && sa !== sb) return sb - sa;
@@ -178,8 +182,7 @@ function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמ
     const r = item.r || {};
     const key = `${scope}:${r.id || r.name || idx}:${item.from}-${item.to}`;
     const done = isDoneKey(key);
-    const cost = Number(item.cost || 0);
-    if (done) { checkedSpent += cost; checkedBuy++; }
+    if (done) { checkedSpent += Number(item.cost || 0); checkedBuy++; }
     return { item, idx, key, done };
   });
 
@@ -187,9 +190,14 @@ function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמ
     const r = item.r || {};
     const key = `${scope}:n:${r.id || r.name || idx}:${item.from}-${item.to}`;
     const done = isDoneKey(key);
-    if (done) checkedNxt++;
+    // V2.123: also deduct waiting items when checked off!
+    if (done) { checkedSpent += Number(item.cost || 0); checkedNxt++; }
     return { item, idx, key, done };
   });
+
+  const totalChecked = checkedBuy + checkedNxt;
+  const totalItems = buyMeta.length + nxtMeta.length;
+  const cashLeftNow = Math.max(0, Number(availCash || 0) - checkedSpent);
 
   const renderCard = (item, key, done, isWait = false, roiIdx = -1) => {
     const r = item.r || {};
@@ -197,16 +205,18 @@ function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמ
     const isMax = maxLv > 0 && item.to >= maxLv;
     const c = tierColor(r.tier);
     const eff = effectLabel(r);
-    const wMin = isWait && item.activeWaitMins > 0 && isFinite(item.activeWaitMins) && item.activeWaitMins < 600
-      ? `⏱ ${Math.max(1, Math.round(item.activeWaitMins))} דק׳` : (isWait ? 'בתור' : (isMax ? 'סיום מחקר' : 'סמן שקנית'));
+    const hasEta = isWait && item.activeWaitMins > 0 && isFinite(item.activeWaitMins) && item.activeWaitMins < 600;
+    const etaTxt = hasEta ? `⏱ ${Math.max(1, Math.round(item.activeWaitMins))} דק׳` : '';
+    const subLbl = done ? 'נקנה ✓' : (isWait ? (etaTxt || 'בתור') : (isMax ? 'סיום מחקר' : 'סמן שקנית'));
     const roiTag = isWait
       ? (roiIdx === 0 ? '<span class="rm-roi">🔥 ROI #1</span>' : `<span class="rm-pct ltr-num">ROI #${roiIdx + 1}</span>`)
       : '';
     const tileInner = done
       ? '<b style="font-size:1.15rem;">✓</b>'
       : (r.tier ? `<small>דרג</small><b class="ltr-num">T${r.tier}</b>` : '<b>🧪</b>');
+    const isTopWait = isWait && roiIdx === 0 && !done;
     return `
-      <div class="cr-item${isWait ? ' wait' : ''}${done ? ' done' : ''}" style="--c:${c.tc};" data-rkey="${esc(key)}">
+      <div class="cr-item${isWait ? ' wait' : ''}${isTopWait ? ' top' : ''}${done ? ' done' : ''}" style="--c:${c.tc};${isTopWait ? 'border-style:solid;border-color:rgba(251,191,36,.38);background:linear-gradient(90deg,rgba(255,255,255,.025),rgba(251,191,36,.06));' : ''}" data-rkey="${esc(key)}">
         <div class="cr-tile" style="--tb:${c.tb};--td:${c.td};--tc:${c.tc};--tg:${isWait ? 'transparent' : c.tb};">${tileInner}</div>
         <div class="cr-body">
           <div class="cr-name">
@@ -217,70 +227,75 @@ function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמ
           </div>
           ${buildLevelPips(item.from, item.to, maxLv, c.tc, isWait ? eff : (item.note ? esc(item.note) : ''))}
         </div>
-        <div class="cr-price ltr-num">${fmt(item.cost)}<small>${done ? 'נקנה ✓' : wMin}</small></div>
+        <div class="cr-end">
+          ${etaTxt && !done ? `<span class="cr-eta-pill">${etaTxt}</span>` : ''}
+          <div class="cr-price"><span class="ltr-num">${fmt(item.cost)}</span><small class="${isWait ? 'cr-mob-eta' : ''}" dir="rtl">${subLbl}</small></div>
+        </div>
       </div>`;
   };
 
-  const totalChecked = checkedBuy + checkedNxt;
-  const totalItems = buyMeta.length + nxtMeta.length;
-  const cashLeftNow = Math.max(0, Number(availCash || 0) - checkedSpent);
-
-  // Pick first unchecked waiting item for the half-arc target dial
+  // Hero target card for first unchecked waiting item
   const nextTarget = nxtMeta.find(m => !m.done);
-  const saveDialHtml = (nextTarget && availCash > 0 && Number(nextTarget.item.cost || 0) > 0)
+  const heroHtml = (nextTarget && availCash > 0 && Number(nextTarget.item.cost || 0) > 0)
     ? (() => {
         const ti = nextTarget.item;
         const tr = ti.r || {};
         const cost = Number(ti.cost || 0);
         const pct = Math.max(0, Math.min(100, (cashLeftNow / cost) * 100));
         const rem = Math.max(0, cost - cashLeftNow);
-        const tierLbl = tr.tier ? ` (דרג T${tr.tier})` : '';
+        const eta = ti.activeWaitMins > 0 && isFinite(ti.activeWaitMins) && ti.activeWaitMins < 600
+          ? ` • <span dir="rtl">⏱ ${Math.max(1, Math.round(ti.activeWaitMins))} דק׳</span>` : '';
         return `
-          <div class="ep-save">
-            <div>
-              <div style="font-size:.66rem;color:#fcd34d;font-weight:700;">🎯 יעד ROI #${nextTarget.idx + 1} הבא בתור${tierLbl}</div>
-              <div style="font-size:.84rem;font-weight:700;color:#f8fafc;">${esc(tr.name || '')} <span class="ltr-num" style="font-size:.7rem;color:var(--mut);">(${ti.from}→${ti.to})</span></div>
-              <div class="ltr-num" style="font-size:.69rem;color:var(--mut);">${fmt(cashLeftNow)} / ${fmt(cost)}${rem > 0 ? ` • חסר ${fmt(rem)}` : ' • מוכן!'}</div>
+          <div class="cr-hero-wrap">
+            <div class="cr-hero">
+              <div class="ht-main">
+                <div class="ht-kicker"><span>🎯 יעד ROI #${nextTarget.idx + 1}</span>${tr.tier ? `<span class="ht-tier ltr-num">T${tr.tier}</span>` : ''}</div>
+                <div class="ht-name">${esc(tr.name || '')}</div>
+                <div class="ht-lv">רמה <span class="ltr-num">${ti.from} → ${ti.to}</span></div>
+                <div class="ht-mob-sub"><span class="ltr-num">${fmt(cashLeftNow)} / ${fmt(cost)}</span>${rem > 0 ? ` • חסר <b class="ltr-num">${fmt(rem)}</b>` : ' • מוכן!'}</div>
+              </div>
+              ${heroDialSvg(pct, '#fbbf24')}
+              <div class="ht-metrics">
+                <div class="ht-m"><small>יש כרגע</small><b class="ltr-num">${fmt(cashLeftNow)}</b></div>
+                <div class="ht-m"><small>עלות יעד</small><b class="ltr-num">${fmt(cost)}</b></div>
+              </div>
+              <div class="ht-eta">${rem > 0 ? `חסר <b class="ltr-num">${fmt(rem)}</b>${eta}` : '✅ מוכן לקנייה!'}</div>
             </div>
-            ${svgHalfArc(pct, '#fbbf24', 76, `${pct.toFixed(0)}%`, 7)}
           </div>`;
       })()
     : '';
-
-  const nxtBlock = nxtMeta.length
-    ? `<div class="rm-wall">💰 ${totalSpent > 0 ? `סה״כ לקנייה: ${fmt(totalSpent)} • ` : ''}הבאים בתור לפי ROI הכי גבוה</div>` +
-      `<div class="cr-list">${nxtMeta.map(m => renderCard(m.item, m.key, m.done, true, m.idx)).join('')}</div>` +
-      saveDialHtml
-    : '';
-
-  if (!buyMeta.length) {
-    const miniHead = nxtMeta.length && totalChecked > 0
-      ? `<div class="rm-head"><span class="rm-chip ltr-num">${totalChecked}/${totalItems} בוצעו</span><button type="button" class="rm-reset" data-rreset="${esc(scope)}">↺ איפוס</button></div>` : '';
-    return `<div class="sub">${esc(emptyMsg)}</div>${miniHead}${nxtBlock}`;
-  }
-
-  const limit = isMobileView() ? 6 : buyMeta.length;
-  const visible = buyMeta.slice(0, limit);
-  const hidden = buyMeta.slice(limit);
 
   const headHtml = `
     <div class="cr-top">
       <div class="cr-wallet">${availCash > 0 ? `מזומן <b class="ltr-num">${fmt(cashLeftNow)}</b>` : 'מחקרים לקנייה'}</div>
       <div class="rm-stats">
         <span class="rm-chip ltr-num">${totalChecked}/${totalItems} בוצעו</span>
-        ${totalChecked > 0 ? `<button type="button" class="rm-reset" data-rreset="${esc(scope)}">↺ איפוס</button>` : '<span style="font-size:.65rem;color:var(--mut);">סדר מלמעלה למטה במעבדה</span>'}
+        ${totalChecked > 0 ? `<button type="button" class="rm-reset" data-rreset="${esc(scope)}">↺ איפוס</button>` : (buyMeta.length ? '<span style="font-size:.65rem;color:var(--mut);">סדר מלמעלה למטה במעבדה</span>' : '')}
       </div>
     </div>`;
 
-  let bodyHtml = `<div class="cr-list">${visible.map(m => renderCard(m.item, m.key, m.done, false)).join('')}</div>`;
-  if (hidden.length > 0) {
-    bodyHtml += `<details style="margin-top:7px"><summary style="cursor:pointer;color:var(--acc);font-size:.79rem;font-weight:700;">הצג עוד ${hidden.length} מחקרים זמינים</summary><div class="cr-list" style="margin-top:6px;">${hidden.map(m => renderCard(m.item, m.key, m.done, false)).join('')}</div></details>`;
+  let listParts = '';
+  if (!buyMeta.length) {
+    listParts += `<div class="sub" style="margin:0 0 2px;">${esc(emptyMsg)}</div>`;
+  } else {
+    const limit = isMobileView() ? 6 : buyMeta.length;
+    const visible = buyMeta.slice(0, limit);
+    const hidden = buyMeta.slice(limit);
+    listParts += visible.map(m => renderCard(m.item, m.key, m.done, false)).join('');
+    if (hidden.length > 0) {
+      listParts += `<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--acc);font-size:.79rem;font-weight:700;">הצג עוד ${hidden.length} מחקרים זמינים</summary><div class="cr-list" style="margin-top:6px;">${hidden.map(m => renderCard(m.item, m.key, m.done, false)).join('')}</div></details>`;
+    }
+    if (checkedBuy === buyMeta.length) {
+      listParts += '<div class="rm-all-done">✅ כל המחקרים הזמינים סומנו! ממשיכים ליעד הבא.</div>';
+    }
   }
 
-  const allDoneHtml = checkedBuy === buyMeta.length && buyMeta.length > 0
-    ? '<div class="rm-all-done">✅ כל המחקרים הזמינים סומנו! ממשיכים ליעד הבא.</div>' : '';
+  if (nxtMeta.length) {
+    listParts += `<div class="rm-wall">💰 ${totalSpent > 0 ? `סה״כ לקנייה: <span class="ltr-num">${fmt(totalSpent)}</span> • ` : ''}הבאים בתור לפי ROI הכי גבוה</div>`;
+    listParts += nxtMeta.map(m => renderCard(m.item, m.key, m.done, true, m.idx)).join('');
+  }
 
-  return headHtml + bodyHtml + allDoneHtml + nxtBlock;
+  return `${totalItems > 0 ? headHtml : ''}<div class="cr-split${heroHtml ? '' : ' solo'}"><div class="cr-list-col">${listParts}</div>${heroHtml}</div>`;
 }
 
 function getActiveEventItems(ev) {
@@ -1416,13 +1431,21 @@ export function renderTabEconomy(plan, state) {
   const st = plan.epicGE.saveTarget;
   const stPct = (st && st.price > 0) ? Math.min(100, (Number(plan.epicGE.remGE || 0) / st.price) * 100) : 0;
   const saveNote = (st && !st.pureHold)
-    ? `<div class="ep-save">
-        <div>
-          <div style="font-size:.66rem;color:#fcd34d;font-weight:700;">🎯 יעד חיסכון הבא</div>
-          <div style="font-size:.84rem;font-weight:700;color:#f8fafc;">${esc(st.r?.name || '')} <span class="ltr-num" style="font-size:.7rem;color:var(--mut);">(${st.L}→${st.L + 1})</span></div>
-          <div class="ltr-num" style="font-size:.69rem;color:var(--mut);">${fmt(plan.epicGE.remGE)} / ${fmt(st.price)} GE</div>
+    ? `<div class="cr-hero-wrap">
+        <div class="cr-hero">
+          <div class="ht-main">
+            <div class="ht-kicker"><span>🎯 יעד חיסכון הבא</span></div>
+            <div class="ht-name">${esc(st.r?.name || '')}</div>
+            <div class="ht-lv">רמה <span class="ltr-num">${st.L} → ${st.L + 1}</span></div>
+            <div class="ht-mob-sub"><span class="ltr-num">${fmt(plan.epicGE.remGE)} / ${fmt(st.price)} GE</span></div>
+          </div>
+          ${heroDialSvg(stPct, '#fbbf24')}
+          <div class="ht-metrics">
+            <div class="ht-m"><small>יתרה שמורה</small><b class="ltr-num">${fmt(plan.epicGE.remGE)}</b></div>
+            <div class="ht-m"><small>עלות יעד</small><b class="ltr-num">${fmt(st.price)}</b></div>
+          </div>
+          <div class="ht-eta">${st.price > plan.epicGE.remGE ? `חסר <b class="ltr-num">${fmt(st.price - plan.epicGE.remGE)} GE</b>` : '✅ מוכן לקנייה!'}</div>
         </div>
-        ${svgHalfArc(stPct, '#fbbf24', 76, `${stPct.toFixed(0)}%`, 7)}
       </div>`
     : '';
 
@@ -1459,8 +1482,7 @@ export function renderTabEconomy(plan, state) {
         <small>${esc(ge.detail)}</small>
       </div>
       ${nextCost > 0 ? `<div class="prog-wrap"><div class="prog-head"><span>תקציב מול עלות שדרוג</span><b>${fmt(plan.epicGE.availGE)} / ${fmt(nextCost)} GE</b></div>${barHtml(gePct)}</div>` : ''}
-      ${epicTop}
-      ${saveNote}
+      <div class="ep-split${saveNote ? '' : ' solo'}"><div class="ep-list-col">${epicTop}</div>${saveNote}</div>
       ${plan.droneGeThreshold && !plan.droneGeThreshold.unlocked && plan.droneGeThreshold.spent > 0 ? `<div class="sub" style="margin-top:6px">סף 152.5K GE רחפנים: הוצאת <span class="ltr-num">${fmt(plan.droneGeThreshold.spent)}</span> (נותרו <span class="ltr-num">${fmt(plan.droneGeThreshold.remaining)}</span> GE).</div>` : ''}
       ${plan.prestigeStrategy ? `<div class="sub" style="margin-top:4px">שיטת Prestige נוכחית: <b>${esc(plan.prestigeStrategy.label)}</b></div>` : ''}
     </div>
