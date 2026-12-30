@@ -319,12 +319,52 @@
     .cr-item.wait .cr-price { color:#cbd5e1; border-color:rgba(148,163,184,.28); background:rgba(255,255,255,.035); }
     .cr-item.done .cr-price { opacity:.65; text-decoration:line-through; color:#10b981; border-color:rgba(16,185,129,.35); }
 
+  
+    /* V2.123 Responsive Split-Panel (Desktop: List Right | Hero Dial Left; Mobile: Stacked) + BiDi fixes */
+    .cr-split, .ep-split { display:grid; grid-template-columns:minmax(0,1fr) 290px; gap:14px; align-items:stretch; }
+    .cr-split.solo, .ep-split.solo { grid-template-columns:1fr; }
+    .cr-list-col, .ep-list-col { display:flex; flex-direction:column; gap:7px; min-width:0; }
+    .cr-hero-wrap { display:flex; flex-direction:column; min-width:0; }
+    .cr-hero { position:sticky; top:12px; flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:10px; padding:16px 14px; border-radius:14px; background:radial-gradient(circle at 50% 22%,rgba(251,191,36,.16),rgba(255,255,255,.025) 72%); border:1.5px solid rgba(251,191,36,.36); }
+    .ht-main { display:flex; flex-direction:column; gap:3px; min-width:0; }
+    .ht-kicker { display:inline-flex; align-items:center; justify-content:center; gap:6px; font-size:.7rem; font-weight:800; color:#fcd34d; }
+    .ht-tier { font-size:.63rem; font-weight:800; padding:1px 6px; border-radius:5px; background:rgba(244,114,182,.18); color:#f9a8d4; border:1px solid rgba(244,114,182,.4); }
+    .ht-name { font-size:.94rem; font-weight:800; color:#fff; direction:ltr; unicode-bidi:isolate; }
+    .ht-lv { font-size:.72rem; color:var(--mut); }
+    .ht-dial { position:relative; width:128px; height:74px; flex:0 0 auto; }
+    .ht-pct { position:absolute; left:0; right:0; bottom:2px; text-align:center; font-size:1.3rem; font-weight:900; color:#fbbf24; line-height:1; }
+    .ht-metrics { width:100%; display:grid; grid-template-columns:1fr 1fr; gap:7px; padding-top:9px; border-top:1px solid rgba(255,255,255,.08); }
+    .ht-m { background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.07); border-radius:9px; padding:6px 8px; }
+    .ht-m small { display:block; font-size:.62rem; color:var(--mut); }
+    .ht-m b { font-size:.79rem; color:#f8fafc; font-weight:800; }
+    .ht-eta { font-size:.71rem; font-weight:700; color:#fde68a; background:rgba(251,191,36,.15); border:1px solid rgba(251,191,36,.32); border-radius:999px; padding:4px 11px; width:100%; }
+    .ht-mob-sub { display:none; font-size:.69rem; color:var(--mut); margin-top:2px; }
+    .cr-pips-wrap { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:5px; direction:rtl; }
+    .cr-pips-dots { display:inline-flex; align-items:center; gap:2.5px; direction:ltr; }
+    .cr-end { display:flex; align-items:center; gap:7px; flex:0 0 auto; }
+    .cr-eta-pill { font-size:.69rem; font-weight:600; color:#cbd5e1; background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1); border-radius:999px; padding:3px 9px; white-space:nowrap; direction:rtl; unicode-bidi:isolate; }
+    .cr-price .cr-mob-eta { display:none; }
+    .cr-name-txt, .ep-name-txt { direction:ltr; unicode-bidi:isolate; }
+    @media (max-width: 760px) {
+      .cr-split, .ep-split { grid-template-columns:1fr; gap:10px; }
+      .cr-hero { position:static; flex-direction:row; text-align:right; justify-content:space-between; padding:11px 12px; gap:10px; }
+      .ht-main { flex:1; }
+      .ht-kicker { justify-content:flex-start; }
+      .ht-name { font-size:.84rem; text-align:right; }
+      .ht-dial { width:84px; height:48px; }
+      .ht-pct { font-size:.86rem; }
+      .ht-metrics, .ht-eta, .cr-eta-pill { display:none; }
+      .ht-mob-sub { display:block; }
+      .cr-end { flex-direction:column; gap:2px; }
+      .cr-price .cr-mob-eta { display:block; }
+    }
+
   </style>
 </head>
 <body>
   <main>
     <header>
-      <h1>Egg Inc V2 <span class="ver">V2.122</span></h1>
+      <h1>Egg Inc V2 <span class="ver">V2.123</span></h1>
       <div class="header-actions">
         <button class="btn-sm btn-ghost btn-icon" id="btn-tv" aria-label="מצב טלוויזיה" title="מצב טלוויזיה וניווט עם שלט">📺</button>
         <button class="btn-sm btn-ghost btn-icon" id="btn-notif" aria-label="התראות" title="התראות דפדפן כשהספינות חוזרות">🔔</button>
