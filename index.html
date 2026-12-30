@@ -294,12 +294,37 @@
     .ep-price small { display:block; font-size:.58rem; color:var(--mut); }
     .ep-save { margin-top:9px; padding:9px 11px; border-radius:12px; background:radial-gradient(circle at 0% 50%,rgba(251,191,36,.11),rgba(255,255,255,.02) 65%); border:1px dashed rgba(251,191,36,.38); display:flex; align-items:center; justify-content:space-between; gap:10px; }
 
+  
+    /* V2.121.1 Epic-style Common Research Cards (buy-now + next-up checklist) */
+    .cr-top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; margin:4px 0 9px; padding:8px 11px; border-radius:12px; background:linear-gradient(90deg,rgba(52,211,153,.13),rgba(255,255,255,.02)); border:1px solid rgba(52,211,153,.28); }
+    .cr-wallet { font-size:.76rem; color:#a7f3d0; }
+    .cr-wallet b { font-size:.98rem; color:#34d399; margin-right:3px; }
+    .cr-list { display:flex; flex-direction:column; gap:7px; }
+    .cr-item { display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:12px; background:rgba(255,255,255,.036); border:1px solid rgba(255,255,255,.085); cursor:pointer; user-select:none; transition:all .16s ease; }
+    .cr-item:hover { border-color:var(--c,#34d399); background:rgba(255,255,255,.05); }
+    .cr-item.wait { background:rgba(255,255,255,.018); border-style:dashed; border-color:rgba(148,163,184,.22); opacity:.92; }
+    .cr-item.done { opacity:.48; background:rgba(16,185,129,.06); border-style:solid; border-color:rgba(16,185,129,.28); }
+    .cr-item.done .cr-name-txt { text-decoration:line-through; }
+    .cr-tile { width:44px; height:44px; flex:0 0 auto; border-radius:11px; display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1; background:var(--tb); border:1.5px solid var(--td); color:var(--tc); box-shadow:0 0 10px var(--tg,transparent); }
+    .cr-tile small { font-size:.55rem; font-weight:700; opacity:.85; margin-bottom:1px; }
+    .cr-tile b { font-size:.92rem; font-weight:900; }
+    .cr-item.done .cr-tile { background:#34d399; border-color:#6ee7b7; color:#052e22; box-shadow:0 0 12px rgba(52,211,153,.55); }
+    .cr-body { flex:1; min-width:0; }
+    .cr-name { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
+    .cr-name-txt { font-size:.82rem; font-weight:700; color:#f8fafc; }
+    .cr-item.wait .cr-name-txt { color:#cbd5e1; }
+    .cr-sub { font-size:.66rem; color:var(--mut); }
+    .cr-price { flex:0 0 auto; text-align:center; min-width:68px; padding:5px 8px; border-radius:10px; font-size:.78rem; font-weight:800; color:#6ee7b7; border:1px solid rgba(52,211,153,.42); background:linear-gradient(180deg,rgba(52,211,153,.18),rgba(16,185,129,.08)); }
+    .cr-price small { display:block; font-size:.58rem; font-weight:600; color:var(--mut); margin-top:1px; }
+    .cr-item.wait .cr-price { color:#cbd5e1; border-color:rgba(148,163,184,.28); background:rgba(255,255,255,.035); }
+    .cr-item.done .cr-price { opacity:.65; text-decoration:line-through; color:#10b981; border-color:rgba(16,185,129,.35); }
+
   </style>
 </head>
 <body>
   <main>
     <header>
-      <h1>Egg Inc V2 <span class="ver">V2.121</span></h1>
+      <h1>Egg Inc V2 <span class="ver">V2.121.1</span></h1>
       <div class="header-actions">
         <button class="btn-sm btn-ghost btn-icon" id="btn-tv" aria-label="מצב טלוויזיה" title="מצב טלוויזיה וניווט עם שלט">📺</button>
         <button class="btn-sm btn-ghost btn-icon" id="btn-notif" aria-label="התראות" title="התראות דפדפן כשהספינות חוזרות">🔔</button>
