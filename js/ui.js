@@ -207,7 +207,7 @@ function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמ
     const eff = effectLabel(r);
     const hasEta = isWait && item.activeWaitMins > 0 && isFinite(item.activeWaitMins) && item.activeWaitMins < 600;
     const etaTxt = hasEta ? `⏱ ${Math.max(1, Math.round(item.activeWaitMins))} דק׳` : '';
-    const subLbl = done ? 'נקנה ✓' : (isWait ? (etaTxt || 'בתור') : (isMax ? 'סיום מחקר' : 'סמן שקנית'));
+    const subLbl = done ? 'נקנה ✓' : (isWait ? (etaTxt || 'סמן שקנית') : (isMax ? 'סיום מחקר' : 'סמן שקנית'));
     const roiTag = isWait
       ? (roiIdx === 0 ? '<span class="rm-roi">🔥 ROI #1</span>' : `<span class="rm-pct ltr-num">ROI #${roiIdx + 1}</span>`)
       : '';
@@ -1629,18 +1629,35 @@ function renderAll(state) {
   syncStickyTabsState();
   updateBackupBar();
 
+  const TAB_ORDER_V125 = ['home', 'contracts', 'ships', 'progress'];
+  const applyPaneAxis = (cls) => {
+    const pn = $('pane-' + activeTab);
+    if (!pn) return;
+    pn.classList.remove('enter-left', 'enter-right');
+    void pn.offsetWidth;
+    pn.classList.add(cls);
+  };
   for (const btn of $('app').querySelectorAll('.tab')) {
     btn.onclick = () => {
-      const prevWasContracts = activeTab === 'contracts';
+      const prevTab = activeTab;
+      if (prevTab === btn.dataset.tab) return;
+      const goingHigher = TAB_ORDER_V125.indexOf(btn.dataset.tab) > TAB_ORDER_V125.indexOf(prevTab);
+      const axisCls = goingHigher ? 'enter-left' : 'enter-right';
+      const prevWasContracts = prevTab === 'contracts';
       activeTab = btn.dataset.tab;
       setSavedTab(activeTab);
       const nowIsContracts = activeTab === 'contracts';
       if (lastState && prevWasContracts !== nowIsContracts) {
         renderAll(lastState);
+        applyPaneAxis(axisCls);
         return;
       }
       for (const b2 of $('app').querySelectorAll('.tab')) { b2.classList.toggle('active', b2 === btn); b2.setAttribute('aria-selected', String(b2 === btn)); }
-      for (const pn of $('app').querySelectorAll('.pane')) pn.classList.toggle('active', pn.id === `pane-${activeTab}`);
+      for (const pn of $('app').querySelectorAll('.pane')) {
+        pn.classList.remove('enter-left', 'enter-right');
+        pn.classList.toggle('active', pn.id === `pane-${activeTab}`);
+      }
+      applyPaneAxis(axisCls);
     };
   }
 
@@ -1656,9 +1673,19 @@ function renderAll(state) {
       const k = row.dataset.rkey;
       if (!k) return;
       const m = getResCheckedMap();
-      if (m[k]) delete m[k]; else m[k] = 1;
+      const turningOn = !m[k];
+      if (turningOn) m[k] = 1; else delete m[k];
       setResCheckedMap(m);
       if (lastState) renderAll(lastState);
+      if (turningOn) {
+        const el = $('app').querySelector(`[data-rkey="${CSS.escape ? CSS.escape(k) : k.replace(/"/g, '\\"')}"]`);
+        if (el) {
+          el.classList.remove('just-done');
+          void el.offsetWidth;
+          el.classList.add('just-done');
+          setTimeout(() => el.classList.remove('just-done'), 650);
+        }
+      }
     });
   }
   for (const rbtn of $('app').querySelectorAll('[data-rreset]')) {
@@ -1746,20 +1773,25 @@ function renderAll(state) {
     el.onclick = () => {
       const targetTab = el.dataset.navTab;
       const targetScroll = el.dataset.navScroll;
-      if (targetTab && activeTab !== targetTab) {
+      const jumped = !!(targetTab && activeTab !== targetTab);
+      if (jumped) {
+        const goingHigher = TAB_ORDER_V125.indexOf(targetTab) > TAB_ORDER_V125.indexOf(activeTab);
         activeTab = targetTab;
         setSavedTab(activeTab);
         if (lastState) renderAll(lastState);
+        applyPaneAxis(goingHigher ? 'enter-left' : 'enter-right');
       }
       if (targetScroll) {
         setTimeout(() => {
           const dest = document.getElementById(targetScroll);
           if (dest) {
             dest.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            dest.classList.remove('jump-hl');
+            void dest.offsetWidth;
             dest.classList.add('jump-hl');
-            setTimeout(() => dest.classList.remove('jump-hl'), 1400);
+            setTimeout(() => dest.classList.remove('jump-hl'), 1300);
           }
-        }, 40);
+        }, jumped ? 260 : 40);
       }
     };
   }
@@ -2140,6 +2172,152 @@ function stateFingerprint(st) {
   return [b.approxTime || 0, Math.round(popSum), f.eggType || '', contracts, missions, coopSum, evRaw, liveBoostKey].join('||');
 }
 
+
+// V2.125: 3D Atomic Egg Refresh Loader (4 intersecting rings tx=0, 8 chasing chickens 180° apart, yaw=-0.07, pitch=-0.04, speed=3.0)
+let atomRaf = 0, atomRunning = false, atomT = 0, atomLastTs = 0;
+function ensureAtomOverlay() {
+  let ov = document.getElementById('atom-loader-overlay');
+  if (ov) return ov;
+  ov = document.createElement('div');
+  ov.id = 'atom-loader-overlay';
+  ov.innerHTML = `<canvas id="atom-loader-canvas" width="280" height="260" style="width:280px;height:260px;"></canvas><div class="atom-txt">טוען נתונים מהגיבוי...</div><div class="atom-sub">בודק חוזים, ספינות ומחקרים</div>`;
+  document.body.appendChild(ov);
+  return ov;
+}
+function startAtomFrame(canvas) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const vCross = (a, b) => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
+  const vNorm = (a) => { const l = Math.hypot(a.x, a.y, a.z) || 1; return { x: a.x / l, y: a.y / l, z: a.z / l }; };
+  const rotY = (p, a) => { const c = Math.cos(a), s = Math.sin(a); return { x: p.x * c + p.z * s, y: p.y, z: -p.x * s + p.z * c }; };
+  const rotX = (p, a) => { const c = Math.cos(a), s = Math.sin(a); return { x: p.x, y: p.y * c - p.z * s, z: p.y * s + p.z * c }; };
+  const rotZ = (p, a) => { const c = Math.cos(a), s = Math.sin(a); return { x: p.x * c - p.y * s, y: p.x * s + p.y * c, z: p.z }; };
+  const makeO = (tz, color, deg) => ({ r: 108, color, phase: deg * Math.PI / 180, tr: p => rotZ(p, tz) });
+  const ORBITS = [
+    makeO(0, '#fbbf24', 0),
+    makeO(Math.PI * 0.5, '#34d399', 45),
+    makeO(Math.PI * 0.25, '#38bdf8', 90),
+    makeO(-Math.PI * 0.25, '#c084fc', 135)
+  ];
+  const YAW = -0.07, PITCH = -0.04, SPEED = 3.0, CAM_DIST = 415;
+  const tick = (ts) => {
+    if (!atomRunning) return;
+    const dt = Math.min(0.05, (ts - atomLastTs) / 1000);
+    atomLastTs = ts;
+    atomT += dt;
+    const DPR = Math.min(window.devicePixelRatio || 1, 2);
+    const W = 280, H = 260;
+    if (canvas.width !== W * DPR || canvas.height !== H * DPR) { canvas.width = W * DPR; canvas.height = H * DPR; }
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const FOV = 355 * 0.94 * (Math.min(W, H) / 310);
+    const project = p => {
+      let q = rotY(p, YAW); q = rotX(q, PITCH);
+      const z = q.z + CAM_DIST; const s = FOV / Math.max(80, z);
+      return { x: W * 0.5 + q.x * s, y: H * 0.5 - q.y * s, s, z };
+    };
+    const drawBall = (p, rx, ry, cL, cM, cD, spec = 0.36) => {
+      const pr = project(p); const rw = rx * pr.s, rh = ry * pr.s;
+      ctx.save(); ctx.translate(pr.x, pr.y);
+      const g = ctx.createRadialGradient(-rw * 0.3, -rh * 0.34, rw * 0.05, 0, 0, Math.max(rw, rh) * 1.15);
+      g.addColorStop(0, cL); g.addColorStop(0.55, cM); g.addColorStop(1, cD);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, Math.max(.5, rw), Math.max(.5, rh), 0, 0, Math.PI * 2); ctx.fill();
+      if (spec > 0) { ctx.fillStyle = `rgba(255,255,255,${spec})`; ctx.beginPath(); ctx.ellipse(-rw * 0.3, -rh * 0.3, rw * 0.22, rh * 0.14, -0.4, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+    };
+    const drawCap = (a, b, rad, col) => {
+      const pa = project(a), pb = project(b);
+      ctx.save(); ctx.strokeStyle = col; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.2, rad * ((pa.s + pb.s) * 0.5) * 2);
+      ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke(); ctx.restore();
+    };
+    const q = [];
+    q.push({ z: project({ x: 0, y: 0, z: 0 }).z, draw: () => {
+      const c = project({ x: 0, y: 0, z: 0 }); const sc = c.s;
+      const aura = ctx.createRadialGradient(c.x, c.y, 10 * sc, c.x, c.y, 88 * sc);
+      aura.addColorStop(0, 'rgba(251,191,36,.42)'); aura.addColorStop(0.55, 'rgba(56,189,248,.12)'); aura.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = aura; ctx.beginPath(); ctx.arc(c.x, c.y, 88 * sc, 0, Math.PI * 2); ctx.fill();
+      ctx.save(); ctx.translate(c.x, c.y + 3 * sc);
+      const w = 42 * sc, h = 56 * sc;
+      const pEgg = () => {
+        ctx.beginPath(); ctx.moveTo(0, -h * 0.96);
+        ctx.bezierCurveTo(w * 0.68, -h * 0.95, w * 1.12, -h * 0.14, w * 1.0, h * 0.38);
+        ctx.bezierCurveTo(w * 0.90, h * 0.84, w * 0.46, h * 0.96, 0, h * 0.96);
+        ctx.bezierCurveTo(-w * 0.46, h * 0.96, -w * 0.90, h * 0.84, -w * 1.0, h * 0.38);
+        ctx.bezierCurveTo(-w * 1.12, -h * 0.14, -w * 0.68, -h * 0.95, 0, -h * 0.96);
+        ctx.closePath();
+      };
+      const g = ctx.createRadialGradient(-w * 0.35, -h * 0.4, w * 0.08, w * 0.06, h * 0.06, h * 1.18);
+      g.addColorStop(0, '#fffbeb'); g.addColorStop(0.38, '#fbbf24'); g.addColorStop(0.84, '#b45309'); g.addColorStop(1, '#241404');
+      pEgg(); ctx.fillStyle = g; ctx.fill();
+      ctx.save(); pEgg(); ctx.clip(); ctx.fillStyle = 'rgba(255,255,255,.58)';
+      ctx.beginPath(); ctx.ellipse(-w * 0.34, -h * 0.32, w * 0.21, h * 0.28, -0.32, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      pEgg(); ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = Math.max(1, 1.2 * sc); ctx.stroke();
+      ctx.restore();
+    }});
+    const stride = atomT * 14 * (SPEED / 1.3), bounce = Math.abs(Math.sin(stride * 0.5)) * 2.4, flap = atomT * 18 * (SPEED / 1.3), S = 0.48;
+    for (const orb of ORBITS) {
+      const segs = 56;
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * Math.PI * 2, a1 = ((i + 1) / segs) * Math.PI * 2;
+        const p0 = project(orb.tr({ x: Math.cos(a0) * orb.r, y: 0, z: Math.sin(a0) * orb.r }));
+        const p1 = project(orb.tr({ x: Math.cos(a1) * orb.r, y: 0, z: Math.sin(a1) * orb.r }));
+        const mz = (p0.z + p1.z) * 0.5;
+        q.push({ z: mz, draw: () => { ctx.save(); ctx.strokeStyle = orb.color; ctx.globalAlpha = mz < CAM_DIST ? 0.78 : 0.32; ctx.lineWidth = Math.max(1.5, (mz < CAM_DIST ? 2.5 : 1.7) * ((p0.s + p1.s) * 0.5)); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); ctx.restore(); } });
+      }
+      for (const off of [0, Math.PI]) {
+        const theta = orb.phase + off + atomT * SPEED;
+        const cosT = Math.cos(theta), sinT = Math.sin(theta);
+        for (let s = 1; s <= 9; s++) {
+          const ta = theta - s * 0.065;
+          const pr = project(orb.tr({ x: Math.cos(ta) * orb.r, y: 0, z: Math.sin(ta) * orb.r }));
+          const al = (1 - s / 10) * 0.7;
+          q.push({ z: pr.z, draw: () => { ctx.save(); ctx.globalAlpha = al; ctx.fillStyle = orb.color; ctx.beginPath(); ctx.arc(pr.x, pr.y, Math.max(1, (4.2 - s * 0.3) * pr.s), 0, Math.PI * 2); ctx.fill(); ctx.restore(); } });
+        }
+        const pos = orb.tr({ x: cosT * orb.r, y: 0, z: sinT * orb.r });
+        const fwd = vNorm(orb.tr({ x: -sinT, y: 0, z: cosT }));
+        const up = vNorm(orb.tr({ x: cosT, y: 0, z: sinT }));
+        const right = vNorm(vCross(fwd, up));
+        const toW = (f, u, r) => { const uf = (u + bounce) * S; return { x: pos.x + fwd.x * f * S + up.x * uf + right.x * r * S, y: pos.y + fwd.y * f * S + up.y * uf + right.y * r * S, z: pos.z + fwd.z * f * S + up.z * uf + right.z * r * S }; };
+        const pB = (f, u, r, rx, ry, cL, cM, cD, sp = 0.36) => { const wp = toW(f, u, r); q.push({ z: project(wp).z, draw: () => drawBall(wp, rx * S, ry * S, cL, cM, cD, sp) }); };
+        const pC = (a, b, rad, col) => { const wa = toW(a[0], a[1], a[2]), wb = toW(b[0], b[1], b[2]); q.push({ z: (project(wa).z + project(wb).z) * 0.5, draw: () => drawCap(wa, wb, rad * S, col) }); };
+        const sw = Math.sin(stride) * 10, wy = Math.sin(flap) * 4;
+        pC([-2, 16, -6], [-2 + sw, 2 + Math.max(0, Math.cos(stride)) * 5, -6], 2.5, '#f59e0b');
+        pC([-2, 16, 6], [-2 - sw, 2 + Math.max(0, -Math.cos(stride)) * 5, 6], 2.5, '#f59e0b');
+        pB(-1, 26, 0, 19, 15, '#ffffff', '#f1f5f9', '#94a3b8');
+        pB(-18, 34, 0, 7, 10, '#fffdf5', '#e2e8f0', '#94a3b8', 0.2);
+        pB(-1, 28 + wy, 13, 10, 6.5, '#ffffff', '#e2e8f0', '#94a3b8', 0.25);
+        pB(-1, 28 - wy, -13, 10, 6.5, '#ffffff', '#e2e8f0', '#94a3b8', 0.25);
+        pB(15, 40, 0, 11.5, 11, '#ffffff', '#f8fafc', '#94a3b8', 0.42);
+        pB(14, 52, 0, 4.5, 5.5, '#f87171', '#ef4444', '#991b1b', 0.35);
+        pB(19, 50, 0, 3.6, 4.5, '#f87171', '#dc2626', '#7f1d1d', 0.3);
+        pC([24, 40, 0], [33, 39, 0], 3.8, '#f59e0b');
+        pB(21, 42.5, 8.2, 2.3, 2.4, '#334155', '#0f172a', '#020617', 0.85);
+        pB(21, 42.5, -8.2, 2.3, 2.4, '#334155', '#0f172a', '#020617', 0.85);
+      }
+    }
+    q.sort((a, b) => b.z - a.z);
+    for (const it of q) it.draw();
+    atomRaf = requestAnimationFrame(tick);
+  };
+  atomLastTs = performance.now();
+  atomRaf = requestAnimationFrame(tick);
+}
+function showAtomLoader() {
+  const ov = ensureAtomOverlay();
+  atomT = 0;
+  ov.classList.add('show');
+  if (!atomRunning) {
+    atomRunning = true;
+    const cv = document.getElementById('atom-loader-canvas');
+    if (cv) startAtomFrame(cv);
+  }
+}
+function hideAtomLoader() {
+  atomRunning = false;
+  cancelAnimationFrame(atomRaf);
+  document.getElementById('atom-loader-overlay')?.classList.remove('show');
+}
+
 async function runLoad(silent = false) {
   const eid = $('eid').value.trim();
   if (!eid || (silent && isBusy)) return;
@@ -2148,7 +2326,7 @@ async function runLoad(silent = false) {
   updateBackupBar();
   localStorage.setItem('egg_v2_eid', eid);
   localStorage.setItem('eid', eid);
-  if (!silent) $('app').innerHTML = '<div class="card">טוען נתונים מהשרת ומחשב המלצות...</div>';
+  if (!silent) showAtomLoader();
   try {
     const nowMs = Date.now();
     const opts = {};
@@ -2185,6 +2363,7 @@ async function runLoad(silent = false) {
     if (!silent) $('app').innerHTML = `<div class="card err">${esc(err.message)}</div>`;
   } finally {
     isBusy = false;
+    if (!silent) hideAtomLoader();
     updateBackupBar();
   }
 }
