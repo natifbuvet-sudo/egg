@@ -2180,7 +2180,7 @@ function ensureAtomOverlay() {
   if (ov) return ov;
   ov = document.createElement('div');
   ov.id = 'atom-loader-overlay';
-  ov.innerHTML = `<canvas id="atom-loader-canvas" width="280" height="260" style="width:280px;height:260px;"></canvas><div class="atom-txt">טוען נתונים מהגיבוי...</div><div class="atom-sub">בודק חוזים, ספינות ומחקרים</div>`;
+  ov.innerHTML = `<canvas id="atom-loader-canvas" style="width:min(88vw, 68vh, 560px);height:min(82vw, 64vh, 520px);display:block;"></canvas><div class="atom-txt">טוען נתונים מהגיבוי...</div><div class="atom-sub">בודק חוזים, ספינות ומחקרים</div>`;
   document.body.appendChild(ov);
   return ov;
 }
@@ -2206,11 +2206,16 @@ function startAtomFrame(canvas) {
     atomLastTs = ts;
     atomT += dt;
     const DPR = Math.min(window.devicePixelRatio || 1, 2);
-    const W = 280, H = 260;
-    if (canvas.width !== W * DPR || canvas.height !== H * DPR) { canvas.width = W * DPR; canvas.height = H * DPR; }
+    const rect = canvas.getBoundingClientRect();
+    const W = Math.max(260, Math.round(rect.width || 460));
+    const H = Math.max(240, Math.round(rect.height || 430));
+    if (canvas.width !== Math.round(W * DPR) || canvas.height !== Math.round(H * DPR)) {
+      canvas.width = Math.round(W * DPR);
+      canvas.height = Math.round(H * DPR);
+    }
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    const FOV = 355 * 0.94 * (Math.min(W, H) / 310);
+    const FOV = 355 * 1.08 * (Math.min(W, H) / 310);
     const project = p => {
       let q = rotY(p, YAW); q = rotX(q, PITCH);
       const z = q.z + CAM_DIST; const s = FOV / Math.max(80, z);
