@@ -1658,7 +1658,7 @@ function renderAll(state) {
       const m = getResCheckedMap();
       if (m[k]) delete m[k]; else m[k] = 1;
       setResCheckedMap(m);
-      render(state);
+      if (lastState) renderAll(lastState);
     });
   }
   for (const rbtn of $('app').querySelectorAll('[data-rreset]')) {
@@ -1667,7 +1667,7 @@ function renderAll(state) {
       const m = getResCheckedMap();
       for (const k of Object.keys(m)) if (k.startsWith(prefix)) delete m[k];
       setResCheckedMap(m);
-      render(state);
+      if (lastState) renderAll(lastState);
     });
   }
   for (const btn of $('app').querySelectorAll('.btn-contract-offline')) {
