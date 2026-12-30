@@ -850,7 +850,7 @@ export function renderTabShipsArt(plan) {
 
     <details class="card" style="padding:9px 12px;">
       <summary style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-        <span>סטים, ארטיפקטים ואבנים <small class="sub" style="margin:0;">(לעיון בלבד — ההמלצות החיות מופיעות בבית ובחוזים)</small></span>
+        <span>סטים, ארטיפקטים ואבנים</span>
         ${artStatusPill}
       </summary>
       <div style="margin-top:8px;">
@@ -1299,7 +1299,7 @@ export function renderTabProgress(plan, state) {
     </div>
 
     <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px;margin-bottom:4px;"><h3 style="margin:0;">גרפי גדילה</h3><small style="color:var(--mut);font-size:12px;">${hist.length} עדכונים • ציר X משמאל לימין</small></div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px;margin-bottom:4px;"><h3 style="margin:0;">גרפי גדילה</h3><small style="color:var(--mut);font-size:12px;">${hist.length} עדכונים</small></div>
       ${svgGrowthChart(hist)}
     </div>
 
