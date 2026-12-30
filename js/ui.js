@@ -75,46 +75,207 @@ function isMobileView() {
   return typeof window !== 'undefined' && window.innerWidth <= 640;
 }
 
-function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמינים בתקציב.', nextItems = [], totalSpent = 0) {
-  const rowHtml = (item, isNext = false) => {
+const RES_CHK_KEY = 'egg_v2_res_checked';
+function getResCheckedMap() {
+  try { return JSON.parse(localStorage.getItem(RES_CHK_KEY) || '{}') || {}; } catch (_) { return {}; }
+}
+function setResCheckedMap(m) {
+  try { localStorage.setItem(RES_CHK_KEY, JSON.stringify(m)); } catch (_) {}
+}
+
+const EPIC_GAME_ORDER = {
+  hold_to_hatch: 0, epic_hatchery: 1, epic_internal_incubators: 2, video_doubler_time: 3,
+  epic_clucking: 4, epic_multiplier: 5, cheaper_contractors: 6, bust_unions: 7,
+  cheaper_research: 8, silo_capacity: 9, int_hatch_sharing: 10, int_hatch_calm: 11,
+  accounting_tricks: 12, soul_eggs: 13, prestige_bonus: 14, drone_rewards: 15,
+  epic_egg_laying: 16, transportation_lobbyist: 17, prophecy_bonus: 18,
+  hold_to_research: 19, afx_mission_time: 20, afx_mission_capacity: 21
+};
+
+const EPIC_META = {
+  hold_to_hatch: { ic: '👆', c: '#38bdf8' },
+  epic_hatchery: { ic: '🐔', c: '#34d399' },
+  epic_internal_incubators: { ic: '🐣', c: '#38bdf8' },
+  video_doubler_time: { ic: '📺', c: '#818cf8' },
+  epic_clucking: { ic: '📣', c: '#f472b6' },
+  epic_multiplier: { ic: '⚡', c: '#fbbf24' },
+  cheaper_contractors: { ic: '🏠', c: '#34d399' },
+  bust_unions: { ic: '🚚', c: '#38bdf8' },
+  cheaper_research: { ic: '🧪', c: '#34d399' },
+  silo_capacity: { ic: '🗼', c: '#94a3b8' },
+  int_hatch_sharing: { ic: '🤝', c: '#c084fc' },
+  int_hatch_calm: { ic: '🌙', c: '#c084fc' },
+  accounting_tricks: { ic: '💰', c: '#fbbf24' },
+  soul_eggs: { ic: '💜', c: '#c084fc' },
+  prestige_bonus: { ic: '✨', c: '#c084fc' },
+  drone_rewards: { ic: '🛸', c: '#38bdf8' },
+  epic_egg_laying: { ic: '🥚', c: '#34d399' },
+  transportation_lobbyist: { ic: '🚛', c: '#818cf8' },
+  prophecy_bonus: { ic: '👑', c: '#fbbf24' },
+  hold_to_research: { ic: '🔬', c: '#34d399' },
+  afx_mission_time: { ic: '⏱️', c: '#818cf8' },
+  afx_mission_capacity: { ic: '🚀', c: '#818cf8' }
+};
+
+function tierColor(tier) {
+  const t = Number(tier || 0);
+  if (t <= 4) return { tc: '#6ee7b7', tb: 'rgba(52,211,153,.14)', td: 'rgba(52,211,153,.42)' };
+  if (t <= 7) return { tc: '#7dd3fc', tb: 'rgba(56,189,248,.14)', td: 'rgba(56,189,248,.42)' };
+  if (t <= 9) return { tc: '#d8b4fe', tb: 'rgba(192,132,252,.14)', td: 'rgba(192,132,252,.42)' };
+  if (t === 10) return { tc: '#f9a8d4', tb: 'rgba(244,114,182,.14)', td: 'rgba(244,114,182,.42)' };
+  return { tc: '#fde68a', tb: 'rgba(251,191,36,.15)', td: 'rgba(251,191,36,.45)' };
+}
+
+function effectLabel(r) {
+  const cat = String(r?.category || r?.effect || r?.type || '').toLowerCase();
+  if (/hatch|ihr|incubat/.test(cat)) return '🐣 IHR';
+  if (/lay/.test(cat)) return '🥚 הטלה';
+  if (/ship|veh|fleet|transport|storage|portal/.test(cat)) return '🚚 משלוח';
+  if (/hab|coop|capacity|house/.test(cat)) return '🏠 לולים';
+  if (/val|earn|money|profit|cash/.test(cat)) return '💰 רווחים';
+  if (/cost|disc|price|cheaper/.test(cat)) return '🏷️ הנחה';
+  return '🧪 שדרוג';
+}
+
+function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמינים בתקציב.', nextItems = [], totalSpent = 0, scope = 'home', availCash = 0) {
+  const chkMap = getResCheckedMap();
+  const isDoneKey = (k) => !!chkMap[k];
+
+  // Affordable list: sort strictly by in-game Lab order (tier ascending, then order/name)
+  const buySorted = [...(items || [])].sort((a, b) => {
+    const ta = Number(a.r?.tier || 99), tb = Number(b.r?.tier || 99);
+    if (ta !== tb) return ta - tb;
+    return Number(b.firstScore || 0) - Number(a.firstScore || 0);
+  });
+
+  // Next/waiting list: sort strictly by highest ROI first (fallback: shortest wait)
+  const nxtSorted = [...(nextItems || [])].sort((a, b) => {
+    const sa = Number(a.score ?? a.firstScore ?? -1), sb = Number(b.score ?? b.firstScore ?? -1);
+    if (sa >= 0 && sb >= 0 && sa !== sb) return sb - sa;
+    const wa = Number(a.activeWaitMins || 99999), wb = Number(b.activeWaitMins || 99999);
+    return wa - wb;
+  }).slice(0, 3);
+
+  const tierBadgeHtml = (tier) => {
+    if (!tier) return '';
+    const c = tierColor(tier);
+    return `<div class="rm-tier-badge ltr-num" style="--tc:${c.tc};--tb:${c.tb};--td:${c.td};"><small>דרג</small><b>T${tier}</b></div>`;
+  };
+
+  let runningCash = Number(availCash || 0);
+  let checkedSpent = 0;
+  let checkedCount = 0;
+
+  const buyMeta = buySorted.map((item, idx) => {
+    const r = item.r || {};
+    const key = `${scope}:${r.id || r.name || idx}:${item.from}-${item.to}`;
+    const done = isDoneKey(key);
+    const cost = Number(item.cost || 0);
+    if (done) { checkedSpent += cost; checkedCount++; }
+    const before = runningCash;
+    const after = Math.max(0, runningCash - cost);
+    const pct = before > 0 ? Math.min(100, Math.round((cost / before) * 100)) : 0;
+    runningCash = after;
+    return { item, idx, key, done, before, after, pct };
+  });
+
+  const renderBuyRow = (m, isFirst, isLast) => {
+    const { item, idx, key, done, after, pct } = m;
     const r = item.r || {};
     const maxLv = Number(r.levels || 0);
     const isMax = maxLv > 0 && item.to >= maxLv;
-    const tierTag = r.tier ? `<span class="tier-pill">T${r.tier}</span>` : '';
-    const toPart = isMax ? '<span class="badge ok">MAX</span>' : esc(item.to);
-    const waitTxt = isNext && item.activeWaitMins > 0 && isFinite(item.activeWaitMins) && item.activeWaitMins < 600
-      ? ` <small style="color:var(--mut)">(${Math.max(1, Math.round(item.activeWaitMins))} דק׳)</small>` : '';
-    const noteTxt = !isNext && item.note ? ` <small style="color:var(--mut)">(${esc(item.note)})</small>` : '';
-    return `<div class="row-kv" style="${isNext ? 'opacity:.85' : ''}"><span>${tierTag}<b>${esc(r.name || '')}</b> (${item.from}→${toPart})${waitTxt}${noteTxt}</span><b>${fmt(item.cost)}</b></div>`;
+    const cls = `rm-row clickable${isFirst ? ' first' : ''}${isLast ? ' last' : ''}${done ? ' done' : ''}`;
+    const pctChip = pct >= 10 && availCash > 0 ? `<span class="rm-pct ltr-num">${pct}% מהקופה</span>` : '';
+    const afterTxt = availCash > 0 ? `<span>אחרי: <b class="ltr-num" style="color:#e2e8f0;">${fmt(after)}</b></span>` : '';
+    const noteTxt = item.note ? `<span>• ${esc(item.note)}</span>` : '';
+    return `
+      <div class="${cls}" data-rkey="${esc(key)}">
+        <div class="rm-rail"><div class="rm-node">${done ? '✓' : (idx + 1)}</div></div>
+        <div class="rm-box">
+          ${tierBadgeHtml(r.tier)}
+          <div class="rm-info">
+            <div class="rm-top">
+              <span class="rm-title">${esc(r.name || '')}</span>
+              ${isMax ? '<span class="rm-max">MAX</span>' : ''}
+              ${pctChip}
+            </div>
+            <div class="rm-bot">
+              <span class="ltr-num" style="color:${done ? '#6ee7b7' : '#e2e8f0'};font-weight:600;">${item.from} → ${isMax ? 'MAX' : esc(item.to)}</span>
+              <span>•</span>
+              <span>${effectLabel(r)}</span>
+              ${afterTxt ? `<span>•</span>${afterTxt}` : ''}
+              ${noteTxt}
+            </div>
+          </div>
+        </div>
+        <div class="rm-cost"><b class="ltr-num">${fmt(item.cost)}</b><small>${done ? 'נקנה ✓' : (isMax ? 'סיום מחקר' : 'סמן שקנית')}</small></div>
+      </div>`;
   };
 
-  if (!items || !items.length) {
-    let html = `<div class="sub">${esc(emptyMsg)}</div>`;
-    const nxt = (nextItems || []).slice(0, 3);
-    if (nxt.length) {
-      html += `<div class="sub" style="margin-top:7px; color:var(--acc);"><b>הבאים בתור (אחרי שייגמר הכסף):</b></div>`;
-      html += nxt.map(x => rowHtml(x, true)).join('');
-    }
-    return html;
-  }
+  const renderWaitRow = (item, idx, isFirst, isLast) => {
+    const r = item.r || {};
+    const maxLv = Number(r.levels || 0);
+    const isMax = maxLv > 0 && item.to >= maxLv;
+    const wMin = item.activeWaitMins > 0 && isFinite(item.activeWaitMins) && item.activeWaitMins < 600
+      ? `${Math.max(1, Math.round(item.activeWaitMins))}m` : '⏳';
+    const shortCash = availCash > 0 && Number(item.cost || 0) > availCash
+      ? `<span>חסר: <b class="ltr-num">${fmt(Number(item.cost) - availCash)}</b></span>` : '';
+    const roiTag = idx === 0 ? '<span class="rm-roi">🔥 ROI #1</span>' : `<span class="rm-pct ltr-num">ROI #${idx + 1}</span>`;
+    return `
+      <div class="rm-row wait${isFirst ? ' first' : ''}${isLast ? ' last' : ''}">
+        <div class="rm-rail"><div class="rm-node wait ltr-num">${wMin}</div></div>
+        <div class="rm-box">
+          ${tierBadgeHtml(r.tier)}
+          <div class="rm-info">
+            <div class="rm-top">
+              <span class="rm-title">${esc(r.name || '')}</span>
+              ${isMax ? '<span class="rm-max">MAX</span>' : ''}
+              ${roiTag}
+            </div>
+            <div class="rm-bot">
+              <span class="ltr-num">${item.from} → ${isMax ? 'MAX' : esc(item.to)}</span>
+              <span>•</span>
+              <span>${effectLabel(r)}</span>
+              ${shortCash ? `<span>•</span>${shortCash}` : ''}
+            </div>
+          </div>
+        </div>
+        <div class="rm-cost"><b class="ltr-num">${fmt(item.cost)}</b><small>בתור</small></div>
+      </div>`;
+  };
 
-  const limit = isMobileView() ? 5 : items.length;
-  const visible = items.slice(0, limit);
-  const hidden = items.slice(limit);
-  const nxt = (nextItems || []).slice(0, 3);
-
-  let html = visible.map(x => rowHtml(x, false)).join('');
-  const nxtBlock = nxt.length
-    ? `<div class="sub" style="margin-top:7px; color:var(--acc);"><b>הבאים בתור (אחרי שייגמר הכסף):</b></div>${nxt.map(x => rowHtml(x, true)).join('')}`
+  const nxtBlock = nxtSorted.length
+    ? `<div class="rm-wall">💰 ${totalSpent > 0 ? `סה״כ לקנייה: ${fmt(totalSpent)} • ` : ''}הבאים בתור לפי ROI הכי גבוה</div>` +
+      nxtSorted.map((x, i) => renderWaitRow(x, i, buyMeta.length === 0 && i === 0, i === nxtSorted.length - 1)).join('')
     : '';
-  const spentLine = totalSpent > 0 ? `<div class="sub" style="text-align:end; margin-top:3px;">סה״כ להשקעה כעת: <b>${fmt(totalSpent)}</b></div>` : '';
 
-  if (hidden.length > 0) {
-    html += `<details style="margin-top:6px"><summary style="cursor:pointer; color:var(--acc); font-size:.81rem; font-weight:700;">הצג עוד ${hidden.length} מחקרים זמינים${nxt.length ? ' + הבאים בתור' : ''}</summary>${hidden.map(x => rowHtml(x, false)).join('')}${spentLine}${nxtBlock}</details>`;
-  } else {
-    html += spentLine + nxtBlock;
+  if (!buyMeta.length) {
+    return `<div class="sub">${esc(emptyMsg)}</div>${nxtBlock}`;
   }
-  return html;
+
+  const limit = isMobileView() ? 6 : buyMeta.length;
+  const visible = buyMeta.slice(0, limit);
+  const hidden = buyMeta.slice(limit);
+  const cashLeftNow = Math.max(0, Number(availCash || 0) - checkedSpent);
+
+  const headHtml = `
+    <div class="rm-head">
+      <div class="rm-stats">
+        <span class="rm-chip ltr-num">${checkedCount}/${buyMeta.length} בוצעו</span>
+        ${availCash > 0 ? `<span class="rm-chip blue">יתרה: <b class="ltr-num">${fmt(cashLeftNow)}</b></span>` : ''}
+      </div>
+      ${checkedCount > 0 ? `<button type="button" class="rm-reset" data-rreset="${esc(scope)}">↺ איפוס</button>` : '<span style="font-size:.66rem;color:var(--mut);">מסודר מלמעלה למטה במעבדה</span>'}
+    </div>`;
+
+  let bodyHtml = visible.map((m, i) => renderBuyRow(m, i === 0, hidden.length === 0 && nxtSorted.length === 0 && i === visible.length - 1)).join('');
+  if (hidden.length > 0) {
+    bodyHtml += `<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--acc);font-size:.79rem;font-weight:700;">הצג עוד ${hidden.length} מחקרים זמינים</summary>${hidden.map((m, i) => renderBuyRow(m, false, nxtSorted.length === 0 && i === hidden.length - 1)).join('')}</details>`;
+  }
+
+  const allDoneHtml = checkedCount === buyMeta.length && buyMeta.length > 0
+    ? '<div class="rm-all-done">✅ כל המחקרים הזמינים סומנו! ממשיכים לשלב הבא.</div>' : '';
+
+  return headHtml + bodyHtml + allDoneHtml + nxtBlock;
 }
 
 function getActiveEventItems(ev) {
@@ -294,7 +455,7 @@ export function renderTabHome(plan, state) {
   const resNext = readyToAdvanceEgg ? [] : (plan.homeResPlan?.nextList || []);
   const resHtml = readyToAdvanceEgg
     ? `<div class="sub">אין טעם לשדרג מחקרים בחווה הנוכחית — מומלץ לעבור ישר לביצה הבאה (${esc(ep.nextName)}).</div>`
-    : renderResearchRows(resTop, 'אין כרגע מחקר משתלם שזמין בתקציב המזומן הנוכחי.', resNext, plan.homeResPlan?.totalSpent || 0);
+    : renderResearchRows(resTop, 'אין כרגע מחקר משתלם שזמין בתקציב המזומן הנוכחי.', resNext, plan.homeResPlan?.totalSpent || 0, 'home', p.cash || 0);
 
   const infraAlerts = readyToAdvanceEgg ? [] : (plan.homeInfra || planInfrastructure(p) || []);
   const infraHtml = infraAlerts.length
@@ -459,7 +620,7 @@ export function renderTabContracts(plan) {
         const cRes = c.researchPlan?.affordableList || [];
         const cNext = (c.researchPlan?.nextList || []).slice(0, 3);
         const cResHtml = cp
-          ? `<div style="margin-top:6px"><div class="sub" style="margin-bottom:2px"><b>מחקרים מומלצים בחוזה:</b></div>${renderResearchRows(cRes, 'אין כרגע מחקר משתלם בתקציב החוזה.', cNext, c.researchPlan?.totalSpent || 0)}</div>`
+          ? `<div style="margin-top:6px"><div class="sub" style="margin-bottom:2px"><b>מחקרים מומלצים בחוזה:</b></div>${renderResearchRows(cRes, 'אין כרגע מחקר משתלם בתקציב החוזה.', cNext, c.researchPlan?.totalSpent || 0, `c:${c.id}`, cp.cash || 0)}</div>`
           : '';
 
         const co = (c.artSet && typeof c.artSet.effectiveOffline === 'boolean') ? c.artSet.effectiveOffline : !!getContractOfflineMap()[c.id];
@@ -1194,15 +1355,70 @@ export function renderTabEconomy(plan, state) {
   const nextCost = plan.epicGE.buyList?.[0]?.sum || plan.epicGE.topPriority?.[0]?.price || 0;
   const gePct = nextCost > 0 ? Math.min(100, (plan.epicGE.availGE / nextCost) * 100) : 100;
 
-  const epicTop = (plan.epicGE.buyList || []).slice(0, 5).map(item =>
-    `<div class="row-kv"><span>${esc(item.r?.name || '')} (${item.from}→${item.to}/${item.r?.levels || '?'})</span><b>${fmt(item.sum)} GE</b></div>`
-  ).join('') || ((plan.epicGE.topPriority || []).slice(0, 5).map(row =>
-    `<div class="row-kv"><span>היעד הבא: ${esc(row.r?.name || '')} (${row.L}→${row.L + 1}/${row.r?.levels || '?'})</span><b>${fmt(row.price)} GE</b></div>`
-  ).join('') || '<div class="sub">כל מחקרי ה-Epic החשובים הושלמו!</div>');
+  const chkMapEp = getResCheckedMap();
+  const buildEpicPips = (fromLv, toLv, maxLv, color) => {
+    const cap = Math.min(maxLv || 20, 25);
+    const ratio = maxLv > cap ? cap / maxLv : 1;
+    const onN = Math.round(fromLv * ratio);
+    const nextN = Math.max(onN + 1, Math.round(toLv * ratio));
+    let out = '';
+    for (let i = 0; i < cap; i++) {
+      const cls = i < onN ? 'on' : (i < nextN ? 'next' : '');
+      out += `<span class="ep-pip ${cls}"></span>`;
+    }
+    return `<div class="ep-pips" style="--c:${color};" dir="ltr">${out}<span class="ep-pip-meta">${toLv}/${maxLv || '?'}</span></div>`;
+  };
+
+  const epicBuySorted = [...(plan.epicGE.buyList || [])].sort((a, b) => {
+    const ia = EPIC_GAME_ORDER[a.r?.id] ?? 999;
+    const ib = EPIC_GAME_ORDER[b.r?.id] ?? 999;
+    return ia - ib;
+  }).slice(0, 8);
+
+  const epicTop = epicBuySorted.length
+    ? `<div class="ep-top"><div class="ep-wallet">GE פנוי <b class="ltr-num">${fmt(plan.epicGE.availGE)}</b></div><span class="rm-chip">✅ ${epicBuySorted.length} לפי סדר בתפריט</span></div><div class="ep-list">` +
+      epicBuySorted.map(item => {
+        const rid = item.r?.id || '';
+        const meta = EPIC_META[rid] || { ic: '⚡', c: '#fbbf24' };
+        const key = `epic:${rid}:${item.from}-${item.to}`;
+        const done = !!chkMapEp[key];
+        const maxLv = Number(item.r?.levels || 0);
+        const isMax = maxLv > 0 && item.to >= maxLv;
+        return `
+          <div class="ep-item${done ? ' done' : ''}" data-rkey="${esc(key)}">
+            <div class="ep-icon" style="--ic-bg:${meta.c}22;--ic-bd:${meta.c}5c;">${done ? '✓' : meta.ic}</div>
+            <div class="ep-body">
+              <div class="ep-name"><span class="ep-name-txt">${esc(item.r?.name || '')}</span><span class="ep-jump ltr-num">${item.from} → ${isMax ? 'MAX' : item.to}</span>${isMax ? '<span class="rm-max">MAX</span>' : ''}</div>
+              ${buildEpicPips(item.from, item.to, maxLv, meta.c)}
+            </div>
+            <div class="ep-price ltr-num">${fmt(item.sum)}<small>${done ? 'נקנה ✓' : 'GE'}</small></div>
+          </div>`;
+      }).join('') + `</div>`
+    : ((plan.epicGE.topPriority || []).slice(0, 5).map(row => {
+        const rid = row.r?.id || '';
+        const meta = EPIC_META[rid] || { ic: '⚡', c: '#fbbf24' };
+        return `
+          <div class="ep-item" style="margin-bottom:6px;cursor:default;">
+            <div class="ep-icon" style="--ic-bg:${meta.c}22;--ic-bd:${meta.c}5c;">${meta.ic}</div>
+            <div class="ep-body">
+              <div class="ep-name"><span class="ep-name-txt">${esc(row.r?.name || '')}</span><span class="ep-jump ltr-num">${row.L} → ${row.L + 1}</span></div>
+              ${buildEpicPips(row.L, row.L + 1, Number(row.r?.levels || 0), meta.c)}
+            </div>
+            <div class="ep-price ltr-num" style="opacity:.78;">${fmt(row.price)}<small>היעד הבא</small></div>
+          </div>`;
+      }).join('') || '<div class="sub">כל מחקרי ה-Epic החשובים הושלמו!</div>');
 
   const st = plan.epicGE.saveTarget;
+  const stPct = (st && st.price > 0) ? Math.min(100, (Number(plan.epicGE.remGE || 0) / st.price) * 100) : 0;
   const saveNote = (st && !st.pureHold)
-    ? `<div class="sub" style="margin-top:4px">היתרה (${fmt(plan.epicGE.remGE)} GE) נשמרת עבור <b>${esc(st.r?.name || '')}</b> (${st.L}→${st.L + 1}, עולה ${fmt(st.price)} GE).</div>`
+    ? `<div class="ep-save">
+        <div>
+          <div style="font-size:.66rem;color:#fcd34d;font-weight:700;">🎯 יעד חיסכון הבא</div>
+          <div style="font-size:.84rem;font-weight:700;color:#f8fafc;">${esc(st.r?.name || '')} <span class="ltr-num" style="font-size:.7rem;color:var(--mut);">(${st.L}→${st.L + 1})</span></div>
+          <div class="ltr-num" style="font-size:.69rem;color:var(--mut);">${fmt(plan.epicGE.remGE)} / ${fmt(st.price)} GE</div>
+        </div>
+        ${svgHalfArc(stPct, '#fbbf24', 76, `${stPct.toFixed(0)}%`, 7)}
+      </div>`
     : '';
 
   const activeColPills = Object.entries(COLLEGG_FALLBACK)
@@ -1408,6 +1624,25 @@ function renderAll(state) {
     };
   }
 
+  for (const row of $('app').querySelectorAll('[data-rkey]')) {
+    row.addEventListener('click', () => {
+      const k = row.dataset.rkey;
+      if (!k) return;
+      const m = getResCheckedMap();
+      if (m[k]) delete m[k]; else m[k] = 1;
+      setResCheckedMap(m);
+      render(state);
+    });
+  }
+  for (const rbtn of $('app').querySelectorAll('[data-rreset]')) {
+    rbtn.addEventListener('click', () => {
+      const prefix = rbtn.dataset.rreset + ':';
+      const m = getResCheckedMap();
+      for (const k of Object.keys(m)) if (k.startsWith(prefix)) delete m[k];
+      setResCheckedMap(m);
+      render(state);
+    });
+  }
   for (const btn of $('app').querySelectorAll('.btn-contract-offline')) {
     btn.onclick = () => {
       const cid = btn.dataset.cid;
