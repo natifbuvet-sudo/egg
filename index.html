@@ -359,12 +359,48 @@
       .cr-price .cr-mob-eta { display:block; }
     }
 
+    /* V2.125: Shared Axis X (800ms), Sheen+Spring Check Pop, Spotlight Jump & 3D Atom Loader */
+    .pane.enter-left  { animation: shAxisInL 800ms cubic-bezier(.22,1,.36,1) both; }
+    .pane.enter-right { animation: shAxisInR 800ms cubic-bezier(.22,1,.36,1) both; }
+    @keyframes shAxisInL { from { opacity:0; transform:translateX(-42px); } to { opacity:1; transform:translateX(0); } }
+    @keyframes shAxisInR { from { opacity:0; transform:translateX(42px); }  to { opacity:1; transform:translateX(0); } }
+    .jump-hl { animation: spotPulseV125 1.2s cubic-bezier(.22,1,.36,1) !important; }
+    @keyframes spotPulseV125 {
+      0%   { border-color:rgba(56,189,248,.95) !important; box-shadow:0 0 0 0 rgba(56,189,248,.5), 0 0 28px rgba(56,189,248,.28); transform:scale(1.012); }
+      55%  { border-color:rgba(56,189,248,.55) !important; box-shadow:0 0 0 10px rgba(56,189,248,0), 0 0 16px rgba(56,189,248,.14); transform:scale(1); }
+      100% { box-shadow:none; transform:scale(1); }
+    }
+    .cr-item, .ep-item { position:relative; overflow:hidden; }
+    .cr-item::after, .ep-item::after {
+      content:""; position:absolute; inset:0;
+      background:linear-gradient(110deg, transparent 20%, rgba(52,211,153,.26) 50%, transparent 80%);
+      transform:translateX(120%); pointer-events:none;
+    }
+    .cr-item.just-done::after, .ep-item.just-done::after { animation: sheenSweepV125 .55s cubic-bezier(.22,1,.36,1) forwards; }
+    .cr-item.just-done, .ep-item.just-done { animation: cardBumpV125 .36s cubic-bezier(.22,1,.36,1); }
+    .cr-item.just-done .cr-tile, .ep-item.just-done .ep-ico { animation: tileSpringV125 .46s cubic-bezier(.34,1.56,.64,1); }
+    @keyframes sheenSweepV125 { from { transform:translateX(120%); } to { transform:translateX(-120%); } }
+    @keyframes tileSpringV125 { 0% { transform:scale(.7) rotate(-12deg); } 65% { transform:scale(1.18) rotate(4deg); } 100% { transform:scale(1) rotate(0); } }
+    @keyframes cardBumpV125   { 0% { transform:scale(.975); } 50% { transform:scale(1.012); } 100% { transform:scale(1); } }
+    #atom-loader-overlay {
+      position:fixed; inset:0; z-index:9999;
+      display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px;
+      background:rgba(9,13,22,.88); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+      opacity:0; visibility:hidden; pointer-events:none;
+      transition:opacity .26s ease, visibility .26s ease;
+    }
+    #atom-loader-overlay.show { opacity:1; visibility:visible; pointer-events:auto; }
+    #atom-loader-overlay .atom-txt { font-size:.9rem; font-weight:800; color:#fef3c7; }
+    #atom-loader-overlay .atom-sub { font-size:.74rem; color:#cbd5e1; margin-top:-4px; }
+    @media (prefers-reduced-motion:reduce) {
+      .pane.enter-left, .pane.enter-right, .jump-hl, .cr-item.just-done, .ep-item.just-done { animation:none !important; }
+    }
   </style>
 </head>
 <body>
   <main>
     <header>
-      <h1>Egg Inc V2 <span class="ver">V2.124</span></h1>
+      <h1>Egg Inc V2 <span class="ver">V2.125</span></h1>
       <div class="header-actions">
         <button class="btn-sm btn-ghost btn-icon" id="btn-tv" aria-label="מצב טלוויזיה" title="מצב טלוויזיה וניווט עם שלט">📺</button>
         <button class="btn-sm btn-ghost btn-icon" id="btn-notif" aria-label="התראות" title="התראות דפדפן כשהספינות חוזרות">🔔</button>
