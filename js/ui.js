@@ -1630,12 +1630,21 @@ function renderAll(state) {
   updateBackupBar();
 
   const TAB_ORDER_V125 = ['home', 'contracts', 'ships', 'progress'];
+  let paneAxisTimer = 0;
   const applyPaneAxis = (cls) => {
     const pn = $('pane-' + activeTab);
     if (!pn) return;
+    if (paneAxisTimer) { clearTimeout(paneAxisTimer); paneAxisTimer = 0; }
+    const hadCls = pn.classList.contains('enter-left') || pn.classList.contains('enter-right');
     pn.classList.remove('enter-left', 'enter-right');
-    void pn.offsetWidth;
+    if (hadCls) void pn.offsetWidth;
     pn.classList.add(cls);
+    const clearCls = () => {
+      pn.classList.remove('enter-left', 'enter-right');
+      if (paneAxisTimer) { clearTimeout(paneAxisTimer); paneAxisTimer = 0; }
+    };
+    pn.addEventListener('animationend', clearCls, { once: true });
+    paneAxisTimer = setTimeout(clearCls, 900);
   };
   for (const btn of $('app').querySelectorAll('.tab')) {
     btn.onclick = () => {
