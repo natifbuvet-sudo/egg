@@ -137,18 +137,32 @@ function effectLabel(r) {
   return '🧪 שדרוג';
 }
 
+function buildLevelPips(fromLv, toLv, maxLv, color, extraMeta = '') {
+  const cap = Math.min(maxLv || 20, 20);
+  const ratio = maxLv > cap ? cap / maxLv : 1;
+  const onN = Math.round(fromLv * ratio);
+  const nextN = Math.max(onN + 1, Math.round(toLv * ratio));
+  let out = '';
+  for (let i = 0; i < cap; i++) {
+    const cls = i < onN ? 'on' : (i < nextN ? 'next' : '');
+    out += `<span class="ep-pip ${cls}"></span>`;
+  }
+  const meta = `${toLv}/${maxLv || '?'}${extraMeta ? ` • ${extraMeta}` : ''}`;
+  return `<div class="ep-pips" style="--c:${color};" dir="ltr">${out}<span class="ep-pip-meta">${meta}</span></div>`;
+}
+
 function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמינים בתקציב.', nextItems = [], totalSpent = 0, scope = 'home', availCash = 0) {
   const chkMap = getResCheckedMap();
   const isDoneKey = (k) => !!chkMap[k];
 
-  // Affordable list: sort strictly by in-game Lab order (tier ascending, then order/name)
+  // Buy-now list: sorted top-to-bottom in Lab order (tier ascending)
   const buySorted = [...(items || [])].sort((a, b) => {
     const ta = Number(a.r?.tier || 99), tb = Number(b.r?.tier || 99);
     if (ta !== tb) return ta - tb;
     return Number(b.firstScore || 0) - Number(a.firstScore || 0);
   });
 
-  // Next/waiting list: sort strictly by highest ROI first (fallback: shortest wait)
+  // Next/waiting list: sorted by highest ROI first (fallback: shortest wait)
   const nxtSorted = [...(nextItems || [])].sort((a, b) => {
     const sa = Number(a.score ?? a.firstScore ?? -1), sb = Number(b.score ?? b.firstScore ?? -1);
     if (sa >= 0 && sb >= 0 && sa !== sb) return sb - sa;
@@ -156,124 +170,115 @@ function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמ
     return wa - wb;
   }).slice(0, 3);
 
-  const tierBadgeHtml = (tier) => {
-    if (!tier) return '';
-    const c = tierColor(tier);
-    return `<div class="rm-tier-badge ltr-num" style="--tc:${c.tc};--tb:${c.tb};--td:${c.td};"><small>דרג</small><b>T${tier}</b></div>`;
-  };
-
-  let runningCash = Number(availCash || 0);
   let checkedSpent = 0;
-  let checkedCount = 0;
+  let checkedBuy = 0;
+  let checkedNxt = 0;
 
   const buyMeta = buySorted.map((item, idx) => {
     const r = item.r || {};
     const key = `${scope}:${r.id || r.name || idx}:${item.from}-${item.to}`;
     const done = isDoneKey(key);
     const cost = Number(item.cost || 0);
-    if (done) { checkedSpent += cost; checkedCount++; }
-    const before = runningCash;
-    const after = Math.max(0, runningCash - cost);
-    const pct = before > 0 ? Math.min(100, Math.round((cost / before) * 100)) : 0;
-    runningCash = after;
-    return { item, idx, key, done, before, after, pct };
+    if (done) { checkedSpent += cost; checkedBuy++; }
+    return { item, idx, key, done };
   });
 
-  const renderBuyRow = (m, isFirst, isLast) => {
-    const { item, idx, key, done, after, pct } = m;
+  const nxtMeta = nxtSorted.map((item, idx) => {
+    const r = item.r || {};
+    const key = `${scope}:n:${r.id || r.name || idx}:${item.from}-${item.to}`;
+    const done = isDoneKey(key);
+    if (done) checkedNxt++;
+    return { item, idx, key, done };
+  });
+
+  const renderCard = (item, key, done, isWait = false, roiIdx = -1) => {
     const r = item.r || {};
     const maxLv = Number(r.levels || 0);
     const isMax = maxLv > 0 && item.to >= maxLv;
-    const cls = `rm-row clickable${isFirst ? ' first' : ''}${isLast ? ' last' : ''}${done ? ' done' : ''}`;
-    const pctChip = pct >= 10 && availCash > 0 ? `<span class="rm-pct ltr-num">${pct}% מהקופה</span>` : '';
-    const afterTxt = availCash > 0 ? `<span>אחרי: <b class="ltr-num" style="color:#e2e8f0;">${fmt(after)}</b></span>` : '';
-    const noteTxt = item.note ? `<span>• ${esc(item.note)}</span>` : '';
+    const c = tierColor(r.tier);
+    const eff = effectLabel(r);
+    const wMin = isWait && item.activeWaitMins > 0 && isFinite(item.activeWaitMins) && item.activeWaitMins < 600
+      ? `⏱ ${Math.max(1, Math.round(item.activeWaitMins))} דק׳` : (isWait ? 'בתור' : (isMax ? 'סיום מחקר' : 'סמן שקנית'));
+    const roiTag = isWait
+      ? (roiIdx === 0 ? '<span class="rm-roi">🔥 ROI #1</span>' : `<span class="rm-pct ltr-num">ROI #${roiIdx + 1}</span>`)
+      : '';
+    const tileInner = done
+      ? '<b style="font-size:1.15rem;">✓</b>'
+      : (r.tier ? `<small>דרג</small><b class="ltr-num">T${r.tier}</b>` : '<b>🧪</b>');
     return `
-      <div class="${cls}" data-rkey="${esc(key)}">
-        <div class="rm-rail"><div class="rm-node">${done ? '✓' : (idx + 1)}</div></div>
-        <div class="rm-box">
-          ${tierBadgeHtml(r.tier)}
-          <div class="rm-info">
-            <div class="rm-top">
-              <span class="rm-title">${esc(r.name || '')}</span>
-              ${isMax ? '<span class="rm-max">MAX</span>' : ''}
-              ${pctChip}
-            </div>
-            <div class="rm-bot">
-              <span class="ltr-num" style="color:${done ? '#6ee7b7' : '#e2e8f0'};font-weight:600;">${item.from} → ${isMax ? 'MAX' : esc(item.to)}</span>
-              <span>•</span>
-              <span>${effectLabel(r)}</span>
-              ${afterTxt ? `<span>•</span>${afterTxt}` : ''}
-              ${noteTxt}
-            </div>
+      <div class="cr-item${isWait ? ' wait' : ''}${done ? ' done' : ''}" style="--c:${c.tc};" data-rkey="${esc(key)}">
+        <div class="cr-tile" style="--tb:${c.tb};--td:${c.td};--tc:${c.tc};--tg:${isWait ? 'transparent' : c.tb};">${tileInner}</div>
+        <div class="cr-body">
+          <div class="cr-name">
+            <span class="cr-name-txt">${esc(r.name || '')}</span>
+            <span class="${isMax ? 'rm-max' : 'ep-jump'} ltr-num">${item.from} → ${isMax ? 'MAX' : esc(item.to)}</span>
+            ${roiTag}
+            ${!isWait ? `<span class="cr-sub">${eff}</span>` : ''}
           </div>
+          ${buildLevelPips(item.from, item.to, maxLv, c.tc, isWait ? eff : (item.note ? esc(item.note) : ''))}
         </div>
-        <div class="rm-cost"><b class="ltr-num">${fmt(item.cost)}</b><small>${done ? 'נקנה ✓' : (isMax ? 'סיום מחקר' : 'סמן שקנית')}</small></div>
+        <div class="cr-price ltr-num">${fmt(item.cost)}<small>${done ? 'נקנה ✓' : wMin}</small></div>
       </div>`;
   };
 
-  const renderWaitRow = (item, idx, isFirst, isLast) => {
-    const r = item.r || {};
-    const maxLv = Number(r.levels || 0);
-    const isMax = maxLv > 0 && item.to >= maxLv;
-    const wMin = item.activeWaitMins > 0 && isFinite(item.activeWaitMins) && item.activeWaitMins < 600
-      ? `${Math.max(1, Math.round(item.activeWaitMins))}m` : '⏳';
-    const shortCash = availCash > 0 && Number(item.cost || 0) > availCash
-      ? `<span>חסר: <b class="ltr-num">${fmt(Number(item.cost) - availCash)}</b></span>` : '';
-    const roiTag = idx === 0 ? '<span class="rm-roi">🔥 ROI #1</span>' : `<span class="rm-pct ltr-num">ROI #${idx + 1}</span>`;
-    return `
-      <div class="rm-row wait${isFirst ? ' first' : ''}${isLast ? ' last' : ''}">
-        <div class="rm-rail"><div class="rm-node wait ltr-num">${wMin}</div></div>
-        <div class="rm-box">
-          ${tierBadgeHtml(r.tier)}
-          <div class="rm-info">
-            <div class="rm-top">
-              <span class="rm-title">${esc(r.name || '')}</span>
-              ${isMax ? '<span class="rm-max">MAX</span>' : ''}
-              ${roiTag}
-            </div>
-            <div class="rm-bot">
-              <span class="ltr-num">${item.from} → ${isMax ? 'MAX' : esc(item.to)}</span>
-              <span>•</span>
-              <span>${effectLabel(r)}</span>
-              ${shortCash ? `<span>•</span>${shortCash}` : ''}
-            </div>
-          </div>
-        </div>
-        <div class="rm-cost"><b class="ltr-num">${fmt(item.cost)}</b><small>בתור</small></div>
-      </div>`;
-  };
+  const totalChecked = checkedBuy + checkedNxt;
+  const totalItems = buyMeta.length + nxtMeta.length;
+  const cashLeftNow = Math.max(0, Number(availCash || 0) - checkedSpent);
 
-  const nxtBlock = nxtSorted.length
+  // Pick first unchecked waiting item for the half-arc target dial
+  const nextTarget = nxtMeta.find(m => !m.done);
+  const saveDialHtml = (nextTarget && availCash > 0 && Number(nextTarget.item.cost || 0) > 0)
+    ? (() => {
+        const ti = nextTarget.item;
+        const tr = ti.r || {};
+        const cost = Number(ti.cost || 0);
+        const pct = Math.max(0, Math.min(100, (cashLeftNow / cost) * 100));
+        const rem = Math.max(0, cost - cashLeftNow);
+        const tierLbl = tr.tier ? ` (דרג T${tr.tier})` : '';
+        return `
+          <div class="ep-save">
+            <div>
+              <div style="font-size:.66rem;color:#fcd34d;font-weight:700;">🎯 יעד ROI #${nextTarget.idx + 1} הבא בתור${tierLbl}</div>
+              <div style="font-size:.84rem;font-weight:700;color:#f8fafc;">${esc(tr.name || '')} <span class="ltr-num" style="font-size:.7rem;color:var(--mut);">(${ti.from}→${ti.to})</span></div>
+              <div class="ltr-num" style="font-size:.69rem;color:var(--mut);">${fmt(cashLeftNow)} / ${fmt(cost)}${rem > 0 ? ` • חסר ${fmt(rem)}` : ' • מוכן!'}</div>
+            </div>
+            ${svgHalfArc(pct, '#fbbf24', 76, `${pct.toFixed(0)}%`, 7)}
+          </div>`;
+      })()
+    : '';
+
+  const nxtBlock = nxtMeta.length
     ? `<div class="rm-wall">💰 ${totalSpent > 0 ? `סה״כ לקנייה: ${fmt(totalSpent)} • ` : ''}הבאים בתור לפי ROI הכי גבוה</div>` +
-      nxtSorted.map((x, i) => renderWaitRow(x, i, buyMeta.length === 0 && i === 0, i === nxtSorted.length - 1)).join('')
+      `<div class="cr-list">${nxtMeta.map(m => renderCard(m.item, m.key, m.done, true, m.idx)).join('')}</div>` +
+      saveDialHtml
     : '';
 
   if (!buyMeta.length) {
-    return `<div class="sub">${esc(emptyMsg)}</div>${nxtBlock}`;
+    const miniHead = nxtMeta.length && totalChecked > 0
+      ? `<div class="rm-head"><span class="rm-chip ltr-num">${totalChecked}/${totalItems} בוצעו</span><button type="button" class="rm-reset" data-rreset="${esc(scope)}">↺ איפוס</button></div>` : '';
+    return `<div class="sub">${esc(emptyMsg)}</div>${miniHead}${nxtBlock}`;
   }
 
   const limit = isMobileView() ? 6 : buyMeta.length;
   const visible = buyMeta.slice(0, limit);
   const hidden = buyMeta.slice(limit);
-  const cashLeftNow = Math.max(0, Number(availCash || 0) - checkedSpent);
 
   const headHtml = `
-    <div class="rm-head">
+    <div class="cr-top">
+      <div class="cr-wallet">${availCash > 0 ? `מזומן <b class="ltr-num">${fmt(cashLeftNow)}</b>` : 'מחקרים לקנייה'}</div>
       <div class="rm-stats">
-        <span class="rm-chip ltr-num">${checkedCount}/${buyMeta.length} בוצעו</span>
-        ${availCash > 0 ? `<span class="rm-chip blue">יתרה: <b class="ltr-num">${fmt(cashLeftNow)}</b></span>` : ''}
+        <span class="rm-chip ltr-num">${totalChecked}/${totalItems} בוצעו</span>
+        ${totalChecked > 0 ? `<button type="button" class="rm-reset" data-rreset="${esc(scope)}">↺ איפוס</button>` : '<span style="font-size:.65rem;color:var(--mut);">סדר מלמעלה למטה במעבדה</span>'}
       </div>
-      ${checkedCount > 0 ? `<button type="button" class="rm-reset" data-rreset="${esc(scope)}">↺ איפוס</button>` : '<span style="font-size:.66rem;color:var(--mut);">מסודר מלמעלה למטה במעבדה</span>'}
     </div>`;
 
-  let bodyHtml = visible.map((m, i) => renderBuyRow(m, i === 0, hidden.length === 0 && nxtSorted.length === 0 && i === visible.length - 1)).join('');
+  let bodyHtml = `<div class="cr-list">${visible.map(m => renderCard(m.item, m.key, m.done, false)).join('')}</div>`;
   if (hidden.length > 0) {
-    bodyHtml += `<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--acc);font-size:.79rem;font-weight:700;">הצג עוד ${hidden.length} מחקרים זמינים</summary>${hidden.map((m, i) => renderBuyRow(m, false, nxtSorted.length === 0 && i === hidden.length - 1)).join('')}</details>`;
+    bodyHtml += `<details style="margin-top:7px"><summary style="cursor:pointer;color:var(--acc);font-size:.79rem;font-weight:700;">הצג עוד ${hidden.length} מחקרים זמינים</summary><div class="cr-list" style="margin-top:6px;">${hidden.map(m => renderCard(m.item, m.key, m.done, false)).join('')}</div></details>`;
   }
 
-  const allDoneHtml = checkedCount === buyMeta.length && buyMeta.length > 0
-    ? '<div class="rm-all-done">✅ כל המחקרים הזמינים סומנו! ממשיכים לשלב הבא.</div>' : '';
+  const allDoneHtml = checkedBuy === buyMeta.length && buyMeta.length > 0
+    ? '<div class="rm-all-done">✅ כל המחקרים הזמינים סומנו! ממשיכים ליעד הבא.</div>' : '';
 
   return headHtml + bodyHtml + allDoneHtml + nxtBlock;
 }
