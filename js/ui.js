@@ -740,9 +740,58 @@ function recordProgressSnapshot(se, pe, eb, trophies, epicPct) {
   }
 }
 
-function colorBarHtml(pct, color) {
-  const w = Math.max(0, Math.min(100, Number(pct) || 0)).toFixed(1);
-  return `<div class="prog" style="height:8px;border-radius:6px;background:rgba(255,255,255,.09);"><i style="width:${w}%;background:${color};border-radius:6px;"></i></div>`;
+function colorBarHtml(pct, color, height = 8) {
+  const p = Math.max(0, Math.min(100, Number(pct) || 0));
+  const w = p.toFixed(1);
+  const minW = p > 0 && p < 3 ? 'min-width:5px;' : '';
+  const glow = p > 0 ? `box-shadow:0 0 8px ${color}66;` : '';
+  return `<div class="prog-bar" style="height:${height}px;border-radius:999px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.06);"><div class="prog-fill" style="display:block;width:${w}%;${minW}height:100%;background:linear-gradient(90deg,${color}cc,${color});border-radius:999px;${glow}"></div></div>`;
+}
+
+function svgHalfArc(pct, color, width = 92, label = '', stroke = 8) {
+  const p = Math.max(0, Math.min(100, Number(pct) || 0));
+  const h = Math.round(width * 0.56);
+  const r = (width - stroke - 4) / 2;
+  const cx = width / 2;
+  const cy = h - 4;
+  const len = Math.PI * r;
+  const off = len * (1 - p / 100);
+  const d = `M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`;
+  return `
+    <div style="position:relative;width:${width}px;height:${h + 2}px;flex:0 0 auto;margin:0 auto;">
+      <svg width="${width}" height="${h + 2}" viewBox="0 0 ${width} ${h + 2}">
+        <path d="${d}" fill="none" stroke="rgba(255,255,255,.11)" stroke-width="${stroke}" stroke-linecap="round"/>
+        <path d="${d}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${len.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"/>
+      </svg>
+      <div class="ltr-num" style="position:absolute;left:0;right:0;bottom:2px;text-align:center;font-size:${width >= 88 ? 15 : 13}px;font-weight:700;color:${color};line-height:1;">${esc(label || `${p.toFixed(0)}%`)}</div>
+    </div>`;
+}
+
+function pipMatrixHtml(done, total, color, shape = 'circle', cols = 9) {
+  const d = Math.max(0, Math.min(total, Number(done) || 0));
+  const items = [];
+  for (let i = 0; i < total; i++) {
+    const on = i < d;
+    if (shape === 'diamond') {
+      items.push(`<span style="display:inline-block;width:9px;height:9px;transform:rotate(45deg);border-radius:2px;background:${on ? color : 'rgba(255,255,255,.07)'};border:1px solid ${on ? color : 'rgba(255,255,255,.16)'};${on ? `box-shadow:0 0 6px ${color}88;` : ''}"></span>`);
+    } else if (shape === 'egg') {
+      items.push(`<span style="display:inline-block;width:8px;height:11px;border-radius:50% 50% 45% 45% / 60% 60% 40% 40%;background:${on ? color : 'rgba(255,255,255,.08)'};border:1px solid ${on ? color : 'rgba(255,255,255,.16)'};${on ? `box-shadow:0 0 5px ${color}66;` : ''}"></span>`);
+    } else {
+      items.push(`<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${on ? color : 'rgba(255,255,255,.08)'};border:1px solid ${on ? color : 'rgba(255,255,255,.18)'};${on ? `box-shadow:0 0 5px ${color}77;` : ''}"></span>`);
+    }
+  }
+  return `<div dir="ltr" style="display:grid;grid-template-columns:repeat(${cols},max-content);gap:${shape === 'diamond' ? 7 : 5}px;align-items:center;padding:${shape === 'diamond' ? '3px 2px' : '1px 0'};">${items.join('')}</div>`;
+}
+
+function staircaseHtml(done, total, color) {
+  const d = Math.max(0, Math.min(total, Number(done) || 0));
+  const bars = [];
+  for (let i = 0; i < total; i++) {
+    const on = i < d;
+    const h = 8 + Math.round((i / Math.max(1, total - 1)) * 20);
+    bars.push(`<span style="display:inline-block;width:8px;height:${h}px;border-radius:3px 3px 2px 2px;background:${on ? `linear-gradient(180deg,${color},${color}99)` : 'rgba(255,255,255,.09)'};border:1px solid ${on ? color : 'rgba(255,255,255,.14)'};${on ? `box-shadow:0 0 6px ${color}55;` : ''}"></span>`);
+  }
+  return `<div dir="ltr" style="display:flex;align-items:flex-end;gap:4px;height:30px;">${bars.join('')}</div>`;
 }
 
 function svgRing(pct, color, size = 94, stroke = 9, labelTop = '', labelSub = '') {
@@ -1004,16 +1053,16 @@ export function renderTabProgress(plan, state) {
   const dPe = pe - Number(firstSnap.pe || 0);
   const dEbPct = firstSnap.eb > 0 ? ((eb - firstSnap.eb) / firstSnap.eb) * 100 : 0;
 
-  // Closest milestones
+  // Closest milestones (compact visual 2x2 cards)
   const milestones = [];
-  if (ep.nextName) milestones.push({ title: `ביצה הבאה: ${ep.nextName}`, pct: Math.min(100, Number(ep.pct || 0)), note: `${Number(ep.pct || 0).toFixed(1)}%`, color: '#34d399' });
-  if (nextRole) milestones.push({ title: `דרגה הבאה: ${nextRole.name}`, pct: rolePct, note: `${fmt(eb)}% / ${fmt(nextRole.min)}%`, color: '#fbbf24' });
+  if (ep.nextName) milestones.push({ icon: '🥚', kind: 'ביצה הבאה', title: ep.nextName, pct: Math.min(100, Number(ep.pct || 0)), note: `${Number(ep.pct || 0).toFixed(1)}%`, color: '#34d399' });
+  if (nextRole) milestones.push({ icon: '👑', kind: 'דרגה הבאה', title: nextRole.name, pct: rolePct, note: `${fmt(eb)}% / ${fmt(nextRole.min)}%`, color: '#fbbf24' });
   if (tr.nextTrophy) {
     const tLabel = typeof tr.nextTrophy === 'string' ? tr.nextTrophy : (tr.nextTrophy.name || tr.nextTrophy.egg || 'גביע הבא');
-    milestones.push({ title: `גביע יהלום קרוב: ${tLabel}`, pct: trophiesPct, note: `${trophiesDone}/18`, color: '#38bdf8' });
+    milestones.push({ icon: '🏆', kind: 'גביע יהלום', title: tLabel, pct: trophiesPct, note: `${trophiesDone}/18`, color: '#38bdf8' });
   }
   if (sh.targetName && shipsUnlocked < shipKeys.length) {
-    milestones.push({ title: `ספינת יעד: ${sh.targetName}`, pct: shipsPct, note: `${shipsUnlocked}/${shipKeys.length}`, color: '#818cf8' });
+    milestones.push({ icon: '🚀', kind: 'ספינת יעד', title: sh.targetName, pct: shipsPct, note: `${shipsUnlocked}/${shipKeys.length}`, color: '#818cf8' });
   }
 
   const statTile = (title, val, sub, color) => `
@@ -1022,6 +1071,41 @@ export function renderTabProgress(plan, state) {
       <div class="ltr-num" style="font-size:21px;font-weight:700;color:${color};margin-top:4px;">${val}</div>
       <div style="font-size:12px;color:var(--mut);margin-top:4px;line-height:1.35;">${sub}</div>
     </div>`;
+
+  const catVisualCard = (icon, title, sub, ratio, pct, color, visualHtml) => `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.075);border-right:3px solid ${color};border-radius:12px;padding:10px 12px;">
+      <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
+        <span style="font-size:18px;flex:0 0 auto;">${icon}</span>
+        <div style="min-width:0;">
+          <div style="font-size:13.5px;font-weight:700;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${title}</div>
+          <div style="font-size:11px;color:var(--mut);display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:1px;">
+            ${ratio ? `<span class="ltr-num" style="color:${color};font-weight:600;">${ratio}</span>` : ''}
+            ${sub ? `<span>${sub}</span>` : ''}
+          </div>
+        </div>
+      </div>
+      <div style="flex:0 0 auto;">${visualHtml}</div>
+    </div>`;
+
+  const gePill = (label, valHtml, subHtml = '') => `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:7px 10px;">
+      <div style="min-width:0;">
+        <div style="font-size:12px;color:var(--mut);white-space:nowrap;">${label}</div>
+        ${subHtml ? `<div style="font-size:10.5px;color:var(--mut);opacity:.85;">${subHtml}</div>` : ''}
+      </div>
+      <div class="ltr-num" style="font-size:13px;font-weight:700;color:#f8fafc;white-space:nowrap;">${valHtml}</div>
+    </div>`;
+
+  const milestoneTile = (m) => `
+    <div style="background:radial-gradient(circle at 50% 0%,${m.color}1e,rgba(255,255,255,.025) 70%);border:1px solid ${m.color}33;border-radius:14px;padding:11px 10px 10px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;min-width:0;">
+      <div style="font-size:11px;color:var(--mut);white-space:nowrap;">${m.icon} ${m.kind}</div>
+      ${svgHalfArc(m.pct, m.color, 96, `${m.pct.toFixed(0)}%`, 8)}
+      <div class="ltr-num" style="font-size:13.5px;font-weight:700;color:#f8fafc;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;" title="${esc(m.title)}">${esc(m.title)}</div>
+      <div class="ltr-num" style="font-size:11px;color:var(--mut);">${esc(m.note)}</div>
+    </div>`;
+
+  const walletReady = nextUpCost > 0 && walletGE >= nextUpCost;
+  const walletRatio = nextUpCost > 0 ? walletGE / nextUpCost : 0;
 
   const showVirtueProminent = v.totalEoT > 0 || p.isVirt || p.isEnl || se >= 5e16;
   const virtueBlock = showVirtueProminent
@@ -1054,30 +1138,43 @@ export function renderTabProgress(plan, state) {
     </div>
 
     <div class="card">
-      <h3>פירוק לפי קטגוריה</h3>
-      <div class="prog-wrap"><div class="prog-head"><span>🏆 גביעי יהלום</span><b>${trophiesDone}/18 (${trophiesPct.toFixed(0)}%)</b></div>${colorBarHtml(trophiesPct, '#38bdf8')}</div>
-      <div class="prog-wrap"><div class="prog-head"><span>🥚 ביצים שנפתחו</span><b>${eggsUnlocked}/${EGG_ORDER.length} (${eggsPct.toFixed(0)}%, משקל ריאלי ${eggsWeightedPct.toFixed(0)}%)</b></div>${colorBarHtml(eggsPct, '#34d399')}</div>
-      <div class="prog-wrap"><div class="prog-head"><span>🚀 ספינות עד Henliner</span><b>${shipsUnlocked}/${shipKeys.length} (${shipsPct.toFixed(0)}%, משקל ריאלי ${shipsWeightedPct.toFixed(0)}%)</b></div>${colorBarHtml(shipsPct, '#818cf8')}</div>
-      <div class="prog-wrap"><div class="prog-head"><span>⭐ Colleggtibles (רמה 3+)</span><b>${colleggMaxed}/${colleggTotal} (${colleggPct.toFixed(0)}%)</b></div>${colorBarHtml(colleggPct, '#f472b6')}</div>
-      <div class="prog-wrap"><div class="prog-head"><span>👑 דרגת חקלאי: ${esc(curRole.name)}${nextRole ? ` → ${esc(nextRole.name)}` : ''}</span><b>${rolePct.toFixed(0)}%</b></div>${colorBarHtml(rolePct, '#fbbf24')}</div>
+      <h3 style="margin-bottom:10px;">פירוק לפי קטגוריה</h3>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${catVisualCard('🏆', 'גביעי יהלום', '', `${trophiesDone}/18`, trophiesPct, '#38bdf8', pipMatrixHtml(trophiesDone, 18, '#38bdf8', 'diamond', 6))}
+        ${catVisualCard('🥚', 'ביצים', `משקל ${eggsWeightedPct.toFixed(0)}%`, `${eggsUnlocked}/${EGG_ORDER.length}`, eggsPct, '#34d399', pipMatrixHtml(eggsUnlocked, EGG_ORDER.length, '#34d399', 'egg', 10))}
+        ${catVisualCard('🚀', 'ספינות', `משקל ${shipsWeightedPct.toFixed(0)}%`, `${shipsUnlocked}/${shipKeys.length}`, shipsPct, '#818cf8', staircaseHtml(shipsUnlocked, shipKeys.length, '#818cf8'))}
+        ${catVisualCard('⭐', 'Colleggtibles', 'רמה 3+', `${colleggMaxed}/${colleggTotal}`, colleggPct, '#f472b6', pipMatrixHtml(colleggMaxed, colleggTotal, '#f472b6', 'circle', 5))}
+        ${catVisualCard('👑', esc(curRole.name), nextRole ? `→ ${esc(nextRole.name)}` : 'מקסימום', '', rolePct, '#fbbf24', svgHalfArc(rolePct, '#fbbf24', 76, `${rolePct.toFixed(0)}%`, 7))}
+      </div>
     </div>
 
     <div class="card">
-      <h3>תקציב GE ומחקר אפיק <small>${gePct.toFixed(1)}% הושלם</small></h3>
-      <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
-        ${svgRing(gePct, '#f59e0b', 82, 8, `${gePct.toFixed(0)}%`, 'GE')}
-        <div style="flex:1;font-size:14px;line-height:1.65;">
-          <div>מחקר אפיק: <b>${fmt(epicSpentGE)} / ${fmt(epicTotalGE)} GE</b> (${epicPct.toFixed(1)}%, רמות ${eg.epicDoneLevels || 0}/${eg.epicTotalLevels || 0})</div>
-          <div>Hyperloop: <b>${eg.hasHyperloop ? '✅ נרכש (50K)' : '⏳ חסר (50K)'}</b></div>
-          <div>נשאר סה״כ: <b>${fmt(geTotalRem)} GE</b> (ללא Fuel Tank)</div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;">
+        <h3 style="margin:0;">תקציב GE ומחקר אפיק</h3>
+        <span class="ltr-num" style="font-size:12px;font-weight:700;color:#fbbf24;background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.35);border-radius:999px;padding:2px 8px;">${gePct.toFixed(1)}%</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;">
+        ${svgRing(gePct, '#f59e0b', 88, 8, `${gePct.toFixed(0)}%`, 'GE')}
+        <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;">
+          ${gePill('מחקר אפיק', `${fmt(epicSpentGE)} / ${fmt(epicTotalGE)}`, `רמות <span class="ltr-num">${eg.epicDoneLevels || 0}/${eg.epicTotalLevels || 0}</span>`)}
+          ${gePill('Hyperloop', eg.hasHyperloop ? '<span style="color:#34d399;">✅ נרכש</span>' : '<span style="color:#fbbf24;">⏳ 50K</span>')}
+          ${gePill('נשאר סה״כ', `${fmt(geTotalRem)} GE`)}
         </div>
       </div>
-      ${nextUpCost > 0 ? `<div class="prog-wrap"><div class="prog-head"><span>בארנק מול השדרוג הבא</span><b>${fmt(walletGE)} / ${fmt(nextUpCost)} GE</b></div>${colorBarHtml(walletPct, '#f59e0b')}</div>` : ''}
+      <div style="font-size:11px;color:var(--mut);margin-top:8px;opacity:.85;">* לא כולל שדרוגי Fuel Tank (לפי Standard Permit)</div>
+      ${nextUpCost > 0 ? `
+        <div style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;background:${walletReady ? 'rgba(52,211,153,.09)' : 'rgba(245,158,11,.08)'};border:1px solid ${walletReady ? 'rgba(52,211,153,.3)' : 'rgba(245,158,11,.25)'};border-radius:12px;padding:9px 12px;">
+          <div>
+            <div style="font-size:12.5px;font-weight:700;color:${walletReady ? '#6ee7b7' : '#fde68a'};">${walletReady ? '✅ מוכן לשדרוג הבא' : '⏳ צובר לשדרוג הבא'}</div>
+            <div class="ltr-num" style="font-size:11.5px;color:var(--mut);margin-top:2px;">${fmt(walletGE)} / ${fmt(nextUpCost)} GE</div>
+          </div>
+          <div class="ltr-num" style="font-size:13px;font-weight:700;color:${walletReady ? '#34d399' : '#fbbf24'};background:${walletReady ? 'rgba(52,211,153,.16)' : 'rgba(245,158,11,.16)'};border-radius:999px;padding:4px 10px;white-space:nowrap;">${walletReady ? `${walletRatio.toFixed(1)}× כיסוי` : `חסר ${fmt(nextUpCost - walletGE)}`}</div>
+        </div>` : ''}
     </div>
 
     <div class="card">
-      <h3>אבני הדרך הקרובות</h3>
-      ${milestones.length ? milestones.map(m => `<div class="prog-wrap"><div class="prog-head"><span>${esc(m.title)}</span><b>${esc(m.note)}</b></div>${colorBarHtml(m.pct, m.color)}</div>`).join('') : '<div class="sub">כל אבני הדרך הראשיות הושלמו.</div>'}
+      <h3 style="margin-bottom:10px;">אבני הדרך הקרובות</h3>
+      ${milestones.length ? `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">${milestones.map(milestoneTile).join('')}</div>` : '<div class="sub">כל אבני הדרך הראשיות הושלמו.</div>'}
     </div>
 
     ${virtueBlock}
