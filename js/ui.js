@@ -1711,6 +1711,22 @@ function renderAll(state) {
           void el.offsetWidth;
           el.classList.add('just-done');
           setTimeout(() => el.classList.remove('just-done'), 650);
+          // V2.129: auto-scroll to the next unchecked research so the user
+          // can keep tapping down the list without scrolling manually.
+          if (el.classList.contains('cr-item')) {
+            const rows = [...$('app').querySelectorAll('.cr-item[data-rkey]')];
+            const idx = rows.indexOf(el);
+            const next = rows.slice(idx + 1).find(r => r.getAttribute('aria-checked') !== 'true')
+              || rows.find(r => r.getAttribute('aria-checked') !== 'true');
+            if (next) {
+              const det = next.closest('details');
+              if (det && !det.open) det.open = true;
+              setTimeout(() => {
+                next.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                next.focus({ preventScroll: true });
+              }, 350);
+            }
+          }
         }
       }
     });
