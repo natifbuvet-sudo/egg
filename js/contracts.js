@@ -1,4 +1,4 @@
-import { EGG_NAMES, HAB_NAMES, HAB_BASE, HAB_BASE_PRICES, VEHICLE_NAMES, VEHICLE_BASE_PRICES, COLLEGG_FALLBACK, normColleggId, fmt } from './constants.js';
+import { EGG_NAMES, HAB_NAMES, HAB_BASE, HAB_BASE_PRICES, VEHICLE_NAMES, VEHICLE_BASE_PRICES, getVehicleCopyBasePrice, COLLEGG_FALLBACK, normColleggId, fmt } from './constants.js';
 import { lvMap, calcFarmPhysics, getActiveBoostsWithLiveRemaining } from './farmMath.js';
 import { planCommonResearch, planInfrastructure, findTrivialInfraAlerts, getMinNextResearchWait, hasFastResearch } from './research.js';
 
@@ -179,11 +179,8 @@ function getHabUnitCost(habs, tier, disc) {
 }
 
 function getVehUnitCost(vehs, tier, disc) {
-  const base = VEHICLE_BASE_PRICES?.[tier];
-  if (base === undefined) return Infinity;
   const owned = vehs.filter(v => v === tier).length;
-  // Copy 1 matches Wiki exactly; subsequent copies scale ~2.2x per copy as conservative guard
-  return base * Math.pow(2.2, Math.min(16, owned)) * disc;
+  return getVehicleCopyBasePrice(tier, owned) * disc;
 }
 
 function getBestIncomePerSec(cPhys) {

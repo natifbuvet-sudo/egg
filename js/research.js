@@ -1,4 +1,4 @@
-import { HAB_NAMES, HAB_BASE_PRICES, VEHICLE_NAMES, VEHICLE_BASE_PRICES, fmt } from './constants.js';
+import { HAB_NAMES, HAB_BASE_PRICES, VEHICLE_NAMES, VEHICLE_BASE_PRICES, getVehicleCopyBasePrice, fmt } from './constants.js';
 import { lvMap } from './farmMath.js';
 
 const TIER_THRESHOLDS = [0, 30, 80, 160, 280, 400, 520, 650, 800, 980, 1185, 1390, 1655];
@@ -646,12 +646,8 @@ export function findTrivialInfraAlerts(farm, phys, backup, elv = {}, maxIncomeSe
     const maxVehTier = backup?.game?.hyperloopStation ? (VEHICLE_NAMES.length - 1) : (VEHICLE_NAMES.length - 2);
     const vehDisc = (1 - 0.05 * Math.min(10, elv?.bust_unions || 0)) * (phys?.vehCostMods || 1);
     const vehUnitCost = (arr, tier) => {
-      const base = VEHICLE_BASE_PRICES?.[tier];
-      if (base === undefined) return Infinity;
       const owned = arr.filter(v => v === tier).length;
-      // V2.126: high-tier vehicle repeat copies jump faster than 2.2x on early curve steps (4x-7.8x on Wiki)
-      const growth = (tier >= 8) ? 3.5 : 2.2;
-      return base * Math.pow(growth, Math.min(16, owned)) * vehDisc;
+      return getVehicleCopyBasePrice(tier, owned) * vehDisc;
     };
     const simVehs = farm.vehicles.filter(v => v >= 0);
     let remSlots = Math.max(0, Number(phys?.unusedVehSlots || 0));

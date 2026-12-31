@@ -1,7 +1,7 @@
 import {
   EGG_ORDER, EGG_NAMES, EGG_BASE_VAL, EGG_FV_COEFF,
   EGG_DISCOVER_FV, EGG_UPGRADE_FV, VIRTUE_KEYS,
-  HAB_BASE, VEH_BASE, VEHICLE_NAMES, VEHICLE_BASE_PRICES, COLLEGG_FALLBACK, normColleggId, fmt
+  HAB_BASE, VEH_BASE, VEHICLE_NAMES, VEHICLE_BASE_PRICES, getVehicleCopyBasePrice, COLLEGG_FALLBACK, normColleggId, fmt
 } from './constants.js';
 
 export const SHARED_CLARITY_VAL = { INFERIOR: 0.25, LESSER: 0.5, NORMAL: 1.0 };
@@ -91,10 +91,8 @@ export function calcBestVehicleOption(farm, physics, backup = {}, elv = {}) {
   }
   const effMult = (rawBaseSum > 0 && curShipCap > 0) ? (curShipCap / rawBaseSum) : 1;
   const unitCost = (tier, ownedArr) => {
-    const base = VEHICLE_BASE_PRICES?.[tier];
-    if (base === undefined) return Infinity;
     const owned = ownedArr.filter(v => v === tier).length;
-    return base * Math.pow(2.2, Math.min(16, owned)) * disc;
+    return getVehicleCopyBasePrice(tier, owned) * disc;
   };
   const targetCap = layMin * 1.15;
 
