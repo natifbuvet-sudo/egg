@@ -570,13 +570,13 @@ function _groupTrivialOps(ops, names, labels) {
   return `${parts.join(' + ')} (${fmt(totalCost)})`;
 }
 
-export function findTrivialInfraAlerts(farm, phys, backup, elv = {}, maxIncomeSec = 10) {
+export function findTrivialInfraAlerts(farm, phys, backup, elv = {}, maxIncomeSec = 1) {
   const out = [];
   const cash = Number(phys?.cash || 0);
-  // V2.124: use egg-only income (exclude drones/gifts/video) and cap at 5% of cash so trivial stays truly negligible
+  // V2.126: match research trivial budget (1s egg-only income, max 1% of cash) so total stays truly negligible
   const incPerSec = Math.max(Number(phys?.eggActivePerSec || 0), Number(phys?.idleIncomePerSec || 0), 0);
   if (!farm || !phys || !isFinite(cash) || cash <= 0 || !isFinite(incPerSec) || incPerSec <= 0 || maxIncomeSec <= 0) return out;
-  const budgetCap = Math.min(cash * 0.05, incPerSec * maxIncomeSec);
+  const budgetCap = Math.min(cash * 0.01, incPerSec * maxIncomeSec);
   const capLabel = `<${Math.round(maxIncomeSec)} שנ׳ הכנסה`;
 
   // 1) Habs (skip if already near full — urgent hab alert handles that)
@@ -649,7 +649,9 @@ export function findTrivialInfraAlerts(farm, phys, backup, elv = {}, maxIncomeSe
       const base = VEHICLE_BASE_PRICES?.[tier];
       if (base === undefined) return Infinity;
       const owned = arr.filter(v => v === tier).length;
-      return base * Math.pow(2.2, Math.min(16, owned)) * vehDisc;
+      // V2.126: high-tier vehicle repeat copies jump faster than 2.2x on early curve steps (4x-7.8x on Wiki)
+      const growth = (tier >= 8) ? 3.5 : 2.2;
+      return base * Math.pow(growth, Math.min(16, owned)) * vehDisc;
     };
     const simVehs = farm.vehicles.filter(v => v >= 0);
     let remSlots = Math.max(0, Number(phys?.unusedVehSlots || 0));
