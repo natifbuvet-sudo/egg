@@ -1,4 +1,4 @@
-import { HAB_NAMES, HAB_BASE_PRICES, VEHICLE_NAMES, VEHICLE_BASE_PRICES, getVehicleCopyBasePrice, fmt } from './constants.js';
+import { HAB_NAMES, HAB_BASE_PRICES, getHabCopyBasePrice, VEHICLE_NAMES, VEHICLE_BASE_PRICES, getVehicleCopyBasePrice, fmt } from './constants.js';
 import { lvMap } from './farmMath.js';
 
 const TIER_THRESHOLDS = [0, 30, 80, 160, 280, 400, 520, 650, 800, 980, 1185, 1390, 1655];
@@ -582,11 +582,10 @@ export function findTrivialInfraAlerts(farm, phys, backup, elv = {}, maxIncomeSe
   // 1) Habs (skip if already near full — urgent hab alert handles that)
   if ((phys.habPct || 0) < 78 && Array.isArray(farm.habs) && farm.habs.length) {
     const habDisc = (1 - 0.05 * Math.min(10, elv?.cheaper_contractors || 0)) * (phys?.habCostMods || 1);
+    const isVirt = Boolean(phys?.isVirtue);
     const habUnitCost = (arr, tier) => {
-      const row = HAB_BASE_PRICES?.[tier];
-      if (!row) return Infinity;
       const owned = arr.filter(t => t === tier).length;
-      return row[Math.min(3, owned)] * habDisc;
+      return getHabCopyBasePrice(tier, owned, isVirt) * habDisc;
     };
     const simHabs = [...farm.habs];
     let rem = budgetCap;
@@ -645,9 +644,10 @@ export function findTrivialInfraAlerts(farm, phys, backup, elv = {}, maxIncomeSe
   if (!phys.shipBottleneck && (phys.rawShipUtilPct || 0) < 85 && Array.isArray(farm.vehicles)) {
     const maxVehTier = backup?.game?.hyperloopStation ? (VEHICLE_NAMES.length - 1) : (VEHICLE_NAMES.length - 2);
     const vehDisc = (1 - 0.05 * Math.min(10, elv?.bust_unions || 0)) * (phys?.vehCostMods || 1);
+    const isVirt = Boolean(phys?.isVirtue);
     const vehUnitCost = (arr, tier) => {
       const owned = arr.filter(v => v === tier).length;
-      return getVehicleCopyBasePrice(tier, owned) * vehDisc;
+      return getVehicleCopyBasePrice(tier, owned, isVirt) * vehDisc;
     };
     const simVehs = farm.vehicles.filter(v => v >= 0);
     let remSlots = Math.max(0, Number(phys?.unusedVehSlots || 0));

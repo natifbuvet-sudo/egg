@@ -90,9 +90,10 @@ export function calcBestVehicleOption(farm, physics, backup = {}, elv = {}) {
     if (v >= 0 && v < VEH_BASE.length) rawBaseSum += VEH_BASE[v] * (v === 11 ? 5 : 1);
   }
   const effMult = (rawBaseSum > 0 && curShipCap > 0) ? (curShipCap / rawBaseSum) : 1;
+  const isVirt = Boolean(physics?.isVirtue);
   const unitCost = (tier, ownedArr) => {
     const owned = ownedArr.filter(v => v === tier).length;
-    return getVehicleCopyBasePrice(tier, owned) * disc;
+    return getVehicleCopyBasePrice(tier, owned, isVirt) * disc;
   };
   const targetCap = layMin * 1.15;
 
@@ -818,9 +819,11 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   const nextEggPct = reqUpgradeFV > 0 ? Math.min(100, (farmValue / reqUpgradeFV) * 100) : 100;
 
   const evVehMult = Math.max(0.05, 1 - Math.min(0.95, Number(events?.vehicleSaleDiscount || 0)));
+  const evHabMult = Math.max(0.05, 1 - Math.min(0.95, Number(events?.habSaleDiscount || 0)));
   const effVehCostMods = cm.vehCost * cMods.vehCost * evVehMult;
+  const effHabCostMods = cm.habCost * cMods.habCost * evHabMult;
   const vehPlan = (!isContract || unusedVehSlots > 0 || shipBottleneck || rawShipUtilPct >= 75)
-    ? calcBestVehicleOption(farm, { cash: farmCash(farm), vehCostMods: effVehCostMods, shipCapPerMin: totalShipCap, layRatePerMin, unusedVehSlots }, backup, elv)
+    ? calcBestVehicleOption(farm, { cash: farmCash(farm), vehCostMods: effVehCostMods, shipCapPerMin: totalShipCap, layRatePerMin, unusedVehSlots, isVirtue: isVirt }, backup, elv)
     : null;
 
   return {
@@ -838,7 +841,8 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
     puzzleCubeMult: art.puzzleCubeMult,
     researchCostMods: cm.researchCost * cMods.researchCost,
     vehCostMods: effVehCostMods,
-    habCostMods: cm.habCost * cMods.habCost,
+    habCostMods: effHabCostMods,
+    isVirtue: isVirt,
     popSnapshot: pop,
     rawPop: pop,
     awayMins,

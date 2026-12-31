@@ -143,6 +143,7 @@ function parseServerEvents(rawEvents) {
     epicResearchDiscount: 0,
     craftingDiscount: 0,
     vehicleSaleDiscount: 0,
+    habSaleDiscount: 0,
     droneMultiplier: 1,
     missionCapacityMultiplier: 1,
     earningsMultiplier: 1,
@@ -194,6 +195,13 @@ function parseServerEvents(rawEvents) {
       const lbl = `-${Math.round(vd * 100)}% רכבים`;
       parsed.extraLabels.push(lbl);
       parsed.extraItems.push({ kind: 'vehicle-sale', label: lbl, endMs });
+    } else if (t.includes('hab-sale') || t.includes('hab-cost') || t.includes('hen-house')) {
+      const hd = discVal || 0.80;
+      parsed.habSaleDiscount = Math.max(parsed.habSaleDiscount, hd);
+      setEnd('habSale');
+      const lbl = `-${Math.round(hd * 100)}% לולים`;
+      parsed.extraLabels.push(lbl);
+      parsed.extraItems.push({ kind: 'hab-sale', label: lbl, endMs });
     } else if (t.includes('boost-sale')) {
       const lbl = `-${Math.round((discVal || 0.2) * 100)}% בוסטים`;
       parsed.extraLabels.push(lbl);
