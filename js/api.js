@@ -30,25 +30,37 @@ export async function getProtoRoot() {
 
 export async function getResearches() {
   if (researchesCache) return researchesCache;
+  let staleCache = null;
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('egg_v2_researches_cache') : null;
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.data) && Date.now() - (parsed.ts || 0) < 3600 * 1000) {
-        researchesCache = parsed.data;
-        return researchesCache;
+      if (parsed && Array.isArray(parsed.data)) {
+        staleCache = parsed.data;
+        if (Date.now() - (parsed.ts || 0) < 3600 * 1000) {
+          researchesCache = parsed.data;
+          return researchesCache;
+        }
       }
     }
   } catch (_) {}
-  const res = await fetch(RESEARCHES_URL);
-  if (!res.ok) throw new Error(`שגיאה בטעינת researches.json (${res.status})`);
-  researchesCache = await res.json();
   try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('egg_v2_researches_cache', JSON.stringify({ ts: Date.now(), data: researchesCache }));
-    }
-  } catch (_) {}
-  return researchesCache;
+    const res = await fetch(RESEARCHES_URL);
+    if (!res.ok) throw new Error(`שגיאה בטעינת researches.json (${res.status})`);
+    const data = await res.json();
+    if (!Array.isArray(data)) throw new Error('researches.json: unexpected shape');
+    researchesCache = data;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('egg_v2_researches_cache', JSON.stringify({ ts: Date.now(), data: researchesCache }));
+      }
+    } catch (_) {}
+    return researchesCache;
+  } catch (_) {
+    // Degrade gracefully instead of killing the whole load: stale cache if
+    // we have one, otherwise an empty list (logic tolerates no researches).
+    return staleCache || [];
+  }
 }
 
 function bytesToBase64(bytes) {
@@ -121,10 +133,10 @@ export async function fetchBackup(eid) {
   });
   const b64 = bytesToBase64(Req.encode(msg).finish());
 
-  let r = await postProxy('/proxy', b64, true);
-  if (!r.ok) r = await postProxy('/proxy', b64, false);
-  const txt = await r.text();
-  if (!r.ok) throw new Error(`השרת של המשחק החזיר שגיאה (${r.status})`);
+  // Send once, URL-encoded. (A raw retry corrupts '+' in the base64 body.)
+  const r = await postProxy('/proxy', b64, true);
+  const txt = (await r.text()).trim();
+  if (!r.ok || !txt || txt.startsWith('<')) throw new Error(`השרת של המשחק החזיר שגיאה (${r.status})`);
 
   const decoded = Res.toObject(Res.decode(base64ToBytes(txt)), {
     longs: Number,
@@ -151,6 +163,7 @@ function parseServerEvents(rawEvents) {
     giftMultiplier: 1,
     extraLabels: [],
     extraItems: [],
+    unknownEvents: [],
     endTimes: {},
     rawTypes: []
   };
@@ -171,56 +184,73 @@ function parseServerEvents(rawEvents) {
     const setEnd = (k) => { if (endMs > 0) parsed.endTimes[k] = Math.max(parsed.endTimes[k] || 0, endMs); };
 
     const t = String(ev.type || '').toLowerCase().replace(/_/g, '-');
-    const m = Number(ev.multiplier || 1);
-    const discVal = m > 0 && m < 1 ? 1 - m : m > 1 && m < 100 ? m / 100 : 0;
+    // Do not invent multipliers: if the server omits multiplier, keep the
+    // neutral default (1 / 0 discount, which all callers tolerate) and
+    // surface the event as unknown instead of guessing a value.
+    const hasMult = ev.multiplier !== undefined && ev.multiplier !== null && isFinite(Number(ev.multiplier)) && Number(ev.multiplier) > 0;
+    const m = hasMult ? Number(ev.multiplier) : null;
+    const discVal = m === null ? null : (m > 0 && m < 1 ? 1 - m : m > 1 && m < 100 ? m / 100 : null);
+    const multVal = (m !== null && m > 1) ? m : null;
+    const unknown = (kind, endKey) => {
+      if (endKey) setEnd(endKey);
+      const lbl = `${t} (מכפיל לא ידוע)`;
+      parsed.extraLabels.push(lbl);
+      parsed.extraItems.push({ kind, label: lbl, endMs, unknownMultiplier: true });
+      parsed.unknownEvents.push(t);
+    };
 
-    if (t.includes('prestige')) { parsed.prestigeMultiplier = Math.max(parsed.prestigeMultiplier, m > 1 ? m : 2.0); setEnd('prestige'); }
-    else if (t.includes('research') && !t.includes('epic')) { parsed.commonResearchDiscount = Math.max(parsed.commonResearchDiscount, discVal || 0.70); setEnd('commonResearch'); }
-    else if (t.includes('epic')) { parsed.epicResearchDiscount = Math.max(parsed.epicResearchDiscount, discVal || 0.35); setEnd('epicResearch'); }
-    else if (t.includes('craft')) { parsed.craftingDiscount = Math.max(parsed.craftingDiscount, discVal || 0.30); setEnd('crafting'); }
-    else if (t.includes('drone')) { parsed.droneMultiplier = Math.max(parsed.droneMultiplier, m > 1 ? m : 4.0); setEnd('drone'); }
-    else if (t.includes('capacity')) { parsed.missionCapacityMultiplier = Math.max(parsed.missionCapacityMultiplier, m > 1 ? m : 2.0); setEnd('missionCapacity'); }
+    if (t.includes('prestige')) { if (multVal) { parsed.prestigeMultiplier = Math.max(parsed.prestigeMultiplier, multVal); setEnd('prestige'); } else unknown('prestige', 'prestige'); }
+    else if (t.includes('research') && !t.includes('epic')) { if (discVal) { parsed.commonResearchDiscount = Math.max(parsed.commonResearchDiscount, discVal); setEnd('commonResearch'); } else unknown('common-research', 'commonResearch'); }
+    else if (t.includes('epic')) { if (discVal) { parsed.epicResearchDiscount = Math.max(parsed.epicResearchDiscount, discVal); setEnd('epicResearch'); } else unknown('epic-research', 'epicResearch'); }
+    else if (t.includes('craft')) { if (discVal) { parsed.craftingDiscount = Math.max(parsed.craftingDiscount, discVal); setEnd('crafting'); } else unknown('crafting', 'crafting'); }
+    else if (t.includes('drone')) { if (multVal) { parsed.droneMultiplier = Math.max(parsed.droneMultiplier, multVal); setEnd('drone'); } else unknown('drone', 'drone'); }
+    else if (t.includes('capacity')) { if (multVal) { parsed.missionCapacityMultiplier = Math.max(parsed.missionCapacityMultiplier, multVal); setEnd('missionCapacity'); } else unknown('mission-capacity', 'missionCapacity'); }
     else if (t.includes('duration') && !t.includes('boost')) {
-      const lbl = `-${Math.round((discVal || 0.5) * 100)}% זמן ספינות`;
-      parsed.extraLabels.push(lbl);
-      parsed.extraItems.push({ kind: 'ship-duration', label: lbl, endMs });
+      if (discVal) {
+        const lbl = `-${Math.round(discVal * 100)}% זמן ספינות`;
+        parsed.extraLabels.push(lbl);
+        parsed.extraItems.push({ kind: 'ship-duration', label: lbl, endMs });
+      } else unknown('ship-duration');
     } else if (t.includes('fuel')) {
-      const lbl = `${m}x תדלוק`;
-      parsed.extraLabels.push(lbl);
-      parsed.extraItems.push({ kind: 'fuel', label: lbl, endMs });
+      if (m !== null) {
+        const lbl = `${m}x תדלוק`;
+        parsed.extraLabels.push(lbl);
+        parsed.extraItems.push({ kind: 'fuel', label: lbl, endMs });
+      } else unknown('fuel');
     } else if (t.includes('vehicle-sale') || t.includes('vehicle-cost')) {
-      const vd = discVal || 0.75;
-      parsed.vehicleSaleDiscount = Math.max(parsed.vehicleSaleDiscount, vd);
-      setEnd('vehicleSale');
-      const lbl = `-${Math.round(vd * 100)}% רכבים`;
-      parsed.extraLabels.push(lbl);
-      parsed.extraItems.push({ kind: 'vehicle-sale', label: lbl, endMs });
+      if (discVal) {
+        parsed.vehicleSaleDiscount = Math.max(parsed.vehicleSaleDiscount, discVal);
+        setEnd('vehicleSale');
+        const lbl = `-${Math.round(discVal * 100)}% רכבים`;
+        parsed.extraLabels.push(lbl);
+        parsed.extraItems.push({ kind: 'vehicle-sale', label: lbl, endMs });
+      } else unknown('vehicle-sale', 'vehicleSale');
     } else if (t.includes('hab-sale') || t.includes('hab-cost') || t.includes('hen-house')) {
-      const hd = discVal || 0.80;
-      parsed.habSaleDiscount = Math.max(parsed.habSaleDiscount, hd);
-      setEnd('habSale');
-      const lbl = `-${Math.round(hd * 100)}% לולים`;
-      parsed.extraLabels.push(lbl);
-      parsed.extraItems.push({ kind: 'hab-sale', label: lbl, endMs });
+      if (discVal) {
+        parsed.habSaleDiscount = Math.max(parsed.habSaleDiscount, discVal);
+        setEnd('habSale');
+        const lbl = `-${Math.round(discVal * 100)}% לולים`;
+        parsed.extraLabels.push(lbl);
+        parsed.extraItems.push({ kind: 'hab-sale', label: lbl, endMs });
+      } else unknown('hab-sale', 'habSale');
     } else if (t.includes('boost-sale')) {
-      const lbl = `-${Math.round((discVal || 0.2) * 100)}% בוסטים`;
-      parsed.extraLabels.push(lbl);
-      parsed.extraItems.push({ kind: 'boost-sale', label: lbl, endMs });
+      if (discVal) {
+        const lbl = `-${Math.round(discVal * 100)}% בוסטים`;
+        parsed.extraLabels.push(lbl);
+        parsed.extraItems.push({ kind: 'boost-sale', label: lbl, endMs });
+      } else unknown('boost-sale');
     } else if (t.includes('boost-duration') || t.includes('boost-dur')) {
-      parsed.boostDurationMultiplier = Math.max(parsed.boostDurationMultiplier, m > 1 ? m : 2.0);
-      setEnd('boostDuration');
+      if (multVal) { parsed.boostDurationMultiplier = Math.max(parsed.boostDurationMultiplier, multVal); setEnd('boostDuration'); } else unknown('boost-duration', 'boostDuration');
     } else if (t.includes('earnings') || ((t.includes('cash') || /cash|earnings/i.test(ev.message || '')) && !t.includes('piggy'))) {
-      parsed.earningsMultiplier = Math.max(parsed.earningsMultiplier, m > 1 ? m : 2.0);
-      setEnd('earnings');
+      if (multVal) { parsed.earningsMultiplier = Math.max(parsed.earningsMultiplier, multVal); setEnd('earnings'); } else unknown('earnings', 'earnings');
     } else if (t.includes('gift') || /generous\s*gifts|random\s*gifts|video\s*gifts/i.test(ev.message || '')) {
-      parsed.giftMultiplier = Math.max(parsed.giftMultiplier, m > 1 ? m : 2.0);
-      setEnd('gift');
+      if (multVal) { parsed.giftMultiplier = Math.max(parsed.giftMultiplier, multVal); setEnd('gift'); } else unknown('gift', 'gift');
     } else if (t) {
-      const lbl = (m > 1 ? `${m}x ` : '') + t;
+      const lbl = (multVal ? `${multVal}x ` : '') + t;
       parsed.extraLabels.push(lbl);
       parsed.extraItems.push({ kind: t, label: lbl, endMs });
     }
-    if (t) parsed.rawTypes.push(`${t}:${m}`);
+    if (t) parsed.rawTypes.push(`${t}:${m === null ? '?' : m}`);
   }
   return parsed;
 }
@@ -256,8 +286,7 @@ export async function fetchPeriodicals(eid, backup = null) {
 
   for (const ep of endpoints) {
     try {
-      let r = await postProxy(ep, b64, true);
-      if (!r.ok) r = await postProxy(ep, b64, false);
+      const r = await postProxy(ep, b64, true);
       if (!r.ok) continue;
       const txt = (await r.text()).trim();
       if (!txt || txt.startsWith('<')) continue;
@@ -313,8 +342,7 @@ export async function fetchContractsArchive(eid) {
 
   for (const ep of endpoints) {
     try {
-      let r = await postProxy(ep, b64, true);
-      if (!r.ok) r = await postProxy(ep, b64, false);
+      const r = await postProxy(ep, b64, true);
       if (!r.ok) continue;
       const txt = (await r.text()).trim();
       if (!txt || txt.startsWith('<')) continue;
@@ -365,8 +393,7 @@ export async function fetchCoopStatusesWithMeta(eid, backup) {
     const b64 = bytesToBase64(Req.encode(msg).finish());
 
     try {
-      let r = await postProxy('/proxy?endpoint=ei/coop_status', b64, true);
-      if (!r.ok) r = await postProxy('/proxy?endpoint=ei/coop_status', b64, false);
+      const r = await postProxy('/proxy?endpoint=ei/coop_status', b64, true);
       if (!r.ok) {
         errors.push(`HTTP ${r.status} (${coop})`);
         return;

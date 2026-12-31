@@ -1,4 +1,4 @@
-import { EGG_ORDER, EGG_NAMES, EGG_DISCOVER_FV, EGG_UPGRADE_FV, HAB_NAMES, HAB_BASE_PRICES, VIRTUE_KEYS, fmt, fmtWait } from './constants.js';
+import { EGG_ORDER, EGG_NAMES, EGG_DISCOVER_FV, EGG_UPGRADE_FV, HAB_NAMES, HAB_BASE_PRICES, getHabCopyBasePrice, VIRTUE_KEYS, fmt, fmtWait } from './constants.js';
 import { lvMap, calcFarmPhysics, getActiveBoostsWithLiveRemaining } from './farmMath.js';
 import { planCommonResearch, planInfrastructure, findTrivialInfraAlerts, planEpicAndGE, hasFastResearch } from './research.js';
 import { analyzeArtifacts } from './artifacts.js';
@@ -188,7 +188,8 @@ function findCheapHabForFV(homeFarm, homePhys, eggProg, elv) {
     const curTier = Math.max(0, Math.floor(raw));
     if (curTier >= maxTier) continue;
     const nextTier = curTier + 1;
-    const baseCost = Number(HAB_BASE_PRICES[nextTier] || 0);
+    const ownedNextTier = habs.filter(t => Number(t) === nextTier).length;
+    const baseCost = Number(getHabCopyBasePrice(nextTier, ownedNextTier) || 0);
     if (baseCost <= 0) continue;
     const cost = baseCost * disc;
     if (cost <= cash * 0.5 && (!best || cost < best.cost)) {
@@ -222,11 +223,18 @@ function analyzePrestige(backup, homeFarm, homePhys, homeResPlan, eggProg, ships
 
   const unclaimedBaseSE = (homePhys.isEnl || homePhys.isVirt) ? 0 : Math.floor(rawUnclaimedBase);
   const seSource = rawUnclaimedBase > 0 ? 'backup' : 'estimate';
+  // Phoenix Feather multiplies SE collected at Prestige; use the best feather
+  // that would be equipped for the prestige set, else the equipped one.
+  const featherItem = (art?.setActivePrestige || []).find(x => x.rawName === 'PHOENIX_FEATHER');
+  const featherMult = Math.max(1, Number(featherItem?.featherMult || homePhys?.featherMult || 1));
   const unclaimedSE = (homePhys.isEnl || homePhys.isVirt)
     ? 0
-    : (rawUnclaimedBase > 0 ? Math.floor(rawUnclaimedBase * pMultEv) : estSE);
+    : Math.floor((rawUnclaimedBase > 0 ? rawUnclaimedBase * pMultEv : estSE) * featherMult);
   const totalAfter = curSE + unclaimedSE;
-  const gainPct = curSE > 0 ? (unclaimedSE / curSE) * 100 : 0;
+  const isFirstPrestige = curSE <= 0 && unclaimedSE > 0;
+  const gainPct = curSE > 0 ? (unclaimedSE / curSE) * 100 : (unclaimedSE > 0 ? 100 : 0);
+  // Decision gain: a first prestige (curSE=0) is an unbounded relative gain.
+  const decisionGainPct = isFirstPrestige ? Infinity : gainPct;
 
   // Milestones that unlock major EoT speedups immediately upon Prestige
   const unlocksPad = !homePhys.isVirt && curSE < 10000 && totalAfter >= 10000;
@@ -252,15 +260,20 @@ function analyzePrestige(backup, homeFarm, homePhys, homeResPlan, eggProg, ships
   const prestigeEvRemSec = (pMult > 1 && prestigeEndMs > 0) ? Math.max(0, (prestigeEndMs - Date.now()) / 1000) : null;
   const prestigeEvEndingSoon = prestigeEvRemSec !== null && prestigeEvRemSec > 0 && prestigeEvRemSec <= 45 * 60;
   const evEndingMinPct = pMult >= 3 ? 5 : 8;
-  const evEndingReady = prestigeEvEndingSoon && unclaimedSE > 0 && gainPct >= evEndingMinPct;
+  const evEndingReady = prestigeEvEndingSoon && unclaimedSE > 0 && decisionGainPct >= evEndingMinPct;
   const bigGainThreshold = pMult > 1 ? 25 : 35;
   const evBigReady = pMult > 1 && homePhys.estPopNow >= 1000 && !hasAffordable && eggProg.pct < 80 && (
-    (pMult >= 3 && gainPct >= 50) || (gainPct >= 40 && activeMinsToCheapest >= 3)
+    (pMult >= 3 && decisionGainPct >= 50) || (decisionGainPct >= 40 && activeMinsToCheapest >= 3)
   );
-  const bigGainReady = evBigReady || (homePhys.estPopNow >= 1000 && !hasAffordable && !withinReach && eggProg.pct < 88 && activeMinsToCheapest >= 8 && gainPct >= bigGainThreshold);
+  const bigGainReady = evBigReady || (homePhys.estPopNow >= 1000 && !hasAffordable && !withinReach && eggProg.pct < 88 && activeMinsToCheapest >= 8 && decisionGainPct >= bigGainThreshold);
 
   const isLate = homePhys.ebPercent >= 1e19;
   const minGainPct = isLate ? 10 : (curSE < 1000 ? 50 : (curSE < 1e6 ? 20 : 12));
+  // Absolute-gain condition: with no next research to wait for, a large SE
+  // gain alone justifies prestiging (previously hitTimeWall/bigGainReady
+  // both required a cheapestNext, so this state never recommended prestige).
+  const absoluteGainReady = homePhys.estPopNow >= 1000 && !hasAffordable && !cheapestNext
+    && unclaimedSE > 0 && decisionGainPct >= Math.max(minGainPct, 25);
 
   let status = 'push', title = 'המשך בריצה הנוכחית', reason = '';
   if (homePhys.isEnl || homePhys.isVirt) {
@@ -298,9 +311,9 @@ function analyzePrestige(backup, homeFarm, homePhys, homeResPlan, eggProg, ships
       title = `אוונט ×${pMult} מסתיים בעוד ~${fmtWait(prestigeEvRemSec / 60)} — בצע Prestige עכשיו (+${fmt(unclaimedSE)} SE • +${gainPct.toFixed(0)}%)`;
       reason = `נותר מעט זמן למכפיל ה-×${pMult} — עדיף לנעול רווח של +${gainPct.toFixed(0)}% עכשיו במקום להפסיד את האוונט.`;
     }
-  } else if ((hitTimeWall && gainPct >= minGainPct) || bigGainReady) {
+  } else if ((hitTimeWall && decisionGainPct >= minGainPct) || bigGainReady || absoluteGainReady) {
     status = 'ready';
-    title = evBigReady && !(hitTimeWall && gainPct >= minGainPct)
+    title = evBigReady && !(hitTimeWall && decisionGainPct >= minGainPct)
       ? `אירוע ×${pMult} Prestige — בצע Prestige עכשיו (+${fmt(unclaimedSE)} SE • +${gainPct.toFixed(0)}%)`
       : `הגעת לקיר — בצע Prestige עכשיו (+${fmt(unclaimedSE)} SE • +${gainPct.toFixed(0)}%)`;
     reason = cheapestNext
@@ -320,7 +333,7 @@ function analyzePrestige(backup, homeFarm, homePhys, homeResPlan, eggProg, ships
   const blockingNext = cheapestNext && isFinite(activeMinsToCheapest)
     ? { name: cheapestNext.r.name, activeWaitMins: activeMinsToCheapest, cost: cheapestNext.cost }
     : null;
-  return { curSE, unclaimedSE, unclaimedBaseSE, seSource, totalAfter, gainPct, status, title, reason, unlocksNextShip, hitTimeWall, withinReach, evBigReady, evEndingReady, prestigeEvRemSec, prestigeEvEndingSoon, missedFuelEgg: eggProg.missedFuelEgg || null, blockingNext };
+  return { curSE, unclaimedSE, unclaimedBaseSE, seSource, featherMult, isFirstPrestige, absoluteGainReady, totalAfter, gainPct, status, title, reason, unlocksNextShip, hitTimeWall, withinReach, evBigReady, evEndingReady, prestigeEvRemSec, prestigeEvEndingSoon, missedFuelEgg: eggProg.missedFuelEgg || null, blockingNext };
 }
 
 function analyzeEndgameAndVirtue(backup, homePhys, art, collegg) {
@@ -388,7 +401,7 @@ function analyzeEndgameAndVirtue(backup, homePhys, art, collegg) {
 
 function planHomePrestigeBoosts(backup, homeFarm, homePhys, prestige, art, events, hasAffordable = false) {
   const g = backup.game || {};
-  const maxSlots = g.permitLevel === 1 ? 5 : 2;
+  const maxSlots = g.permitLevel >= 1 ? 5 : 2;
   const nowSec = Date.now() / 1000;
   const active = getActiveBoostsWithLiveRemaining(homeFarm, backup, nowSec)
     .map(ab => ({ ...getBoostInfo(ab.id), timeRemaining: ab.timeRemaining, endMs: ab.endMs }));
@@ -490,7 +503,7 @@ export function buildOptimalNextSteps(state, manualOpts = {}) {
   const epicGE = planEpicAndGE(b, state.researches, homePhys, events, {
     curSE: Number(g.soulEggsD || g.soulEggs || 0),
     shipIdx: Math.max(0, SHIP_ORDER.indexOf(ships.target)),
-    permitTier: g.permitLevel === 1 ? 3 : 1
+    permitTier: g.permitLevel >= 1 ? 3 : 1
   });
   const contracts = analyzeContracts(state, art, collegg, homePhys, manualOpts.contractOffline || {}, manualOpts.manualCustomEggs || {});
   const eggProg = analyzeEggProgression(b, homePhys, ships);

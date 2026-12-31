@@ -3,11 +3,32 @@ main = "worker.js"
 compatibility_date = "2026-01-01"
 
 [triggers]
+# Every minute keeps alerts minute-precise. That is 1,440 Worker requests/day,
+# far under the free-tier 100k/day. The quota burn was KV: list every run
+# (1,440/day vs a 1,000/day limit) and a put on every /schedule sync (1,000/day
+# write limit). worker.js now reads an index key instead of listing and skips
+# unchanged writes, so the 1-minute cron no longer needs slowing down.
 crons = ["* * * * *"]
 
 [[kv_namespaces]]
 binding = "PUSH_KV"
+# Replace with the real namespace ID before deploying from the repo:
+#   wrangler kv namespace list   (or Cloudflare dashboard > Workers > KV)
 id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
 
 [vars]
 VAPID_SUBJECT = "mailto:your-email@example.com"
+# Optional: pin CORS to the app's exact origin(s), comma-separated, e.g.
+# ALLOWED_ORIGIN = "https://egg-inc-v2.pages.dev"
+# When unset, worker.js reflects only https://*.pages.dev and localhost.
+ALLOWED_ORIGIN = ""
+
+# Secrets are NOT set here. Configure them with:
+#   wrangler secret put VAPID_PUBLIC_KEY
+#   wrangler secret put VAPID_PRIVATE_JWK
+#   wrangler secret put PUSH_SECRET
+# or in the dashboard: Workers & Pages > egg-inc-v2-push > Settings >
+# Variables and Secrets. PUSH_SECRET is optional but recommended: once set,
+# POST /schedule requires the "x-push-secret" header with the same value, so
+# set the matching value in the app settings at the same time. Until it is
+# set, /schedule stays open (with a log warning) and nothing breaks.

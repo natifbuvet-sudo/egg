@@ -1,4 +1,4 @@
-import { loadAccountState } from './api.js';
+import { loadAccountState, normalizeEid } from './api.js';
 import { fmt, COLLEGG_FALLBACK, EGG_ORDER, SHIP_NAMES } from './constants.js';
 import { computeColleggtibles, getManualContractMods } from './farmMath.js';
 import { planInfrastructure } from './research.js';
@@ -13,6 +13,13 @@ function esc(s) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 }
+
+// Safe localStorage writes: private mode / full quota must never break the UI flow.
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (_) {} }
+function lsRemove(k) { try { localStorage.removeItem(k); } catch (_) {} }
+function lsGet(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }
+// EID format: "EI" + digits (optionally pasted with the mk2! prefix, stripped by normalizeEid).
+function isValidEid(raw) { return /^EI\d{8,20}$/.test(normalizeEid(raw)); }
 
 function hrs(sec) {
   const s = Math.max(0, Number(sec) || 0);
@@ -216,7 +223,7 @@ function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמ
       : (r.tier ? `<small>דרג</small><b class="ltr-num">T${r.tier}</b>` : '<b>🧪</b>');
     const isTopWait = isWait && roiIdx === 0 && !done;
     return `
-      <div class="cr-item${isWait ? ' wait' : ''}${isTopWait ? ' top' : ''}${done ? ' done' : ''}" style="--c:${c.tc};${isTopWait ? 'border-style:solid;border-color:rgba(251,191,36,.38);background:linear-gradient(90deg,rgba(255,255,255,.025),rgba(251,191,36,.06));' : ''}" data-rkey="${esc(key)}">
+      <div class="cr-item${isWait ? ' wait' : ''}${isTopWait ? ' top' : ''}${done ? ' done' : ''}" style="--c:${c.tc};${isTopWait ? 'border-style:solid;border-color:rgba(251,191,36,.38);background:linear-gradient(90deg,rgba(255,255,255,.025),rgba(251,191,36,.06));' : ''}" data-rkey="${esc(key)}" role="checkbox" tabindex="0" aria-checked="${done ? 'true' : 'false'}" aria-label="${esc(r.name || 'מחקר')} ${item.from} עד ${item.to}, סמן כנקנה">
         <div class="cr-tile" style="--tb:${c.tb};--td:${c.td};--tc:${c.tc};--tg:${isWait ? 'transparent' : c.tb};">${tileInner}</div>
         <div class="cr-body">
           <div class="cr-name">
@@ -270,7 +277,7 @@ function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמ
       <div class="cr-wallet">${availCash > 0 ? `מזומן <b class="ltr-num">${fmt(cashLeftNow)}</b>` : 'מחקרים לקנייה'}</div>
       <div class="rm-stats">
         <span class="rm-chip ltr-num">${totalChecked}/${totalItems} בוצעו</span>
-        ${totalChecked > 0 ? `<button type="button" class="rm-reset" data-rreset="${esc(scope)}">↺ איפוס</button>` : (buyMeta.length ? '<span style="font-size:.65rem;color:var(--mut);">סדר מלמעלה למטה במעבדה</span>' : '')}
+        ${totalChecked > 0 ? `<button type="button" class="rm-reset" data-rreset="${esc(scope)}">↺ איפוס</button>` : (buyMeta.length ? '<span style="font-size:.72rem;color:var(--mut);">סדר מלמעלה למטה במעבדה</span>' : '')}
       </div>
     </div>`;
 
@@ -283,7 +290,7 @@ function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמ
     const hidden = buyMeta.slice(limit);
     listParts += visible.map(m => renderCard(m.item, m.key, m.done, false)).join('');
     if (hidden.length > 0) {
-      listParts += `<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--acc);font-size:.79rem;font-weight:700;">הצג עוד ${hidden.length} מחקרים זמינים</summary><div class="cr-list" style="margin-top:6px;">${hidden.map(m => renderCard(m.item, m.key, m.done, false)).join('')}</div></details>`;
+      listParts += `<details data-key="research-more:${esc(scope)}" style="margin-top:4px"><summary style="cursor:pointer;color:var(--acc);font-size:.79rem;font-weight:700;">הצג עוד ${hidden.length} מחקרים זמינים</summary><div class="cr-list" style="margin-top:6px;">${hidden.map(m => renderCard(m.item, m.key, m.done, false)).join('')}</div></details>`;
     }
     if (checkedBuy === buyMeta.length) {
       listParts += '<div class="rm-all-done">✅ כל המחקרים הזמינים סומנו! ממשיכים ליעד הבא.</div>';
@@ -352,7 +359,7 @@ function setContractOffline(cid, val) {
   try {
     const m = getContractOfflineMap();
     m[cid] = !!val;
-    localStorage.setItem('egg_v2_contract_offline', JSON.stringify(m));
+    lsSet('egg_v2_contract_offline', JSON.stringify(m));
   } catch (_) {}
 }
 
@@ -360,7 +367,7 @@ function setAllContractsOffline(cids) {
   try {
     const m = {};
     for (const cid of cids) { if (cid) m[cid] = true; }
-    localStorage.setItem('egg_v2_contract_offline', JSON.stringify(m));
+    lsSet('egg_v2_contract_offline', JSON.stringify(m));
   } catch (_) {}
 }
 
@@ -403,7 +410,7 @@ function markNotified(k) {
   notifiedKeys.add(k);
   try {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(NOTIF_KEYS_STORAGE, JSON.stringify([...notifiedKeys].slice(-100)));
+      lsSet(NOTIF_KEYS_STORAGE, JSON.stringify([...notifiedKeys].slice(-100)));
     }
   } catch (_) {}
 }
@@ -433,7 +440,7 @@ export function renderTabHome(plan, state) {
   const restVisible = rest.slice(0, 3);
   const restHidden = rest.slice(3);
   const restHtml = restVisible.length
-    ? `<ol class="step-list">${restVisible.map((a, i) => stepLi(a, i)).join('')}</ol>${restHidden.length ? `<details style="margin-bottom:9px"><summary style="cursor:pointer; color:var(--mut); font-size:.79rem;">הצג עוד ${restHidden.length} שלבים בתור</summary><ol class="step-list" style="margin-top:6px">${restHidden.map((a, i) => stepLi(a, i + 3)).join('')}</ol></details>` : ''}`
+    ? `<ol class="step-list">${restVisible.map((a, i) => stepLi(a, i)).join('')}</ol>${restHidden.length ? `<details data-key="home-steps" style="margin-bottom:9px"><summary style="cursor:pointer; color:var(--mut); font-size:.79rem;">הצג עוד ${restHidden.length} שלבים בתור</summary><ol class="step-list" style="margin-top:6px">${restHidden.map((a, i) => stepLi(a, i + 3)).join('')}</ol></details>` : ''}`
     : '';
 
   const pb = plan.prestigeBoosts;
@@ -681,7 +688,7 @@ export function renderTabContracts(plan) {
               ${artBlock}
               ${cInfraHtml}
               ${cResHtml}
-              <details style="margin-top:6px">
+              <details data-key="contract-adv:${esc(c.id)}" style="margin-top:6px">
                 <summary style="cursor:pointer; color:var(--mut); font-size:.75rem;">הגדרות מתקדמות לחוזה</summary>
                 <div class="sub" style="margin-top:4px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                   <span>מודיפייר משלוח ידני:</span>
@@ -863,7 +870,7 @@ export function renderTabShipsArt(plan) {
       </div>
     </div>
 
-    <details class="card" style="padding:9px 12px;">
+    <details class="card" data-key="ships-artifacts" style="padding:9px 12px;">
       <summary style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
         <span>סטים, ארטיפקטים ואבנים</span>
         ${artStatusPill}
@@ -912,7 +919,7 @@ function recordProgressSnapshot(se, pe, eb, trophies, epicPct) {
     if (changed) {
       list.push(snap);
       const trimmed = list.slice(-40);
-      localStorage.setItem(PROG_HIST_KEY, JSON.stringify(trimmed));
+      lsSet(PROG_HIST_KEY, JSON.stringify(trimmed));
       return trimmed;
     }
     return list;
@@ -1405,7 +1412,7 @@ export function renderTabEconomy(plan, state) {
         const maxLv = Number(item.r?.levels || 0);
         const isMax = maxLv > 0 && item.to >= maxLv;
         return `
-          <div class="ep-item${done ? ' done' : ''}" data-rkey="${esc(key)}">
+          <div class="ep-item${done ? ' done' : ''}" data-rkey="${esc(key)}" role="checkbox" tabindex="0" aria-checked="${done ? 'true' : 'false'}" aria-label="${esc(item.r?.name || 'Epic')} ${item.from} עד ${item.to}, סמן כנקנה">
             <div class="ep-icon" style="--ic-bg:${meta.c}22;--ic-bd:${meta.c}5c;">${done ? '✓' : meta.ic}</div>
             <div class="ep-body">
               <div class="ep-name"><span class="ep-name-txt">${esc(item.r?.name || '')}</span><span class="ep-jump ltr-num">${item.from} → ${isMax ? 'MAX' : item.to}</span>${isMax ? '<span class="rm-max">MAX</span>' : ''}</div>
@@ -1487,7 +1494,7 @@ export function renderTabEconomy(plan, state) {
       ${plan.prestigeStrategy ? `<div class="sub" style="margin-top:4px">שיטת Prestige נוכחית: <b>${esc(plan.prestigeStrategy.label)}</b></div>` : ''}
     </div>
 
-    <details class="card" style="padding:9px 12px;">
+    <details class="card" data-key="colleggtibles" style="padding:9px 12px;">
       <summary style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
         <span>Colleggtibles <small class="sub" style="margin:0;">(לחץ לעריכה ידנית)</small></span>
         <span style="display:inline-flex; flex-wrap:wrap; gap:3px;">${activeColPills}</span>
@@ -1508,7 +1515,11 @@ function captureFocusKey() {
   if (ae.dataset?.cid && ae.classList.contains('hide-replay')) return { type: 'hide', val: ae.dataset.cid };
   if (ae.classList.contains('btn-home-offline')) return { type: 'offline', val: '1' };
   if (ae.dataset?.cid && ae.classList.contains('btn-contract-offline')) return { type: 'coff', val: ae.dataset.cid };
-  if (ae.tagName === 'SUMMARY') return { type: 'summary', val: ae.textContent?.trim() || '' };
+  if (ae.dataset?.rkey) return { type: 'rkey', val: ae.dataset.rkey };
+  if (ae.tagName === 'SUMMARY') {
+    const dk = ae.closest('details')?.dataset?.key;
+    return dk ? { type: 'summary', val: dk } : { type: 'summary-text', val: ae.textContent?.trim() || '' };
+  }
   if (ae.dataset?.colid) return { type: 'col', val: ae.dataset.colid };
   if (ae.dataset?.cid && ae.dataset?.dim) return { type: 'cmod', val: `${ae.dataset.cid}|${ae.dataset.dim}` };
   return null;
@@ -1528,7 +1539,11 @@ function restoreFocusKey(fk) {
   else if (fk.type === 'cmod') {
     const [cid, dim] = fk.val.split('|');
     target = appEl.querySelector(`.cmod-sel[data-cid="${CSS.escape(cid)}"][data-dim="${CSS.escape(dim)}"]`);
+  } else if (fk.type === 'rkey') {
+    target = appEl.querySelector(`[data-rkey="${CSS.escape(fk.val)}"]`);
   } else if (fk.type === 'summary') {
+    target = appEl.querySelector(`details[data-key="${CSS.escape(fk.val)}"] > summary`);
+  } else if (fk.type === 'summary-text') {
     for (const s of appEl.querySelectorAll('summary')) {
       if ((s.textContent?.trim() || '') === fk.val) { target = s; break; }
     }
@@ -1543,7 +1558,7 @@ function renderAll(state) {
   const openDetailsKeys = new Set();
   if (typeof document !== 'undefined') {
     for (const d of document.querySelectorAll('#app details[open]')) {
-      const k = d.querySelector('summary')?.textContent?.trim();
+      const k = d.dataset?.key || d.querySelector('summary')?.textContent?.trim();
       if (k) openDetailsKeys.add(k);
     }
   }
@@ -1622,7 +1637,7 @@ function renderAll(state) {
   }
   if (openDetailsKeys.size && typeof document !== 'undefined') {
     for (const d of document.querySelectorAll('#app details')) {
-      const k = d.querySelector('summary')?.textContent?.trim();
+      const k = d.dataset?.key || d.querySelector('summary')?.textContent?.trim();
       if (k && openDetailsKeys.has(k)) d.open = true;
     }
   }
@@ -1678,6 +1693,9 @@ function renderAll(state) {
   }
 
   for (const row of $('app').querySelectorAll('[data-rkey]')) {
+    row.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); row.click(); }
+    });
     row.addEventListener('click', () => {
       const k = row.dataset.rkey;
       if (!k) return;
@@ -1736,7 +1754,7 @@ function renderAll(state) {
       let arr = [];
       try { arr = JSON.parse(localStorage.getItem('egg_v2_hidden_replays') || '[]') || []; } catch (_) {}
       if (!arr.includes(btn.dataset.cid)) arr.push(btn.dataset.cid);
-      localStorage.setItem('egg_v2_hidden_replays', JSON.stringify(arr));
+      lsSet('egg_v2_hidden_replays', JSON.stringify(arr));
       if (lastState) renderAll(lastState);
     };
   }
@@ -1752,7 +1770,7 @@ function renderAll(state) {
       else entry[dim] = val;
       if (Object.keys(entry).length) cur[cid] = entry;
       else delete cur[cid];
-      localStorage.setItem('egg_v2_cmods', JSON.stringify(cur));
+      lsSet('egg_v2_cmods', JSON.stringify(cur));
       if (lastState) renderAll(lastState);
     };
   }
@@ -1762,7 +1780,7 @@ function renderAll(state) {
       const cur = getManualCollegg();
       if (sel.value === '') delete cur[sel.dataset.colid];
       else cur[sel.dataset.colid] = Number(sel.value);
-      localStorage.setItem('egg_v2_collegg', JSON.stringify(cur));
+      lsSet('egg_v2_collegg', JSON.stringify(cur));
       if (lastState) renderAll(lastState);
     };
   }
@@ -1773,7 +1791,7 @@ function renderAll(state) {
       const cid = sel.dataset.cid;
       if (sel.value === '') delete cur[cid];
       else cur[cid] = sel.value;
-      localStorage.setItem('egg_v2_ceggs', JSON.stringify(cur));
+      lsSet('egg_v2_ceggs', JSON.stringify(cur));
       if (lastState) renderAll(lastState);
     };
   }
@@ -1811,6 +1829,20 @@ function renderAll(state) {
 let nextPollAt = 0;
 let pollTimer = null;
 let isBusy = false;
+let pollFailures = 0;
+const POLL_BASE_MS = 20000;
+const POLL_MAX_MS = 300000;
+// Success: back to the 20s cadence. Failure: exponential backoff (20s,40s,80s… cap 5min) with jitter.
+function scheduleNextPoll(ok) {
+  if (ok) {
+    pollFailures = 0;
+    nextPollAt = Date.now() + POLL_BASE_MS + Math.round(Math.random() * 2000);
+  } else {
+    pollFailures += 1;
+    const base = Math.min(POLL_MAX_MS, POLL_BASE_MS * Math.pow(2, pollFailures - 1));
+    nextPollAt = Date.now() + Math.round(base * (0.8 + Math.random() * 0.4));
+  }
+}
 
 function fmtAge(sec) {
   const s = Math.max(0, Math.floor(sec));
@@ -1908,6 +1940,11 @@ function ensureServiceWorker() {
 }
 
 async function syncBackgroundAlerts(plan) {
+  if (!getNotifEnabled()) {
+    // Notifications off: make sure no stale schedule remains for the SW to fire.
+    try { if (typeof caches !== 'undefined') { const c = await caches.open(SW_SCHED_CACHE); await c.delete(SW_SCHED_KEY); } } catch (_) {}
+    return;
+  }
   if (!plan || typeof caches === 'undefined') return;
   const alerts = [];
   const nowMs = Date.now();
@@ -2009,9 +2046,24 @@ async function syncBackgroundAlerts(plan) {
           }
         }
       }
-      const eid = ($('eid')?.value || localStorage.getItem('egg_v2_eid') || '').trim();
+      const eid = normalizeEid($('eid')?.value || lsGet('egg_v2_eid') || '');
       if (reg && eid) import('./push.js').then(m => m.syncPushAlerts?.(reg, eid, alerts)).catch(() => {});
     }
+  } catch (_) {}
+}
+
+// Turning notifications off must actually stop them: clear the worker schedule,
+ // unsubscribe this device's push subscription, and wipe the SW schedule cache.
+async function disableNotifications() {
+  setNotifEnabled(false);
+  syncNotifBtn();
+  try { if (typeof caches !== 'undefined') { const c = await caches.open(SW_SCHED_CACHE); await c.delete(SW_SCHED_KEY); } } catch (_) {}
+  try {
+    const reg = await ensureServiceWorker();
+    reg?.active?.postMessage({ type: 'NOTIF_OFF' });
+    const eid = normalizeEid($('eid')?.value || lsGet('egg_v2_eid') || '');
+    const m = await import('./push.js');
+    await m.disablePush?.(reg, eid);
   } catch (_) {}
 }
 
@@ -2333,13 +2385,22 @@ function hideAtomLoader() {
 }
 
 async function runLoad(silent = false) {
-  const eid = $('eid').value.trim();
+  const eid = normalizeEid($('eid').value);
   if (!eid || (silent && isBusy)) return;
+  if (!isValidEid(eid)) {
+    // Never overwrite a stored good EID with a typo.
+    if (!silent) $('app').innerHTML = '<div class="card err">ה-EID לא תקין (צריך להתחיל ב-EI ואחריו ספרות). ה-EID השמור לא שונה.</div>';
+    return;
+  }
+  if (typeof window !== 'undefined' && !window.protobuf) {
+    scheduleNextPoll(false);
+    ensurePollTimer();
+    if (!silent) $('app').innerHTML = '<div class="card err">טעינת ספריית protobufjs מה-CDN נכשלה, אז אי אפשר לפענח את הגיבוי. בדוק חיבור לאינטרנט / חסימת CDN ורענן.</div>';
+    return;
+  }
   const mySeq = ++requestSeq;
   isBusy = true;
   updateBackupBar();
-  localStorage.setItem('egg_v2_eid', eid);
-  localStorage.setItem('eid', eid);
   if (!silent) showAtomLoader();
   try {
     const nowMs = Date.now();
@@ -2349,11 +2410,15 @@ async function runLoad(silent = false) {
     if (silent && lastState?.coopStatuses && nowMs - lastCoopAt < 60 * 1000) opts.cachedCoopStatuses = lastState.coopStatuses;
     const state = await loadAccountState(eid, opts);
     if (mySeq !== requestSeq) return;
-    if (!opts.cachedPeriodicals) lastPeriodicalsAt = Date.now();
-    if (!opts.cachedArchive) lastArchiveAt = Date.now();
-    if (!opts.cachedCoopStatuses) lastCoopAt = Date.now();
+    // Persist the EID only after a successful load, and only cache timestamps
+    // for sources that actually succeeded (a failure must not suppress retries).
+    lsSet('egg_v2_eid', eid);
+    lsSet('eid', eid);
+    if (!opts.cachedPeriodicals && state.periodicals?.ok) lastPeriodicalsAt = Date.now();
+    if (!opts.cachedArchive && state.archive?.ok) lastArchiveAt = Date.now();
+    if (!opts.cachedCoopStatuses && !state.staleFlags?.coopStatuses) lastCoopAt = Date.now();
     stateLoadedAtMs = Date.now();
-    nextPollAt = Date.now() + 20000;
+    scheduleNextPoll(true);
     const fp = stateFingerprint(state);
     if (!silent || fp !== lastRenderFingerprint) {
       lastRenderFingerprint = fp;
@@ -2362,24 +2427,27 @@ async function runLoad(silent = false) {
       lastState = state;
     }
     updateLiveCountdowns();
-    if (!pollTimer) {
-      pollTimer = setInterval(() => {
-        if (document.hidden) return;
-        updateBackupBar();
-        updateLiveCountdowns();
-        const ae = document.activeElement;
-        const editing = ae && $('app')?.contains(ae) && /INPUT|SELECT/.test(ae.tagName);
-        if (!editing && nextPollAt && Date.now() >= nextPollAt) runLoad(true);
-      }, 1000);
-    }
   } catch (err) {
-    nextPollAt = Date.now() + 20000;
+    scheduleNextPoll(false);
     if (!silent) $('app').innerHTML = `<div class="card err">${esc(err.message)}</div>`;
   } finally {
     isBusy = false;
     if (!silent) hideAtomLoader();
+    ensurePollTimer();
     updateBackupBar();
   }
+}
+
+function ensurePollTimer() {
+  if (pollTimer) return;
+  pollTimer = setInterval(() => {
+    if (document.hidden) return;
+    updateBackupBar();
+    updateLiveCountdowns();
+    const ae = document.activeElement;
+    const editing = ae && $('app')?.contains(ae) && /INPUT|SELECT/.test(ae.tagName);
+    if (!editing && nextPollAt && Date.now() >= nextPollAt) runLoad(true);
+  }, 1000);
 }
 
 
@@ -2405,6 +2473,8 @@ function syncTvMode() {
   if (typeof document === 'undefined') return;
   const on = getTvMode();
   document.body.classList.toggle('tv-mode', on);
+  // Scale the root font so every rem-based card (incl. .cr-*/.ep-*/.rm-*/.ht-*) grows on TV.
+  document.documentElement.classList.toggle('tv-root', on);
   const btn = $('btn-tv');
   if (btn) {
     btn.classList.toggle('active', on);
@@ -2416,7 +2486,7 @@ function syncTvMode() {
 }
 
 function getNavFocusable() {
-  const selector = 'button, a[href], input, select, textarea, summary, [tabindex="0"]';
+  const selector = 'button, a[href], input, select, textarea, summary, [tabindex="0"], [role="checkbox"]';
   const els = [];
   for (const el of document.querySelectorAll(selector)) {
     if (el.disabled) continue;
@@ -2569,13 +2639,22 @@ function initRemoteNavigation() {
 }
 
 if (typeof document !== 'undefined') {
-  const hideEidBar = () => { if ($('eid-bar')) $('eid-bar').style.display = 'none'; };
+  const hideEidBar = () => {
+    if ($('eid-bar')) $('eid-bar').style.display = 'none';
+    if ($('settings-bar')) $('settings-bar').style.display = 'none';
+  };
   const toggleEidBar = () => {
     const bar = $('eid-bar');
     if (!bar) return;
     const open = bar.style.display === 'none';
     bar.style.display = open ? 'flex' : 'none';
-    if (open) $('eid')?.focus();
+    const setBar = $('settings-bar');
+    if (setBar) setBar.style.display = open ? 'flex' : 'none';
+    if (open) {
+      const sec = $('push-secret');
+      if (sec) sec.value = lsGet('egg_v2_push_secret') || '';
+      $('eid')?.focus();
+    }
   };
   syncTvMode();
   initRemoteNavigation();
@@ -2593,16 +2672,39 @@ if (typeof document !== 'undefined') {
   $('btn-notif')?.addEventListener('click', async () => {
     if (typeof Notification === 'undefined') return;
     if (getNotifEnabled() && Notification.permission === 'granted') {
-      setNotifEnabled(false);
-      syncNotifBtn();
+      await disableNotifications();
       return;
     }
     const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
     setNotifEnabled(perm === 'granted');
     syncNotifBtn();
-    if (perm === 'granted') { await ensureServiceWorker(); if (lastPlan) syncBackgroundAlerts(lastPlan); }
+    if (perm === 'granted') {
+      const reg = await ensureServiceWorker();
+      reg?.active?.postMessage({ type: 'NOTIF_ON' });
+      if (lastPlan) syncBackgroundAlerts(lastPlan);
+    }
   });
   $('btn-eid')?.addEventListener('click', toggleEidBar);
+  $('btn-forget-eid')?.addEventListener('click', async () => {
+    await disableNotifications();
+    lsRemove('egg_v2_eid');
+    lsRemove('eid');
+    if ($('eid')) $('eid').value = '';
+    nextPollAt = 0;
+    lastState = null;
+    lastPlan = null;
+    if ($('backup-bar')) $('backup-bar').style.display = 'none';
+    if ($('app')) $('app').innerHTML = '<div class="card">ה-EID נמחק מהמכשיר. הזן EID חדש כדי לטעון.</div>';
+    $('eid')?.focus();
+  });
+  $('btn-push-secret')?.addEventListener('click', async () => {
+    const v = ($('push-secret')?.value || '').trim();
+    if (v) lsSet('egg_v2_push_secret', v); else lsRemove('egg_v2_push_secret');
+    const btn = $('btn-push-secret');
+    if (btn) { const t = btn.textContent; btn.textContent = v ? 'נשמר ✓' : 'נמחק ✓'; setTimeout(() => { btn.textContent = t; }, 1500); }
+    // Re-sync with the new secret right away if notifications are on.
+    if (getNotifEnabled() && lastPlan) syncBackgroundAlerts(lastPlan);
+  });
   $('btn-ref')?.addEventListener('click', () => runLoad(false));
   $('btn-diag')?.addEventListener('click', async () => {
     const btn = $('btn-diag');
@@ -2630,10 +2732,12 @@ if (typeof document !== 'undefined') {
     const cleanQ = params.toString();
     history.replaceState(null, '', location.pathname + (cleanQ ? '?' + cleanQ : '') + location.hash);
   }
-  const saved = (urlEid || localStorage.getItem('egg_v2_eid') || localStorage.getItem('eid') || '').trim();
-  if (saved) {
+  const saved = normalizeEid(urlEid || lsGet('egg_v2_eid') || lsGet('eid') || '');
+  if (saved && isValidEid(saved)) {
     $('eid').value = saved;
     hideEidBar();
     runLoad(false);
+  } else if (saved) {
+    $('eid').value = saved;
   }
 }

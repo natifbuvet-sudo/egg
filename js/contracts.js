@@ -375,7 +375,7 @@ function describeVehUpgrade(cFarm, cPhys, backup, elv = {}, maxWaitMin = 60) {
 function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsOnly, csRaw, boostPool, homePhys) {
   const walletTokens = csRaw?.myBoostTokens ?? null;
   const g = backup.game || {};
-  const maxBoostSlots = g.permitLevel === 1 ? 5 : 2;
+  const maxBoostSlots = g.permitLevel >= 1 ? 5 : 2;
   const owned = [];
   for (const bo of g.boosts || []) {
     const bid = bo.boostId || bo.id || '';
@@ -384,8 +384,10 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
   }
   const pick = (cat, minP = 0, maxP = 1e9) => owned.filter(x => x.cat === cat && x.power >= minP && x.power <= maxP).sort((a, b) => b.power - a.power)[0] || null;
   const best10xFree = pick('tachyon', 1, 99);
-  const best100x = pick('tachyon', 100, 999);
-  const best1000x = pick('tachyon', 1000, 9999);
+  // Points-only (Points Replay / goals done): never recommend expensive
+  // 100x/1000x Tachyon or Soul Mirror; free 10x and passive progress only.
+  const best100x = pointsOnly ? null : pick('tachyon', 100, 999);
+  const best1000x = pointsOnly ? null : pick('tachyon', 1000, 9999);
   const bestBeacon10x = pick('beacon', 10, 49);
   const bestBeacon2x = pick('beacon', 2, 4);
   const pickSmallest = (cat, minP = 0, maxP = 1e9) => owned.filter(x => x.cat === cat && x.power >= minP && x.power <= maxP).sort((a, b) => a.power - b.power)[0] || null;
@@ -394,7 +396,7 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
   const maxOtherSP = csRaw?.maxOtherSoulPower ?? null;
   const mirrorMult = (maxOtherSP !== null && isFinite(mySP)) ? Math.pow(10, Math.max(0, maxOtherSP - mySP)) : 1;
   const canUseMirror = !!(c.coopIdentifier && csRaw && csRaw.memberCount > 1 && mirrorMult >= 5);
-  const mirrorPick = canUseMirror ? pickSmallest('mirror', 1, 10000) : null;
+  const mirrorPick = (canUseMirror && !pointsOnly) ? pickSmallest('mirror', 1, 10000) : null;
   const feedPick = pickSmallest('feed', 1, 50) || pickSmallest('feed', 1, 1000);
 
   const nowSec = Date.now() / 1000;
@@ -692,6 +694,10 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
   if (hasDili && hasTachCombo && stage !== 'ACTIVE_HATCHERY_BOOST' && !hasMirrorOrFeed && !detail.includes('Dilithium')) {
     detail += ' | 1. הרכב סט Dilithium והפעל בוסט → 2. החלף לסט ה-Tachyon וצא.';
   }
+  if (pointsOnly && stage !== 'ACTIVE_EARNINGS_BOOST' && stage !== 'ACTIVE_HATCHERY_BOOST') {
+    const note = 'חוזה נקודות בלבד (Points Replay) — לא משתמשים ב-Tachyon 100x/1000x או Soul Mirror.';
+    if (!detail.includes(note)) detail = detail ? `${detail} | ${note}` : note;
+  }
   return { stage, activeBoosts, combo, tokensNeeded, walletTokens: wTok, unclaimedTokens, tokenStatus, summary, detail };
 }
 
@@ -739,13 +745,18 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
 
     if (cFarm && !waitingCoop) {
       const manualCeId = normColleggId(manualCustomEggs?.[cid] || '');
+      const myEBForMirror = Math.max(1, Number(homePhys?.ebPercent || 100) / 100);
+      const mySPForMirror = csRaw?.mySoulPower ?? Math.log10(myEBForMirror);
+      const activeMirrorMult = (csRaw?.maxOtherSoulPower != null && isFinite(mySPForMirror))
+        ? Math.pow(10, Math.max(0, csRaw.maxOtherSoulPower - mySPForMirror)) : 1;
       cPhys = calcFarmPhysics(b, cFarm, fIdx, state.researches, collegg, events, {
         localContract: c,
         customEggs,
         serverContracts,
         manualCustomEggId: manualCeId,
         teamLayBuffPct: csRaw?.teamLayBuffPct || 0,
-        teamEarnBuffPct: csRaw?.teamEarnBuffPct || 0
+        teamEarnBuffPct: csRaw?.teamEarnBuffPct || 0,
+        activeMirrorMult
       });
       cResPlan = planCommonResearch(state.researches, cFarm, elv, cPhys, events, { keepOneWD: cPhys.habPct < 95 });
       cInfra = [...planInfrastructure(cPhys), ...findTrivialInfraAlerts(cFarm, cPhys, b, elv, 1)];
@@ -775,6 +786,7 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
         eggBasePerSec: cPhys.eggActiveBasePerSec || 0,
         droneBasePerSec: cPhys.droneCashBasePerSec || 0,
         isEarnBoost,
+        pointsOnly,
         habPct: cPhys.habPct || 0
       }) : [];
       const eqSig = equipped.map(x => `${x.rawName}:${x.score}`).sort().join('|');
@@ -850,14 +862,16 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
       const othersRateEarly = myReportedRate !== null
         ? Math.max(0, reportedRate - myReportedRate)
         : Math.max(0, reportedRate - myLiveRate);
-      // Teammate productionParams.ihr is online IHR before Internal Hatchery Calm (up to 3x offline).
+      // Teammate productionParams.ihr is online IHR before Internal Hatchery
+      // Calm (max 3x offline at Calm lvl 20, but teammate level is unknown).
+      // Use a conservative 1.5x instead of assuming max Calm for everyone.
       const hasTeamParams = Array.isArray(csRaw.teamParams) && csRaw.teamParams.some(tp => tp.hasPP);
       const calcOthersEggsAt = (T) => {
         if (T <= 0) return 0;
         if (!hasTeamParams) return othersRateEarly * T;
         return csRaw.teamParams.reduce((acc, tp) => {
           if (!tp.hasPP) return acc + (Number(tp.rate || 0) * T);
-          const offlineIhr = Number(tp.ihr || 0) * 3;
+          const offlineIhr = Number(tp.ihr || 0) * 1.5;
           const away = Math.max(0, Number(tp.awaySec || 0));
           let pop0 = Number(tp.pop || 0);
           let unsyncedEggs = 0;
@@ -907,7 +921,11 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
       const estPop = cPhys ? Math.max(0, Number(cPhys.estPopNow || 0)) : 0;
       const maxCap = cPhys ? Math.max(0, Number(cPhys.maxCap || 0)) : 0;
       const popFactor = (estPop > 0 && maxCap > estPop) ? (maxCap / estPop) : 1;
-      const myCeilingRate = Math.max(myLiveRate, myRawLayRate * popFactor);
+      const myShipCapRate = cPhys ? Math.max(0, Number(cPhys.shipCapPerSec || 0)) : 0;
+      const myCeilingRate = Math.min(
+        Math.max(myLiveRate, myRawLayRate * popFactor),
+        myShipCapRate > 0 ? myShipCapRate : Infinity
+      );
       const memberCount = Math.max(1, Number(csRaw.memberCount || csRaw.contributors?.length || 1));
       const teamGrowthMult = (memberCount > 1 && deadlineSec > 24 * 3600)
         ? Math.min(4, 1 + Math.max(0, (deadlineSec - 24 * 3600) / (24 * 3600)))
@@ -1058,7 +1076,13 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
 
   // Seasonal CS summary (uses seasonStartGrade!)
   const season = state.periodicals?.currentSeason;
-  const seasonId = season?.id || 'fall_2026';
+  // No hardcoded season default (it silently goes stale): fall back to the
+  // most recent season recorded in the backup, else unknown ('').
+  const backupSeasonInfos = b.contracts?.seasonInfos || [];
+  const seasonId = season?.id
+    || backupSeasonInfos[backupSeasonInfos.length - 1]?.id
+    || backupSeasonInfos[backupSeasonInfos.length - 1]?.seasonId
+    || '';
   const normSid = s => String(s || '').toLowerCase().trim().replace(/[\s-]+/g, '_');
   const targetSid = normSid(seasonId);
   const gradeRank = { GRADE_C: 1, GRADE_B: 2, GRADE_A: 3, GRADE_AA: 4, GRADE_AAA: 5 };
@@ -1127,7 +1151,7 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
     const rew = summarizeRewards(goals);
     const colEid = normColleggId(k.customEggId || '');
     const colNeed = !!(colEid && !(collegg.tierById[colEid] >= 3));
-    const prio = colNeed ? 1 : (rew.hasPE && !isReplay ? 1 : (!isReplay ? 2 : 3));
+    const prio = isReplay ? 3 : ((colNeed || rew.hasPE) ? 1 : 2);
     availMap.set(cid, {
       id: cid,
       name: k.name || cid,
@@ -1186,24 +1210,14 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
   }
 
 
-  // Score Points Replay candidates by CS improvement potential (Current Season + Grade Upgrade + low prevCS)
-  const gradeMult = { GRADE_C: 1, GRADE_B: 2, GRADE_A: 3.5, GRADE_AA: 5, GRADE_AAA: 7 };
-  const curGradeKey = b.contracts?.lastGraded || (activeList[0]?.grade ? `GRADE_${activeList[0].grade}` : 'GRADE_B');
-  const curGM = gradeMult[curGradeKey] || 2;
+  // Points Replay policy: replays are not scored or promoted. Keep the
+  // fields (zeroed) for shape compatibility with existing consumers.
   for (const av of availMap.values()) {
-    if (!av.isReplay) { av.csPotentialScore = 0; continue; }
-    const arch = archivedMap[av.id];
-    const prevGKey = arch?.grade || '';
-    const prevGM = gradeMult[prevGKey] || curGM;
-    av.gradeUpgraded = !!(prevGKey && curGM > prevGM);
-    av.prevGrade = prevGKey ? prevGKey.replace('GRADE_', '') : '';
-    av.curGrade = curGradeKey.replace('GRADE_', '');
-    const needSeasonCS = seasonCS < maxTargetCS;
-    let sc = (av.isCurrentSeason && needSeasonCS) ? 1000 : 200;
-    if (av.gradeUpgraded) sc += 350 * (curGM / prevGM);
-    if (av.prevCS === 0) sc += 900;
-    else sc += Math.max(-800, 900 - av.prevCS / 22);
-    av.csPotentialScore = Math.round(sc);
+    av.csPotentialScore = 0;
+    av.isBestReplay = false;
+    av.gradeUpgraded = false;
+    av.prevGrade = '';
+    av.curGrade = '';
   }
 
 
@@ -1224,12 +1238,7 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
   }
 
 
-  const availList = Array.from(availMap.values()).sort((a, b2) => {
-    if (a.prio !== b2.prio) return a.prio - b2.prio;
-    return (b2.csPotentialScore || 0) - (a.csPotentialScore || 0);
-  });
-  const bestReplay = availList.find(x => x.isReplay && !x.guardWarning) || availList.find(x => x.isReplay);
-  if (bestReplay) bestReplay.isBestReplay = true;
+  const availList = Array.from(availMap.values()).sort((a, b2) => a.prio - b2.prio);
 
 
   const focusPlan = recommendActiveContract(activeList, { calmLv: elv.int_hatch_calm || 0 });
@@ -1249,6 +1258,7 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
           eggBasePerSec: c.physics.eggActiveBasePerSec || 0,
           droneBasePerSec: c.physics.droneCashBasePerSec || 0,
           isEarnBoost: c.artSet.isEarnBoost,
+          pointsOnly: c.pointsOnly,
           habPct: c.physics.habPct || 0
         }) : [];
         const eqSig = (c.artSet.equipped || []).map(x => `${x.rawName}:${x.score}`).sort().join('|');
@@ -1263,7 +1273,9 @@ export function analyzeContracts(state, art, collegg, homePhys, contractOffline 
     focusPlan,
     slots: { maxSlots, slotsUsed, slotsFree, reserveNeeded, dropImminent, ...sched },
     seasonal: {
-      seasonName: season?.name || seasonId,
+      seasonId: seasonId || null,
+      seasonKnown: !!seasonId,
+      seasonName: season?.name || seasonId || 'עונה לא ידועה',
       grade: curGrade.replace('GRADE_', ''),
       startGrade: seasonStartGrade.replace('GRADE_', ''),
       earnedCS: Math.round(seasonCS),

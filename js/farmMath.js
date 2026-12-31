@@ -439,6 +439,11 @@ export function getEquippedArtifactEffects(backup, farmIdx = 0, isVirt = false, 
     if (l === 'LESSER') return r === 'RARE' ? 1.3 : 1.25;
     return 1.1;
   }
+  function featherVal(l, r) {
+    if (l === 'GREATER') return r === 'LEGENDARY' ? 15.0 : r === 'RARE' ? 12.0 : 10.0;
+    if (l === 'NORMAL') return r === 'RARE' ? 6.0 : 5.0;
+    return ({ INFERIOR: 1.25, LESSER: 2.0 })[l] || 1;
+  }
   function enlVal(l, r) {
     if (l === 'GREATER') return r === 'LEGENDARY' ? 250 : r === 'EPIC' ? 150 : 100;
     if (l === 'NORMAL') return r === 'RARE' ? 15 : 10;
@@ -487,6 +492,7 @@ export function getEquippedArtifactEffects(backup, farmIdx = 0, isVirt = false, 
     if (sp.name === 'BOOK_OF_BASAN') eff.bookBonus = Math.max(eff.bookBonus, bookVal(l, r) * mult);
     if (sp.name === 'VIAL_MARTIAN_DUST') eff.vialAdd = Math.max(eff.vialAdd, vialVal(l, r) * mult);
     if (sp.name === 'MERCURYS_LENS') eff.mercurysLensMult = Math.max(eff.mercurysLensMult, 1 + (lensVal(l, r) - 1) * mult);
+    if (sp.name === 'PHOENIX_FEATHER') eff.featherMult = Math.max(eff.featherMult, 1 + (featherVal(l, r) - 1) * mult);
     if (sp.name === 'PUZZLE_CUBE') eff.puzzleCubeMult = Math.min(eff.puzzleCubeMult, 1 - (1 - cubeVal(l, r)) * mult);
     if (sp.name === 'AURELIAN_BROOCH') eff.broochMult = Math.max(eff.broochMult, 1 + (broochVal(l, r) - 1) * mult);
     if (sp.name === 'NEODYMIUM_MEDALLION') {
@@ -608,7 +614,7 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
   const ihrOfflinePerMin = ihrOnlinePerMin * (1 + 0.10 * (elv.int_hatch_calm || 0));
 
   const silosOwned = Math.max(1, Number(farm.silosOwned) || 1);
-  const maxPossibleSilos = g.permitLevel === 1 ? 10 : 2;
+  const maxPossibleSilos = g.permitLevel >= 1 ? 10 : 2;
   const siloCapLv = elv.silo_capacity || 0;
   const maxSiloMins = silosOwned * (60 + 6 * siloCapLv);
 
@@ -727,7 +733,20 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
 
   const vdRem = Number(g.videoDoublerTimeRemaining || farm.videoDoublerTimeRemaining || 0) - backupAgeSec;
   const videoDoublerMult = vdRem > 0 ? 2 : 1;
-  const baseIncomePerMin = effectiveShippedPerMin * baseEggVal * valMult * fvEbMult * art.artifactEarningsMult * teamEarnMult * evCashMult * videoDoublerMult;
+  // Active earnings boosts: Bird Feed power is known from the boost id.
+  // Soul Mirror's multiplier depends on coop soul-power, which farmMath does
+  // not know; callers that do (contracts) may pass opts.activeMirrorMult.
+  let activeEarnBoostMult = 1;
+  for (const ab of farm.activeBoosts || []) {
+    const bid = String(ab?.boostId || ab?.id || '');
+    if ((Number(ab?.timeRemaining || 0) - backupAgeSec) <= 0) continue;
+    if (bid.startsWith('jimbos')) {
+      activeEarnBoostMult *= bid.includes('orange') ? 50 : (bid.includes('purple') || bid.includes('big') ? 10 : 3);
+    } else if (bid.startsWith('soul_mirror') && Number(opts.activeMirrorMult) > 1) {
+      activeEarnBoostMult *= Number(opts.activeMirrorMult);
+    }
+  }
+  const baseIncomePerMin = effectiveShippedPerMin * baseEggVal * valMult * fvEbMult * art.artifactEarningsMult * teamEarnMult * evCashMult * videoDoublerMult * activeEarnBoostMult;
   const baseMaxRCB = calcBaseMaxRCB(clv, elv, researches);
   const maxRCB = Math.max(5, baseMaxRCB + art.vialAdd + art.terraAdd);
   const lunarMult = 2 * cm.away * cMods.away * art.lunarTotemMult * art.lunarStoneMult;
@@ -839,6 +858,9 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
     eotCount,
     contractModifiers: cMods.list,
     puzzleCubeMult: art.puzzleCubeMult,
+    mercurysLensMult: art.mercurysLensMult,
+    featherMult: art.featherMult,
+    activeEarnBoostMult,
     researchCostMods: cm.researchCost * cMods.researchCost,
     vehCostMods: effVehCostMods,
     habCostMods: effHabCostMods,

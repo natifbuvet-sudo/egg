@@ -3,8 +3,12 @@ export const RESEARCHES_URL = 'https://raw.githubusercontent.com/carpetsage/egg/
 
 export const CLIENT_INFO = {
   eiUserId: '',
+  // NOTE: version string bumped toward the current 1.38.x game release, but the
+  // matching clientVersion integer / build for 1.38.x could not be determined
+  // confidently from the code, so clientVersion/build are left unchanged.
+  // Verify against a real 1.38.x backup before trusting these values.
   clientVersion: 73,
-  version: '1.35.8',
+  version: '1.38.0',
   build: '111346',
   platform: 'IOS'
 };

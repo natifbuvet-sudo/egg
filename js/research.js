@@ -42,6 +42,11 @@ const EPIC_SPEC = {
 };
 
 function getEpicPrices(r) {
+  // Prefer real server prices from researches.json when available; the
+  // EPIC_SPEC linear interpolation is only a fallback.
+  if (Array.isArray(r.prices) && r.prices.length && r.prices.every(x => isFinite(Number(x)) && Number(x) >= 0) && r.prices.some(x => Number(x) > 0)) {
+    return r.prices.map(x => Number(x));
+  }
   const sp = EPIC_SPEC[r.id];
   if (!sp) return r.prices || [];
   const arr = [];
@@ -224,6 +229,10 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
   let totalSpent = 0;
   let bridgeInfo = null;
   let lockedTierCap = null;
+  // Cumulative pocket-filler budget: each filler is <=1s of income, but
+  // without a total cap the loop could buy hundreds of them.
+  const pocketBudget = Math.min(Math.max(0, physics.cash || 0) * 0.01, Math.max(0, ctx.baseIncomePerSec || 0) * 10);
+  let pocketSpent = 0;
 
   for (let step = 0; step < 2500; step++) {
     let bestAff = null;
@@ -294,7 +303,8 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
 
     // Only allow <=1s baseIncomePerSec pocket-change filler when NO real sc>0 upgrade is affordable
     let isPocketBuy = false;
-    if (!bestAff && !isBridgeBuy && ctx.baseIncomePerSec > 0 && cheapOpen && cheapOpen.price <= ctx.baseIncomePerSec && remCash >= cheapOpen.price) {
+    if (!bestAff && !isBridgeBuy && ctx.baseIncomePerSec > 0 && cheapOpen && cheapOpen.price <= ctx.baseIncomePerSec && remCash >= cheapOpen.price
+      && pocketSpent + cheapOpen.price <= pocketBudget) {
       best = { r: cheapOpen.r, L: cheapOpen.L, price: cheapOpen.price, score: 1e-30 };
       isPocketBuy = true;
     }
@@ -304,6 +314,7 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
     if (remCash >= best.price) {
       remCash -= best.price;
       totalSpent += best.price;
+      if (isPocketBuy) pocketSpent += best.price;
       totalLevelsBought++;
       simLv[best.r.id] = best.L + 1;
       const stepNote = isBridgeBuy ? `גישור ל-T${openT + 1}` : (isPocketBuy ? 'זניח (<1 שנ׳)' : '');
@@ -348,6 +359,8 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
     nextList: nextOutOfBudget,
     totalLevelsBought,
     totalSpent,
+    pocketSpent,
+    pocketBudget,
     remCash,
     tierBridge: bridgeInfo
   };

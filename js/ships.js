@@ -71,7 +71,7 @@ export function getTankStorage(backup, isVirt = false) {
 export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts = {}) {
   const g = backup.game || {};
   const curSE = Number(g.soulEggsD || g.soulEggs || 0);
-  const permitTier = g.permitLevel === 1 ? 3 : 1;
+  const permitTier = g.permitLevel >= 1 ? 3 : 1;
   const curEgg = homeFarm?.eggType || 'EDIBLE';
   const isVirt = VIRTUE_KEYS.includes(curEgg);
   const db = isVirt ? (backup?.virtue?.afx || {}) : (backup?.artifactsDb || {});
@@ -152,10 +152,17 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
   const targetShortSec = Math.round((tMeta.shortSecs || 0) * targetFtlEarly);
   const isFinal2xCapLaunch = !!(has2xCap && capRemSec !== null && capRemSec > 0 && targetShortSec > 0 && capRemSec < targetShortSec);
   const preferExtended = isFinal2xCapLaunch || target === 'ATREGGIES' || (!isAuto && target === 'HENERPRISE') || (target === 'HENERPRISE' && (curSE < 5e13 || has2xCap)) || (has2xCap && tIdx >= unlockedIdx && tIdx >= 7);
-  const durKey = preferExtended ? 'EXTENDED' : 'SHORT';
+  // Standard heuristic: once launches are no longer needed to unlock the next
+  // ship (or there is none), Standard's better loot/XP per launch beats Short.
+  const nextUnlockKey = unlockedIdx + 1 < SHIP_ORDER.length ? SHIP_ORDER[unlockedIdx + 1] : null;
+  const launchesNeededForNext = nextUnlockKey
+    ? Math.max(0, SHIP_META[nextUnlockKey].reqPrevLaunches - (launchCounts[SHIP_ORDER[unlockedIdx]] || 0))
+    : 0;
+  const preferStandard = !preferExtended && !has2xCap && tIdx >= unlockedIdx && launchesNeededForNext === 0;
+  const durKey = preferExtended ? 'EXTENDED' : (preferStandard ? 'STANDARD' : 'SHORT');
   const missionDur = has2xCap
     ? (isFinal2xCapLaunch ? 'Extended (שיגור אחרון ב-2x!)' : (preferExtended ? 'Extended (2x קיבולת!)' : 'Short (2x קיבולת!)'))
-    : (preferExtended ? 'Extended' : 'Short');
+    : (preferExtended ? 'Extended' : (preferStandard ? 'Standard' : 'Short'));
 
   // Stars & XP
   const stArr = tMeta.stars || [10, 25];
@@ -163,7 +170,7 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
   let curStars = stArr.filter(th => curXP >= th).length;
   curStars = Math.min(stArr.length, Math.max(curStars, maxSeenLevel[target] || 0));
   const nextStarXP = curStars < stArr.length ? stArr[curStars] : stArr[stArr.length - 1];
-  const xpPerLaunch = preferExtended ? 1.8 : 1.0;
+  const xpPerLaunch = preferExtended ? 1.8 : (preferStandard ? 1.4 : 1.0);
   const remStarLaunches = nextStarXP > curXP ? Math.ceil((nextStarXP - curXP) / xpPerLaunch) : 0;
 
   // Next unlock
@@ -281,9 +288,17 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
   const canAffordFund = physics.cash >= tMeta.fundCost;
   const curEggIdx = EGG_ORDER.indexOf(curEgg);
   const missingBelow = fuelBreakdown.filter(fb => fb.missingAmt > 0 && curEggIdx >= 0 && EGG_ORDER.indexOf(fb.egg) < curEggIdx);
-  const canFuelNow = hasFuelTank
-    ? fuelBreakdown.every(fb => fb.missingAmt === 0 || fb.onEgg)
-    : (reqFuels.length === 1 && reqFuels[0] === curEgg);
+  const missingFuels = fuelBreakdown.filter(fb => fb.missingAmt > 0);
+  const missingCurEggAmt = missingFuels.filter(fb => fb.onEgg).reduce((s, fb) => s + fb.missingAmt, 0);
+  const layPerMinForFuel = Math.max(0, Number(physics?.layRatePerMin || 0));
+  const fuelFillMins = missingCurEggAmt > 0
+    ? (layPerMinForFuel > 0 ? missingCurEggAmt / layPerMinForFuel : Infinity)
+    : 0;
+  // Missing fuel must fit in the tank (or go straight to a free launch pad),
+  // and be fillable in a reasonable time, to count as "can fuel now".
+  const tankSpaceOk = !hasFuelTank || missingCurEggAmt <= tankFreeSpace || freeSlots > 0;
+  const canFuelNow = missingFuels.every(fb => fb.onEgg) && tankSpaceOk && fuelFillMins <= 60;
+  const fuelReadyNow = hasFuelTank ? minLaunchesInTank >= 1 : missingFuels.length === 0;
 
   const holdShipForSE = isAuto && !!nextShip && missingLaunches === 0 && missingSE > 0 && unlockedIdx < 9 && !((events.missionCapacityMultiplier || 1) > 1);
 
@@ -305,7 +320,7 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
     }
   }
 
-  const canLaunchNow = launchpadUnlocked && isTargetUnlocked && canFuelNow && canAffordFund && freeSlots > 0;
+  const canLaunchNow = launchpadUnlocked && isTargetUnlocked && fuelReadyNow && canAffordFund && freeSlots > 0;
   let recommendedAction;
   if (!launchpadUnlocked) {
     recommendedAction = { type: 'LOCKED', ship: null, title: 'כן השיגור נעול (נדרש 10,000 SE)', detail: 'המשך לצבור Soul Eggs.' };
@@ -358,7 +373,7 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
     const prepNext = (holdShipForSE || (nextShip && missingLaunches <= 3)) && nextMeta;
     const planShipKey = prepNext ? nextShip : target;
     const planMeta = SHIP_META[planShipKey] || tMeta;
-    const planDur = (planShipKey === 'ATREGGIES' || planShipKey === 'HENERPRISE') ? 'EXTENDED' : 'SHORT';
+    const planDur = prepNext ? ((planShipKey === 'ATREGGIES' || planShipKey === 'HENERPRISE') ? 'EXTENDED' : 'SHORT') : durKey;
     const planFuels = planMeta.fuels[planDur] || {};
     const pKeys = Object.keys(planFuels);
     const pOne = pKeys.reduce((s, k) => s + (planFuels[k] || 0), 0);
@@ -482,7 +497,10 @@ export function analyzeShipsAndFuel(backup, homeFarm, physics, events = {}, opts
     fundCost: tMeta.fundCost,
     canAffordFund,
     canFuelNow,
-    canLaunchNow: launchpadUnlocked && isTargetUnlocked && canFuelNow && canAffordFund && freeSlots > 0,
+    fuelReadyNow,
+    fuelFillMins,
+    missingFuelAmt: totalMissingFuel,
+    canLaunchNow: launchpadUnlocked && isTargetUnlocked && fuelReadyNow && canAffordFund && freeSlots > 0,
     stars: { curStars, maxStars: stArr.length, curXP, nextStarXP, remStarLaunches },
     nextUnlock: nextShip ? {
       ship: nextShip,

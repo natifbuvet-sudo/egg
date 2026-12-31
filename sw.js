@@ -1,5 +1,32 @@
 const SCHED_CACHE = 'egg-v2-notify-v1';
 const SCHED_KEY = '/__chicken_run_schedule.json';
+const NOTIF_FLAG_KEY = '/__notif_enabled.json';
+
+// The page sets this flag when notifications are turned off, so a stray push or
+// periodic-sync wakeup cannot show notifications the user explicitly disabled.
+async function notificationsDisabled() {
+  try {
+    const cache = await caches.open(SCHED_CACHE);
+    const res = await cache.match(NOTIF_FLAG_KEY);
+    if (!res) return false;
+    const flag = await res.json();
+    return flag?.enabled === false;
+  } catch (_) { return false; }
+}
+
+async function setNotificationsEnabled(enabled) {
+  try {
+    const cache = await caches.open(SCHED_CACHE);
+    if (enabled) {
+      await cache.delete(NOTIF_FLAG_KEY);
+    } else {
+      await cache.delete(SCHED_KEY);
+      await cache.put(NOTIF_FLAG_KEY, new Response(JSON.stringify({ enabled: false }), {
+        headers: { 'Content-Type': 'application/json' }
+      }));
+    }
+  } catch (_) {}
+}
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -21,8 +48,15 @@ self.addEventListener('notificationclick', (e) => {
 });
 
 self.addEventListener('push', (e) => {
+  e.waitUntil((async () => {
+    if (await notificationsDisabled()) return;
+    await handlePush(e);
+  })());
+});
+
+async function handlePush(e) {
   if (!e.data) {
-    e.waitUntil(checkScheduledAlerts());
+    await checkScheduledAlerts();
     return;
   }
   let data = { title: 'Egg Inc V2', body: '' };
@@ -32,17 +66,18 @@ self.addEventListener('push', (e) => {
     try { data.body = e.data.text() || ''; } catch (__) {}
   }
   if (!data.body) {
-    e.waitUntil(checkScheduledAlerts());
+    await checkScheduledAlerts();
     return;
   }
-  e.waitUntil(self.registration.showNotification(data.title, {
+  await self.registration.showNotification(data.title, {
     body: data.body,
     tag: data.tag || 'egg-v2-push',
     renotify: false
-  }));
-});
+  });
+}
 
 async function checkScheduledAlerts() {
+  if (await notificationsDisabled()) return;
   try {
     const cache = await caches.open(SCHED_CACHE);
     const res = await cache.match(SCHED_KEY);
@@ -86,7 +121,12 @@ self.addEventListener('periodicsync', (e) => {
 });
 
 self.addEventListener('message', (e) => {
-  if (e.data && e.data.type === 'CHECK_ALERTS') {
+  if (!e.data) return;
+  if (e.data.type === 'CHECK_ALERTS') {
     e.waitUntil(checkScheduledAlerts());
+  } else if (e.data.type === 'NOTIF_OFF') {
+    e.waitUntil(setNotificationsEnabled(false));
+  } else if (e.data.type === 'NOTIF_ON') {
+    e.waitUntil(setNotificationsEnabled(true));
   }
 });

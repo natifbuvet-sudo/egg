@@ -33,6 +33,23 @@ export function getPushApiBase() {
   return DEFAULT_PUSH_API_BASE.trim().replace(/\/+$/, '');
 }
 
+// Optional shared secret for the push worker. When set (settings bar in the UI),
+// it is sent as the x-push-secret header; when empty, requests go out as before.
+export function getPushSecret() {
+  try { return (localStorage.getItem('egg_v2_push_secret') || '').trim(); } catch (_) { return ''; }
+}
+
+function pushHeaders(extra = {}) {
+  const secret = getPushSecret();
+  return secret ? { ...extra, 'x-push-secret': secret } : { ...extra };
+}
+
+// Same normalization as api.js: "mk2!EI…" and "EI…" must map to one worker record.
+export function normalizeEid(eid) {
+  const v = String(eid || '').trim();
+  return v.startsWith('mk2!') ? v.slice(4) : v;
+}
+
 function urlBase64ToUint8Array(base64String) {
   const clean = String(base64String || '').trim();
   const padding = '='.repeat((4 - (clean.length % 4)) % 4);
@@ -96,13 +113,14 @@ export async function ensurePushSubscription(reg) {
 
 export async function syncPushAlerts(reg, eid, alerts) {
   const base = getPushApiBase();
+  eid = normalizeEid(eid);
   if (!base || !eid || !Array.isArray(alerts)) return false;
   try {
     const sub = await ensurePushSubscription(reg);
     if (!sub) return false;
     const res = await fetch(`${base}/schedule`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: pushHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ eid, subscription: sub.toJSON(), alerts })
     });
     if (!res.ok) {
@@ -116,4 +134,40 @@ export async function syncPushAlerts(reg, eid, alerts) {
     setPushStatus(`שגיאת רשת מול /schedule: ${e?.message || e}`, true);
     return false;
   }
+}
+
+// Notifications off: clear this device's schedule on the worker (empty alerts,
+// DELETE as fallback), then unsubscribe the push subscription itself.
+export async function disablePush(reg, eid) {
+  const base = getPushApiBase();
+  eid = normalizeEid(eid);
+  let sub = null;
+  try {
+    const activeReg = await getReadyRegistration(reg);
+    if (activeReg && 'pushManager' in activeReg) sub = await activeReg.pushManager.getSubscription();
+  } catch (_) {}
+  if (base && eid) {
+    const payload = JSON.stringify({ eid, subscription: sub ? sub.toJSON() : null, alerts: [] });
+    try {
+      const res = await fetch(`${base}/schedule`, {
+        method: 'POST',
+        headers: pushHeaders({ 'Content-Type': 'application/json' }),
+        body: payload
+      });
+      if (!res.ok) {
+        await fetch(`${base}/schedule`, {
+          method: 'DELETE',
+          headers: pushHeaders({ 'Content-Type': 'application/json' }),
+          body: payload
+        }).catch(() => {});
+      }
+    } catch (e) {
+      setPushStatus(`ניקוי לוח ההתראות ב-Worker נכשל: ${e?.message || e}`, true);
+    }
+  }
+  if (sub) {
+    try { await sub.unsubscribe(); } catch (_) {}
+  }
+  setPushStatus('התראות כובו: המנוי בוטל והלוח נוקה');
+  return true;
 }

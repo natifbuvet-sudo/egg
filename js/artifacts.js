@@ -178,6 +178,28 @@ function getMonocleMult(l, r) {
   return 1.05;
 }
 
+// Socketed stones add to an artifact's effective selection score, so e.g. a
+// T3R with two good stones can beat an empty T4C. Base tier/rarity score is
+// kept separately (baseScore) for tier-threshold checks like T4 crafting.
+const STONE_SCORE_BASE = { INFERIOR: 2, LESSER: 4, NORMAL: 6, GREATER: 8 };
+const STONE_SCORE_WEIGHT = {
+  SHELL_STONE: 1, LUNAR_STONE: 1,
+  TACHYON_STONE: 0.8, QUANTUM_STONE: 0.8, LIFE_STONE: 0.8, DILITHIUM_STONE: 0.8,
+  SOUL_STONE: 0.6, PROPHECY_STONE: 0.6, TERRA_STONE: 0.6,
+  CLARITY_STONE: 0.5
+};
+function stoneScoreBonus(stones) {
+  let bonus = 0;
+  for (const st of stones || []) {
+    if (!st?.name) continue;
+    bonus += (STONE_SCORE_BASE[st.level || 'INFERIOR'] || 0) * (STONE_SCORE_WEIGHT[st.name] ?? 0.5);
+  }
+  return Math.min(12, bonus);
+}
+function effScore(lvl, rar, stones) {
+  return (TIER_RANK[lvl] || 0) * 10 + (RARITY_RANK[rar] || 0) + stoneScoreBonus(stones);
+}
+
 function formatArtLabel(sp) {
   const info = ART_INFO[sp.name] || { name: sp.name };
   const lvl = sp.level || 'INFERIOR';
@@ -195,7 +217,7 @@ function formatStoneList(stones) {
 
 export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt = false) {
   const g = backup.game || {};
-  const permitTier = g.permitLevel === 1 ? 3 : 1;
+  const permitTier = g.permitLevel >= 1 ? 3 : 1;
   const maxArtSlots = permitTier === 3 ? 4 : 2;
   const curEgg = homeFarm?.eggType || 'EDIBLE';
   const isEnl = curEgg === 'ENLIGHTENMENT';
@@ -276,7 +298,8 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
         rawName: sp.name,
         level: lvl,
         rarity: rar,
-        score: (TIER_RANK[lvl] || 0) * 10 + (RARITY_RANK[rar] || 0),
+        baseScore: (TIER_RANK[lvl] || 0) * 10 + (RARITY_RANK[rar] || 0),
+        score: effScore(lvl, rar, stones),
         baseName: formatArtLabel(sp),
         name: formatArtLabel(sp) + (stLabels.length ? ` [${stLabels.join(', ')}]` : ''),
         emptySlots: Math.max(0, slotCap - filled),
@@ -353,7 +376,8 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     }
 
     if (!ART_INFO[sp.name]) continue;
-    const score = (TIER_RANK[lvl] || 0) * 10 + (RARITY_RANK[rar] || 0);
+    const baseScore = (TIER_RANK[lvl] || 0) * 10 + (RARITY_RANK[rar] || 0);
+    const score = effScore(lvl, rar, stones);
     const stLabels = formatStoneList(stones);
     const displayLabel = formatArtLabel(sp) + (stLabels.length ? ` [${stLabels.join(', ')}]` : '');
 
@@ -383,7 +407,11 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
       rawName: sp.name,
       name: displayLabel,
       baseName: formatArtLabel(sp),
+      level: lvl,
+      rarity: rar,
+      baseScore,
       score,
+      featherMult: sp.name === 'PHOENIX_FEATHER' ? getFeatherMult(lvl, rar) : 1,
       slotCap: getSlotCapacity(rar, sp.name, lvl),
       mult,
       earnMultBase: evA.earnMultBase,
@@ -398,13 +426,13 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     });
 
     if (!bestActive[sp.name] || evA.seGainMult > bestActive[sp.name].seGainMult) {
-      bestActive[sp.name] = { itemId: itemKey, rawName: sp.name, name: displayLabel, baseName: formatArtLabel(sp), score, seGainMult: evA.seGainMult };
+      bestActive[sp.name] = { itemId: itemKey, rawName: sp.name, name: displayLabel, baseName: formatArtLabel(sp), level: lvl, rarity: rar, baseScore, score, featherMult: sp.name === 'PHOENIX_FEATHER' ? getFeatherMult(lvl, rar) : 1, seGainMult: evA.seGainMult };
     }
     if (!bestPassive[sp.name] || evP.seGainMult > bestPassive[sp.name].seGainMult) {
-      bestPassive[sp.name] = { itemId: itemKey, rawName: sp.name, name: displayLabel, baseName: formatArtLabel(sp), score, seGainMult: evP.seGainMult };
+      bestPassive[sp.name] = { itemId: itemKey, rawName: sp.name, name: displayLabel, baseName: formatArtLabel(sp), level: lvl, rarity: rar, baseScore, score, featherMult: sp.name === 'PHOENIX_FEATHER' ? getFeatherMult(lvl, rar) : 1, seGainMult: evP.seGainMult };
     }
     if (!bestLunar[sp.name] || evL.seGainMult > bestLunar[sp.name].seGainMult) {
-      bestLunar[sp.name] = { itemId: itemKey, rawName: sp.name, name: displayLabel, baseName: formatArtLabel(sp), score, seGainMult: evL.seGainMult, awayMult: evL.awayMult, earnMultBase: evL.earnMultBase };
+      bestLunar[sp.name] = { itemId: itemKey, rawName: sp.name, name: displayLabel, baseName: formatArtLabel(sp), level: lvl, rarity: rar, baseScore, score, featherMult: sp.name === 'PHOENIX_FEATHER' ? getFeatherMult(lvl, rar) : 1, seGainMult: evL.seGainMult, awayMult: evL.awayMult, earnMultBase: evL.earnMultBase };
     }
 
     if (!bestOwned[sp.name] || score > bestOwned[sp.name].score) {
@@ -413,7 +441,11 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
         rawName: sp.name,
         name: displayLabel,
         baseName: formatArtLabel(sp),
+        level: lvl,
+        rarity: rar,
+        baseScore,
         score,
+        featherMult: sp.name === 'PHOENIX_FEATHER' ? getFeatherMult(lvl, rar) : 1,
         qty: it.quantity,
         slotCap: getSlotCapacity(rar, sp.name, lvl),
         mult
@@ -500,13 +532,16 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
       if (free <= 0) continue;
       const lvl = sp.level || 'INFERIOR';
       const rar = sp.rarity || 'COMMON';
-      const sc = (TIER_RANK[lvl] || 0) * 10 + (RARITY_RANK[rar] || 0);
+      const sc = effScore(lvl, rar, it.artifact?.stones || []);
       if (!avail[sp.name] || sc > avail[sp.name].score) {
         const stL = formatStoneList(it.artifact?.stones || []);
         avail[sp.name] = {
           rawName: sp.name,
           name: formatArtLabel(sp) + (stL.length ? ` [${stL.join(', ')}]` : ''),
           baseName: formatArtLabel(sp),
+          level: lvl,
+          rarity: rar,
+          baseScore: (TIER_RANK[lvl] || 0) * 10 + (RARITY_RANK[rar] || 0),
           score: sc,
           slotCap: getSlotCapacity(rar, sp.name, lvl)
         };
@@ -556,8 +591,13 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
           ? ['TACHYON_DEFLECTOR', 'QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'ORNATE_GUSSET', 'THE_CHALICE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'PUZZLE_CUBE']
           : ['TACHYON_DEFLECTOR', 'QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'THE_CHALICE', 'DEMETERS_NECKLACE', 'TUNGSTEN_ANKH', 'PUZZLE_CUBE']);
 
-    const picked = pickSet(order, avail);
-    if (!avail.TACHYON_DEFLECTOR && avail.SHIP_IN_A_BOTTLE && !picked.some(x => x.rawName === 'SHIP_IN_A_BOTTLE') && picked.length < maxArtSlots) {
+    // Points-only (replay) contracts must not take premium coop artifacts
+    // ahead of the passive farm / real contracts: Deflector/SIAB go last.
+    const effOrder = cashCtx?.pointsOnly
+      ? [...order.filter(k => k !== 'TACHYON_DEFLECTOR' && k !== 'SHIP_IN_A_BOTTLE'), 'TACHYON_DEFLECTOR', 'SHIP_IN_A_BOTTLE']
+      : order;
+    const picked = pickSet(effOrder, avail);
+    if (!cashCtx?.pointsOnly && !avail.TACHYON_DEFLECTOR && avail.SHIP_IN_A_BOTTLE && !picked.some(x => x.rawName === 'SHIP_IN_A_BOTTLE') && picked.length < maxArtSlots) {
       picked.unshift(avail.SHIP_IN_A_BOTTLE);
     }
     return picked.slice(0, maxArtSlots);
@@ -575,7 +615,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
 
   // T4 Crafting Readiness & Key Gaps
   const craftTargets = T4_CRAFT_RECIPES.map(rec => {
-    const hasT4 = !!(bestOwned[rec.target] && bestOwned[rec.target].score >= 40);
+    const hasT4 = !!(bestOwned[rec.target] && (bestOwned[rec.target].baseScore ?? bestOwned[rec.target].score) >= 40);
     const reqs = rec.reqs.map(rq => {
       const have = commonCraftCounts[`${rq.name}:${rq.level}`] || 0;
       return { label: rq.label, have, need: rq.qty, done: have >= rq.qty };
@@ -595,7 +635,7 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
   ].filter(gItem => !gItem.peMin || peCount >= gItem.peMin).map(gItem => {
     const cur = bestOwned[gItem.k];
     if (!cur) return { ...gItem, status: 'חסר במלאי', isMissing: true };
-    if (cur.score < gItem.min) return { ...gItem, status: `יש ${cur.baseName}`, isMissing: false };
+    if ((cur.baseScore ?? cur.score) < gItem.min) return { ...gItem, status: `יש ${cur.baseName}`, isMissing: false };
     return null;
   }).filter(Boolean);
 
@@ -733,8 +773,11 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
     const homeLast = homeMode === 'lunar' || homeMode === 'lunarIhr';
     if (homeFirst) homeSet = pickHome();
 
-    // Phase 2: Contract essentials (coop + stage core)
-    for (const c of orderedContracts) {
+    // Points-only (replay) contracts are allocated last, after the passive
+    // home farm, so they never take premium artifacts (Deflector etc.) first.
+    const realContracts = orderedContracts.filter(c => !c.pointsOnly);
+    const pointsContracts = orderedContracts.filter(c => c.pointsOnly);
+    const contractEssentials = (c) => {
       const gotDef = tryPushContract(c.id, 'TACHYON_DEFLECTOR');
       if (!gotDef) tryPushContract(c.id, 'SHIP_IN_A_BOTTLE');
       const core = c.stage === 'research'
@@ -745,13 +788,16 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
           ? ['QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'ORNATE_GUSSET', 'THE_CHALICE']
           : ['QUANTUM_METRONOME', 'INTERSTELLAR_COMPASS', 'THE_CHALICE', ...getDynEarnCore(c, false)]);
       for (const k of core) tryPushContract(c.id, k);
-    }
+    };
+
+    // Phase 2: Contract essentials (coop + stage core), real contracts only
+    for (const c of realContracts) contractEssentials(c);
 
     // Phase 3: Passive Home Farm picks before contract filler slots (unless Home Farm is offline/lunar)
     if (!homeFirst && !homeLast) homeSet = pickHome();
 
-    // Phase 4: Contract remaining filler slots
-    for (const c of orderedContracts) {
+    // Phase 4: Contract remaining filler slots (real contracts; points-only below)
+    for (const c of realContracts) {
       const isAway = c.stage === 'ihr';
       const fill = c.stage === 'research'
         ? ['PUZZLE_CUBE', 'SHIP_IN_A_BOTTLE']
@@ -763,6 +809,18 @@ export function analyzeArtifacts(backup, researches, homeFarm, physics, isVirt =
 
     // Phase 5: Offline/Lunar Home Farm picks from remaining inventory
     if (homeLast) homeSet = pickHome();
+
+    // Phase 6: Points-only contracts get whatever premium artifacts remain
+    for (const c of pointsContracts) {
+      contractEssentials(c);
+      const isAway = c.stage === 'ihr';
+      const fill = c.stage === 'research'
+        ? ['PUZZLE_CUBE', 'SHIP_IN_A_BOTTLE']
+        : isAway
+          ? [...getDynEarnCore(c, true), 'SHIP_IN_A_BOTTLE']
+          : [...getDynEarnCore(c, false), 'PUZZLE_CUBE', 'SHIP_IN_A_BOTTLE'];
+      for (const k of fill) tryPushContract(c.id, k, isAway ? 'lunar' : 'score');
+    }
 
     const notesByFarm = {};
     const homeFallbacks = homeSet
