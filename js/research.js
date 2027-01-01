@@ -330,8 +330,12 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
     } else {
       if (lockedTierCap === null) lockedTierCap = openT;
       simLv[best.r.id] = best.L + 1;
-      const lastNext = nextOutOfBudget[nextOutOfBudget.length - 1];
-      if (lastNext && lastNext.r.id === best.r.id) {
+      // Merge with any existing entry for the same research, not only the
+      // last one: levels must be bought in order, so splitting one research
+      // into 19->21 and 21->22 entries and sorting by ROI/wait would show
+      // 21->22 first, which is impossible to buy before 19->21.
+      const lastNext = nextOutOfBudget.find(e => e.r.id === best.r.id);
+      if (lastNext) {
         lastNext.to = best.L + 1;
         lastNext.count++;
         lastNext.cost += best.price;
@@ -345,7 +349,7 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
         const idleWaitMins = physics.idleIncomePerSec > 0 ? needed / (physics.idleIncomePerSec * 60) : Infinity;
         nextOutOfBudget.push({
           r: best.r, from: best.L, to: best.L + 1, count: 1, cost: best.price,
-          activeWaitMins, idleWaitMins
+          score: best.score, activeWaitMins, idleWaitMins
         });
       }
     }
