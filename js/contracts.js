@@ -704,17 +704,17 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
     const nextRes = cResPlan?.nextList?.[0] || null;
     const gap = nextRes ? Math.max(0, Number(nextRes.cost || 0) - Number(cPhys.cash || 0)) : 0;
     const waitM = getMinNextResearchWait(cResPlan);
-    if (cPhys.habPct >= 80) waitFor = `מחכים להרחבת לולים: עכשיו ${cPhys.habPct.toFixed(0)}% מלאים (${fmt(cPhys.estPopNow)} מתוך ${fmt(cPhys.maxCap)}). Tachyon יהיה משתלם רק אחרי הרחבה, כשיהיה מקום לבקיעה בלי גלישה.`;
-    else if (cPhys.shipBottleneck || cPhys.rawShipUtilPct >= 90) waitFor = `מחכים להרחבת משלוחים: עכשיו ${cPhys.rawShipUtilPct.toFixed(0)}% תפוסה. Tachyon יהיה משתלם כשהתפוסה תרד מתחת ל-90%, אחרת ביצים יתבזבזו.`;
-    else if (cPhys.habPct < 10 && cPhys.estPopNow < popTarget) waitFor = `מחכים לאוכלוסייה: עכשיו ${fmt(cPhys.estPopNow)} תרנגולות (${cPhys.habPct.toFixed(1)}% מהלולים), יעד כ-${fmt(popTarget)} (10% מהקיבולת) לפני Soul Mirror. Tachyon יופעל קודם אם ההתקדמות במחקרים תאט.`;
-    else if ((cResPlan?.affordableList?.length || 0) > 0) waitFor = `מחכים לקניית ${cResPlan.affordableList.length} מחקרים זמינים עכשיו. בוסט יהיה משתלם אחרי הקנייה, כשהמחקר הבא יהיה כבד וההמתנה אליו תהיה מעל 10 דקות.`;
-    else if (isFinite(waitM) && waitM <= 10) waitFor = `מחכים למחקר הבא בעוד כ-${Math.max(1, Math.round(waitM))} דקות${nextRes ? ` (חסרים ${fmt(gap)})` : ''}. בוסט יהיה משתלם כשההמתנה למחקר הבא תעלה מעל 10 דקות ויכסה לפחות חצי מהפער.`;
+    if (cPhys.habPct >= 80) waitFor = `לולים ${cPhys.habPct.toFixed(0)}% — הרחב לפני Tachyon.`;
+    else if (cPhys.shipBottleneck || cPhys.rawShipUtilPct >= 90) waitFor = `משלוחים ${cPhys.rawShipUtilPct.toFixed(0)}% (סף 90%) — שדרג לפני Tachyon.`;
+    else if (cPhys.habPct < 10 && cPhys.estPopNow < popTarget) waitFor = `אוכלוסייה ${fmt(cPhys.estPopNow)}/${fmt(popTarget)} לפני Soul Mirror.`;
+    else if ((cResPlan?.affordableList?.length || 0) > 0) waitFor = `${cResPlan.affordableList.length} מחקרים זמינים — קנה קודם.`;
+    else if (isFinite(waitM) && waitM <= 10) waitFor = `מחקר הבא בעוד ${Math.max(1, Math.round(waitM))} דק׳ (סף בוסט: מעל 10).`;
     else if (mirrorPick && gap > 0) {
       const est = Math.max(0, cPhys.eggActivePerSec || 0) * mirrorMult * (mirrorPick.power || 10) * 60;
       const pct = gap > 0 ? Math.round(est / gap * 100) : 0;
-      waitFor = `מחכים שהכנסת Soul Mirror תכסה לפחות 50% מהפער למחקר הבא: עכשיו צפוי כ-${fmt(est)} מול פער ${fmt(gap)} (${pct}%). צריך בערך פי ${Math.max(1, (gap * 0.5 / Math.max(1, est))).toFixed(1)} יותר הכנסה, בדרך כלל מאוכלוסייה גדולה יותר (עכשיו ${fmt(cPhys.estPopNow)}).`;
-    } else if (!mirrorPick && mirrorMult < 5) waitFor = `Soul Mirror לא משתלם עכשיו: ההפרש בקו-אופ נותן רק כ-×${fmt(mirrorMult)}, והסף הוא ×5. Tachyon יהיה משתלם כשההתקדמות במחקרים תאט ויש מקום בלולים (עכשיו ${cPhys.habPct.toFixed(0)}% מלאים).`;
-    else waitFor = `מחכים שההתקדמות תאט: עכשיו ${fmt(cPhys.estPopNow)} תרנגולות, לולים ${cPhys.habPct.toFixed(0)}%, משלוחים ${cPhys.rawShipUtilPct.toFixed(0)}%. Tachyon יהיה משתלם כשהמחקר הבא יהיה רחוק ויש מקום לבקיעה בלי גלישה.`;
+      waitFor = `Soul Mirror מכסה ${pct}% מהפער (צריך 50%).`;
+    } else if (!mirrorPick && mirrorMult < 5) waitFor = `Soul Mirror ×${fmt(mirrorMult)} (סף ×5).`;
+    else waitFor = `לולים ${cPhys.habPct.toFixed(0)}%, משלוחים ${cPhys.rawShipUtilPct.toFixed(0)}% — מחכים להאטה במחקרים.`;
   }
   return { stage, activeBoosts, combo, tokensNeeded, walletTokens: wTok, unclaimedTokens, tokenStatus, summary, detail, waitFor };
 }
