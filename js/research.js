@@ -331,16 +331,19 @@ export function planCommonResearch(researches, farm, elv, physics, events = {}, 
       if (lockedTierCap === null) lockedTierCap = openT;
       simLv[best.r.id] = best.L + 1;
       const lastNext = nextOutOfBudget[nextOutOfBudget.length - 1];
+      // Wait time is cumulative: to buy the Nth future research you must
+      // first earn and spend on all previous ones in the sequence.
+      const cumBefore = nextOutOfBudget.reduce((sum, e) => sum + e.cost, 0);
       if (lastNext && lastNext.r.id === best.r.id) {
         lastNext.to = best.L + 1;
         lastNext.count++;
         lastNext.cost += best.price;
-        const needed = Math.max(0, lastNext.cost - remCash);
+        const needed = Math.max(0, cumBefore + best.price - remCash);
         lastNext.activeWaitMins = physics.activeIncomePerSec > 0 ? needed / (physics.activeIncomePerSec * 60) : Infinity;
         lastNext.idleWaitMins = physics.idleIncomePerSec > 0 ? needed / (physics.idleIncomePerSec * 60) : Infinity;
       } else {
         if (nextOutOfBudget.length >= 5) break;
-        const needed = Math.max(0, best.price - remCash);
+        const needed = Math.max(0, cumBefore + best.price - remCash);
         const activeWaitMins = physics.activeIncomePerSec > 0 ? needed / (physics.activeIncomePerSec * 60) : Infinity;
         const idleWaitMins = physics.idleIncomePerSec > 0 ? needed / (physics.idleIncomePerSec * 60) : Infinity;
         nextOutOfBudget.push({
