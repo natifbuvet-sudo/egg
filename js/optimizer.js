@@ -462,10 +462,18 @@ function planHomePrestigeBoosts(backup, homeFarm, homePhys, prestige, art, event
 
   const readyToBoost = !homePhys.isVirt && !homePhys.isEnl && prestige.status === 'ready' && !hasAffordable && (!prestige.withinReach || !!prestige.evBigReady);
   if (!readyToBoost || !combo.length) {
+    let waitNote;
+    if (!combo.length) waitNote = 'אין כרגע בוסטים מתאימים במלאי; שמור בוסטים נדירים לאירוע Prestige כפול.';
+    else if (homePhys.isVirt || homePhys.isEnl) waitNote = 'לא מפעילים בוסטים עכשיו כי אתה ביעד מיוחד בלי Prestige; הם יהיו משתלמים רק בסוף ריצה רגילה, ממש לפני Prestige.';
+    else if (hasAffordable) waitNote = 'לא מפעילים בוסטים עכשיו כי יש מחקר זמין לקנייה; קודם קנה אותו, והבוסטים יהיו משתלמים בסוף הריצה, ממש לפני Prestige.';
+    else if (prestige.withinReach && prestige.blockingNext) waitNote = `לא מפעילים בוסטים עכשיו כי המחקר הבא (${prestige.blockingNext.name}) קרוב, בעוד כ-${Math.max(1, Math.round(prestige.blockingNext.activeWaitMins))} דקות; קנה אותו קודם. הבוסטים יהיו משתלמים כשהריצה תיתקע ותהיה מוכן ל-Prestige.`;
+    else if (prestige.status !== 'ready') waitNote = `לא מפעילים בוסטים עכשיו כי הריצה עדיין מתקדמת והרווח מהם יגדל בהמשך; כרגע צברת +${prestige.gainPct.toFixed(0)}% SE. הם יהיו משתלמים כשההתקדמות תאט ותהיה מוכן ל-Prestige.`;
+    else waitNote = 'הבוסטים יהיו משתלמים ממש לפני Prestige, כשאין עוד מחקר קרוב לקנות.';
     return {
       active: false,
       readyToBoost: false,
       combo: [],
+      waitNote,
       summary: combo.length ? `שמור בוסטים לרגע שלפני Prestige (${combo.map(x => x.name).join(' + ')})` : 'שמור בוסטים נדירים (50x/500x) לאירועי 2x Prestige',
       detail: 'הבוסטים הנדירים שמורים אוטומטית (נשמר לפחות עותק רזרבי במלאי).'
     };
