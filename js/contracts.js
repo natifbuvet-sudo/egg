@@ -715,6 +715,12 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
       waitFor = `Soul Mirror מכסה ${pct}% מהפער (צריך 50%).`;
     } else if (!mirrorPick && mirrorMult < 5) waitFor = `Soul Mirror ×${fmt(mirrorMult)} (סף ×5).`;
     else waitFor = `לולים ${cPhys.habPct.toFixed(0)}%, משלוחים ${cPhys.rawShipUtilPct.toFixed(0)}% — מחכים להאטה במחקרים.`;
+    const tach = best10xFree || best100x || best1000x;
+    if (tach) {
+      const free = Math.max(0, (cPhys.maxCap || 0) - (cPhys.estPopNow || 0));
+      const hatch = (cPhys.ihrOfflinePerMin || 0) * (tach.realPower || tach.power || 1) * (tach.durMin || 10);
+      waitFor += ` Tachyon: יבקיע ~${fmt(hatch)}/${fmt(free)} מקום פנוי.`;
+    } else waitFor += ' Tachyon: אין זמין/שמור במלאי.';
   }
   return { stage, activeBoosts, combo, tokensNeeded, walletTokens: wTok, unclaimedTokens, tokenStatus, summary, detail, waitFor };
 }
