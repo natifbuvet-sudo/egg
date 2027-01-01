@@ -622,11 +622,16 @@ export function renderTabContracts(plan) {
 
         const bp = c.boostPlan;
         const hasActualBoost = !!(bp && ((bp.combo && bp.combo.length > 0) || bp.stage === 'ACTIVE_HATCHERY_BOOST' || bp.stage === 'ACTIVE_EARNINGS_BOOST'));
+        const boostWait = (!hasActualBoost && bp)
+          ? (bp.summary
+            ? `<div class="sub" style="margin:6px 0;color:var(--mut);font-size:.77rem;">בוסטים: לא עכשיו — ${esc(bp.summary)}.${bp.detail ? ` ${esc(bp.detail)}` : ''}</div>`
+            : `<div class="sub" style="margin:6px 0;color:var(--mut);font-size:.77rem;">בוסטים: לא עכשיו — מחכים למצב שבו Soul Mirror יכסה מחקר כבד או Tachyon ימלא לולים בלי לגלוש.</div>`)
+          : '';
         const boostBlock = hasActualBoost
           ? `<div class="banner" style="margin:6px 0; padding:6px 8px;"><b>בוסטים: ${esc(bp.summary)}</b>${(bp.detail || bp.tokenStatus) ? `<small>${esc(bp.detail)}${bp.detail && bp.tokenStatus ? ' • ' : ''}${esc(bp.tokenStatus || '')}</small>` : ''}</div>`
           : (bp?.stage === 'EXPAND_HABS' && bp.summary
-            ? `<div class="banner warn" style="margin:6px 0; padding:6px 8px;"><b>${esc(bp.summary)}</b>${bp.detail ? `<small>${esc(bp.detail)}</small>` : ''}</div>`
-            : '');
+            ? `<div class="banner warn" style="margin:6px 0; padding:6px 8px;"><b>${esc(bp.summary)}</b>${bp.detail ? `<small>${esc(bp.detail)}</small>` : ''}</div>` + boostWait
+            : boostWait);
 
         const as = c.artSet;
         const eqChips = renderArtChips(as?.equipped, 'לא מורכב כלום');
