@@ -174,10 +174,12 @@ function renderResearchRows(items, emptyMsg = 'אין כרגע מחקרים זמ
     return Number(b.firstScore || 0) - Number(a.firstScore || 0);
   });
 
-  // Keep planner order: it already picks highest ROI each step while
-  // respecting level/tier prerequisites. Re-sorting here by wait time
-  // could show a later level segment before its prerequisite segment.
-  const nxtSorted = [...(nextItems || [])].slice(0, 3);
+  const nxtSorted = [...(nextItems || [])].sort((a, b) => {
+    const sa = Number(a.score ?? a.firstScore ?? -1), sb = Number(b.score ?? b.firstScore ?? -1);
+    if (sa >= 0 && sb >= 0 && sa !== sb) return sb - sa;
+    const wa = Number(a.activeWaitMins || 99999), wb = Number(b.activeWaitMins || 99999);
+    return wa - wb;
+  }).slice(0, 3);
 
   let checkedSpent = 0;
   let checkedBuy = 0;
