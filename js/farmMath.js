@@ -741,7 +741,7 @@ export function calcFarmPhysics(backup, farm, farmIdx, researches, collegg, even
     const bid = String(ab?.boostId || ab?.id || '');
     if ((Number(ab?.timeRemaining || 0) - backupAgeSec) <= 0) continue;
     if (bid.startsWith('jimbos')) {
-      activeEarnBoostMult *= bid.includes('orange') ? 50 : (bid.includes('purple') || bid.includes('big') ? 10 : 3);
+      activeEarnBoostMult *= bid.includes('orange') ? 50 : bid.includes('purple') ? 10 : 3;
     } else if (bid.startsWith('soul_mirror') && Number(opts.activeMirrorMult) > 1) {
       activeEarnBoostMult *= Number(opts.activeMirrorMult);
     }
