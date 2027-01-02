@@ -713,7 +713,7 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
       head = 'אל תפעיל בוסט עדיין — שדרג משלוחים קודם';
       body = `המשלוחים ב-${cPhys.rawShipUtilPct.toFixed(0)}% תפוסה.`;
     } else if (cPhys.habPct < 10 && cPhys.estPopNow < popTarget) {
-      head = 'חכה שהאוכלוסייה תגדל לפני Soul Mirror';
+      head = mirrorPick ? 'חכה שהאוכלוסייה תגדל לפני Soul Mirror' : 'האוכלוסייה עדיין קטנה מדי לבוסט הכנסות';
       body = `כרגע ${fmt(cPhys.estPopNow)} מתוך יעד של ${fmt(popTarget)}.`;
     } else if ((cResPlan?.affordableList?.length || 0) > 0) {
       head = `קנה קודם ${cResPlan.affordableList.length} מחקרים זמינים`;
@@ -733,31 +733,8 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
       head = 'שמור בוסטים בינתיים — החווה מתקדמת טוב';
       body = `לולים ${cPhys.habPct.toFixed(0)}%, משלוחים ${cPhys.rawShipUtilPct.toFixed(0)}%.`;
     }
-    const tach = best1000x || best100x || best10xFree;
-    let tachText = '', tachWarn = false, tachPrefix = 'info';
-    if (tach) {
-      const free = Math.max(0, (cPhys.maxCap || 0) - (cPhys.estPopNow || 0));
-      const tachDur = tach.durMin || 10;
-      const tachPow = tach.realPower || tach.power || 1;
-      const beacon = (!pointsOnly && tach !== best10xFree) ? (bestBeacon10x || bestBeacon2x) : null;
-      const overlap = beacon ? Math.min(tachDur, beacon.durMin || 10) : 0;
-      const hatch = (cPhys.ihrOfflinePerMin || 0) * tachPow * ((tachDur - overlap) + overlap * (beacon?.power || 1));
-      const shortName = tach.name.replace('Tachyon Prism (', 'Tachyon ').replace(')', '');
-      const beaconShort = beacon ? ` + ${beacon.name.replace('Boost Beacon (', 'Beacon ').replace(')', '')}` : '';
-      const label = `${shortName}${beaconShort}`;
-      if (hatch > free) {
-        tachWarn = true;
-        tachPrefix = 'warn';
-        tachText = `${label} יפיק כ-${fmt(hatch)}, אבל יש מקום רק ל-${fmt(free)} בלולים.`;
-      } else {
-        tachPrefix = 'ok';
-        tachText = `${label} יוסיף כ-${fmt(hatch)} תרנגולות (נשאר מקום בלולים).`;
-      }
-    } else {
-      tachText = 'אין כרגע Tachyon פנוי במלאי לחוזה הזה.';
-    }
-    waitForInfo = { head, body, tachText, tachWarn, tachPrefix };
-    waitFor = `${head}. ${body} ${tachText}`;
+    waitForInfo = { head, body, tachText: '', tachWarn: false, tachPrefix: 'none' };
+    waitFor = `${head}. ${body}`;
   }
   return { stage, activeBoosts, combo, tokensNeeded, walletTokens: wTok, unclaimedTokens, tokenStatus, summary, detail, waitFor, waitForInfo };
 }
