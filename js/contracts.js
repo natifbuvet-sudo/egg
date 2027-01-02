@@ -28,8 +28,8 @@ export function getBoostInfo(id) {
   const s = String(id || '');
   const isOr = s.includes('orange'), isPu = s.includes('purple'), isBig = s.includes('big');
   if (s.startsWith('jimbos')) {
-    const p = isOr ? 50 : (isPu || isBig ? 10 : 3);
-    const durTag = isPu && isBig ? ' ארוך' : '';
+    const p = isOr ? 50 : (isPu ? 10 : 3);
+    const durTag = isBig && !isOr ? ' ארוך' : '';
     return { id: s, name: `Bird Feed (${p}x${durTag})`, cat: 'feed', power: p };
   }
   if (s.startsWith('tachyon')) {
@@ -50,7 +50,7 @@ export function getBoostInfo(id) {
   if (s.startsWith('soul_mirror')) {
     const durLabel = isOr ? '1 יום' : isPu ? '1 ש׳' : '10 דק׳';
     const durMin = isOr ? 1440 : isPu ? 60 : 10;
-    return { id: s, name: `Soul Mirror (${durLabel})`, cat: 'mirror', power: durMin };
+    return { id: s, name: `Soul Mirror (${durLabel})`, cat: 'mirror', power: durMin, durMin };
   }
   return { id: s, name: s, cat: 'other', power: 1 };
 }
@@ -456,7 +456,7 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
 
     if (popTooLowForMirror && best10xFree && mirrorPick) {
       const tachDur = best10xFree.durMin || 10;
-      const mirrorDur = mirrorPick.power || 10;
+      const mirrorDur = mirrorPick.durMin || mirrorPick.power || 10;
       if (tachDur > mirrorDur) {
         // Only pair them when Tachyon outlasts Soul Mirror so remaining time runs offline with Calm
         stage = 'RESEARCH';
@@ -484,7 +484,7 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
       const nextRes = cResPlan?.nextList?.[0] || null;
       const nextCostGap = nextRes ? Math.max(0, Number(nextRes.cost || 0) - Number(cPhys.cash || 0)) : 0;
       const waitShortForBoost = isFinite(nextActiveWaitMins) && nextActiveWaitMins <= 10;
-      const mirrorDurSec = (mirrorPick?.power || 10) * 60;
+      const mirrorDurSec = (mirrorPick?.durMin || mirrorPick?.power || 10) * 60;
       const estMirrorCash = reliableIncNow * mirrorMult * mirrorDurSec;
       const feedPower = feedPick ? (feedPick.power || 1) : 0;
       const feedBeatsWeakMirror = !!(mirrorPick && feedPick && mirrorMult <= 15 && feedPower >= mirrorMult * 0.65 && (feedPick.count || 0) > 1);
@@ -710,16 +710,21 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
     else if ((cResPlan?.affordableList?.length || 0) > 0) waitFor = `${cResPlan.affordableList.length} מחקרים זמינים — קנה קודם.`;
     else if (isFinite(waitM) && waitM <= 10) waitFor = `מחקר הבא בעוד ${Math.max(1, Math.round(waitM))} דק׳ (סף בוסט: מעל 10).`;
     else if (mirrorPick && gap > 0) {
-      const est = Math.max(0, cPhys.eggActivePerSec || 0) * mirrorMult * (mirrorPick.power || 10) * 60;
+      const est = Math.max(0, cPhys.eggActivePerSec || 0) * mirrorMult * (mirrorPick.durMin || mirrorPick.power || 10) * 60;
       const pct = gap > 0 ? Math.round(est / gap * 100) : 0;
       waitFor = `Soul Mirror מכסה ${pct}% מהפער (צריך 50%).`;
     } else if (!mirrorPick && mirrorMult < 5) waitFor = `Soul Mirror ×${fmt(mirrorMult)} (סף ×5).`;
     else waitFor = `לולים ${cPhys.habPct.toFixed(0)}%, משלוחים ${cPhys.rawShipUtilPct.toFixed(0)}% — מחכים להאטה במחקרים.`;
-    const tach = best10xFree || best100x || best1000x;
+    const tach = best1000x || best100x || best10xFree;
     if (tach) {
       const free = Math.max(0, (cPhys.maxCap || 0) - (cPhys.estPopNow || 0));
-      const hatch = (cPhys.ihrOfflinePerMin || 0) * (tach.realPower || tach.power || 1) * (tach.durMin || 10);
-      waitFor += ` Tachyon: יבקיע ~${fmt(hatch)}/${fmt(free)} מקום פנוי.`;
+      const tachDur = tach.durMin || 10;
+      const tachPow = tach.realPower || tach.power || 1;
+      const beacon = (!pointsOnly && tach !== best10xFree) ? (bestBeacon10x || bestBeacon2x) : null;
+      const overlap = beacon ? Math.min(tachDur, beacon.durMin || 10) : 0;
+      const hatch = (cPhys.ihrOfflinePerMin || 0) * tachPow * ((tachDur - overlap) + overlap * (beacon?.power || 1));
+      const label = beacon ? `${tach.name} + ${beacon.name}` : tach.name;
+      waitFor += ` ${label}: יבקיע ~${fmt(hatch)}/${fmt(free)} מקום פנוי.`;
     } else waitFor += ' Tachyon: אין זמין/שמור במלאי.';
   }
   return { stage, activeBoosts, combo, tokensNeeded, walletTokens: wTok, unclaimedTokens, tokenStatus, summary, detail, waitFor };
