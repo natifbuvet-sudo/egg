@@ -29,8 +29,9 @@ export function getBoostInfo(id) {
   const isOr = s.includes('orange'), isPu = s.includes('purple'), isBig = s.includes('big');
   if (s.startsWith('jimbos')) {
     const p = isOr ? 50 : (isPu ? 10 : 3);
-    const durTag = isBig && !isOr ? ' ארוך' : '';
-    return { id: s, name: `Bird Feed (${p}x${durTag})`, cat: 'feed', power: p };
+    const durMin = isOr ? (isBig ? 120 : 10) : isPu ? (isBig ? 180 : 15) : (isBig ? 240 : 20);
+    const durTag = isBig ? ' ארוך' : '';
+    return { id: s, name: `Bird Feed (${p}x${durTag})`, cat: 'feed', power: p, durMin };
   }
   if (s.startsWith('tachyon')) {
     const realP = isOr ? 1000 : isPu ? 100 : 10;
@@ -422,7 +423,7 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
       : 'הרץ תרנגולות ידנית עכשיו וקנה מחקרים עם Puzzle Cube (אל תצא לפני סיום הבוסט).';
   } else if (hasActiveHatchery) {
     stage = 'ACTIVE_HATCHERY_BOOST';
-    const actTachMult = activeBoosts.filter(x => x.cat === 'tachyon').reduce((s, x) => s + x.power, 0) || 1;
+    const actTachMult = activeBoosts.filter(x => x.cat === 'tachyon').reduce((s, x) => s + (x.realPower || x.power || 1), 0) || 1;
     const actBeacMult = activeBoosts.filter(x => x.cat === 'beacon').reduce((m, x) => m * x.power, 1);
     const maxActMin = Math.max(...activeBoosts.filter(x => x.cat === 'tachyon' || x.cat === 'beacon').map(x => x.timeRemaining / 60));
     const freeCapAct = (cPhys && cPhys.maxCap > 0) ? Math.max(0, cPhys.maxCap - (cPhys.estPopNow || 0)) : 0;
@@ -444,7 +445,7 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
     const canSpend1000xEarly = !!(best1000x && (isPrioContract ? best1000x.count > 1 : best1000x.count > 2));
     const canSpend100xEarly = !!(best100x && best100x.count > 1);
     const popCapTarget = Math.max(1e6, Math.min(2.5e7, (cPhys.maxCap || 0) * 0.10));
-    const popTooLowForMirror = !!(cPhys.habPct < 10 && cPhys.estPopNow < 2.5e7);
+    const popTooLowForMirror = !!(cPhys.habPct < 10 && cPhys.estPopNow < popCapTarget);
     const needsResearchCash = !!(cResPlan?.nextList?.length > 0 && !(cResPlan?.affordableList?.length > 0));
     const hasAffordableRes = (cResPlan?.affordableList?.length || 0) > 0;
     const nextActiveWaitMins = getMinNextResearchWait(cResPlan);
@@ -495,7 +496,7 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
         nextCostGap > 0 &&
         estMirrorCash >= nextCostGap * 0.5
       );
-      const feedDurSec = (feedPower >= 50 ? 10 : feedPower >= 10 ? 15 : 20) * 60;
+      const feedDurSec = (feedPick?.durMin || (feedPower >= 50 ? 10 : feedPower >= 10 ? 15 : 20)) * 60;
       const estFeedCash = reliableIncNow * feedPower * feedDurSec;
       const feedWorthROI = !!(
         feedPick &&
@@ -521,35 +522,56 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
         summary = `המתן ~${Math.max(1, Math.round(nextActiveWaitMins))} דק׳ למחקר הבא (חבל לבזבז בוסט)`;
         detail = `ההמתנה קצרה (≤10 דק׳) — עדיף להישאר פעיל ולשמור ${mirrorPick ? mirrorPick.name : feedPick.name} למחקרים כבדים יותר.`;
       } else {
-        stage = 'WAIT_POP';
-        const bName = mirrorPick ? mirrorPick.name : feedPick.name;
-        summary = `המתן לגדילת לולים לפני ${bName} (הבוסט לא מכסה את המחקר הבא)`;
-        detail = `גם עם ${bName}${mirrorPick ? ` (×${fmt(mirrorMult)})` : ''} הפער למחקר הבא גדול מדי — עדיף לצאת לאופליין עם Chalice/Lunar (Calm ×${(1 + 0.1 * calmLv).toFixed(1)}) ולחזור כשהאוכלוסייה גדולה יותר.`;
+        const popTach = !shipSatNow ? (best10xFree || (canSpend100xEarly ? best100x : (canSpend1000xEarly ? best1000x : null))) : null;
+        if (popTach && ihrOffNow > 0) {
+          const tPow = popTach.realPower || popTach.power || 1;
+          const tDur = popTach.durMin || 10;
+          const estH = ihrOffNow * tPow * tDur;
+          const fitsT = !isFinite(freeCapNow) || estH <= freeCapNow * 1.25;
+          if (fitsT) {
+            stage = 'WAIT_POP';
+            combo.push({ ...popTach, useQty: 1, tokens: tPow >= 100 ? getBoostTokenCost(popTach.id) : 0 });
+            const bName = mirrorPick ? mirrorPick.name : feedPick.name;
+            summary = `הגדל אוכלוסייה עם ${popTach.name} (לפני ${bName})`;
+            detail = `${resFirst}${bName} לא מכסה עדיין את המחקר הבא — עדיף להריץ ${popTach.name} (~${fmt(estH)} תרנגולות) ו${calmNote}.`;
+          } else {
+            stage = 'WAIT_POP';
+            const bName = mirrorPick ? mirrorPick.name : feedPick.name;
+            summary = `המתן לגדילת לולים לפני ${bName} (הבוסט לא מכסה את המחקר הבא)`;
+            detail = `גם עם ${bName}${mirrorPick ? ` (×${fmt(mirrorMult)})` : ''} הפער למחקר הבא גדול מדי — עדיף לצאת לאופליין עם Chalice/Lunar (Calm ×${(1 + 0.1 * calmLv).toFixed(1)}) ולחזור כשהאוכלוסייה גדולה יותר.`;
+          }
+        } else {
+          stage = 'WAIT_POP';
+          const bName = mirrorPick ? mirrorPick.name : feedPick.name;
+          summary = `המתן לגדילת לולים לפני ${bName} (הבוסט לא מכסה את המחקר הבא)`;
+          detail = `גם עם ${bName}${mirrorPick ? ` (×${fmt(mirrorMult)})` : ''} הפער למחקר הבא גדול מדי — עדיף לצאת לאופליין עם Chalice/Lunar (Calm ×${(1 + 0.1 * calmLv).toFixed(1)}) ולחזור כשהאוכלוסייה גדולה יותר.`;
+        }
       }
-    } else if (popTooLowForMirror && !best10xFree && canSpend100xEarly && !fastActiveProgress) {
-      // Low pop, no free 10x, spare 100x -> boost population BEFORE another Soul Mirror
+    } else if (popTooLowForMirror && !best10xFree && (canSpend100xEarly || canSpend1000xEarly) && !fastActiveProgress) {
+      // Low pop, no free 10x, spare 100x/1000x -> boost population BEFORE another Soul Mirror
+      const earlyTach = canSpend100xEarly ? best100x : best1000x;
       stage = 'WAIT_POP';
-      const estHatchEarly = ihrOffNow * (best100x.realPower || best100x.power || 100) * (best100x.durMin || 20);
+      const estHatchEarly = ihrOffNow * (earlyTach.realPower || earlyTach.power || 100) * (earlyTach.durMin || 20);
       const fitsEarly = !isFinite(freeCapNow) || ihrOffNow <= 0 || estHatchEarly <= freeCapNow * 1.25;
       if (shipSatNow) {
         const vAdv = describeVehUpgrade(cFarm, cPhys, backup, elv);
-        summary = vAdv ? `${vAdv} ואז הפעל ${best100x.name}` : `שדרג משלוחים לפני ${best100x.name}`;
-        detail = `${resFirst}המשלוחים ב-${cPhys.rawShipUtilPct.toFixed(0)}% — הרחב קודם ואז הפעל ${best100x.name} וצא (${calmNote}).`;
+        summary = vAdv ? `${vAdv} ואז הפעל ${earlyTach.name}` : `שדרג משלוחים לפני ${earlyTach.name}`;
+        detail = `${resFirst}המשלוחים ב-${cPhys.rawShipUtilPct.toFixed(0)}% — הרחב קודם ואז הפעל ${earlyTach.name} וצא (${calmNote}).`;
       } else if (!fitsEarly) {
         const hAdv = describeHabUpgrade(cFarm, cPhys, Math.max(5e7, estHatchEarly - freeCapNow), elv);
         if (hAdv) {
-          summary = `${hAdv} ואז הפעל ${best100x.name}`;
-          detail = `${resFirst}${best100x.name} יבקיע ~${fmt(estHatchEarly)} ויש ${fmt(freeCapNow)} פנויים — הרחב קודם כדי למנוע גלישה.`;
+          summary = `${hAdv} ואז הפעל ${earlyTach.name}`;
+          detail = `${resFirst}${earlyTach.name} יבקיע ~${fmt(estHatchEarly)} ויש ${fmt(freeCapNow)} פנויים — הרחב קודם כדי למנוע גלישה.`;
         } else {
-          const realPowEarly = best100x.realPower || best100x.power || 100;
+          const realPowEarly = earlyTach.realPower || earlyTach.power || 100;
           const minsToFill = (ihrOffNow > 0 && isFinite(freeCapNow)) ? Math.max(1, Math.round(freeCapNow / (ihrOffNow * realPowEarly))) : 0;
-          combo.push({ ...best100x, useQty: 1, tokens: getBoostTokenCost(best100x.id) });
-          summary = `מילוי לולים מוקדם: ${best100x.name}`;
-          detail = `${resFirst}${minsToFill > 0 ? `הלולים יתמלאו לגמרי תוך כ-${minsToFill} דק׳ (מתוך ${best100x.durMin || 20} דק׳) — ` : ''}${calmNote}.`;
+          combo.push({ ...earlyTach, useQty: 1, tokens: getBoostTokenCost(earlyTach.id) });
+          summary = `מילוי לולים מוקדם: ${earlyTach.name}`;
+          detail = `${resFirst}${minsToFill > 0 ? `הלולים יתמלאו לגמרי תוך כ-${minsToFill} דק׳ (מתוך ${earlyTach.durMin || 20} דק׳) — ` : ''}${calmNote}.`;
         }
       } else {
-        combo.push({ ...best100x, useQty: 1, tokens: getBoostTokenCost(best100x.id) });
-        summary = `מילוי לולים מוקדם: ${best100x.name}`;
+        combo.push({ ...earlyTach, useQty: 1, tokens: getBoostTokenCost(earlyTach.id) });
+        summary = `מילוי לולים מוקדם: ${earlyTach.name}`;
         detail = `${resFirst}עדיף להקפיץ אוכלוסייה (~${fmt(estHatchEarly)} תרנגולות) לפני Soul Mirror נוסף — ${calmNote}.`;
       }
     } else if (popTooLowForMirror && !best10xFree && (mirrorPick || feedPick) && fastActiveProgress) {
