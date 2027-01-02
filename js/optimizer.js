@@ -223,13 +223,13 @@ function analyzePrestige(backup, homeFarm, homePhys, homeResPlan, eggProg, ships
 
   const unclaimedBaseSE = (homePhys.isEnl || homePhys.isVirt) ? 0 : Math.floor(rawUnclaimedBase);
   const seSource = rawUnclaimedBase > 0 ? 'backup' : 'estimate';
-  // Phoenix Feather multiplies SE collected at Prestige; use the best feather
-  // that would be equipped for the prestige set, else the equipped one.
+  // V2.128.1: backup.game.unclaimedSoulEggsD already includes the equipped
+  // Phoenix Feather during accumulation — never multiply unclaimedSE by it again.
   const featherItem = (art?.setActivePrestige || []).find(x => x.rawName === 'PHOENIX_FEATHER');
   const featherMult = Math.max(1, Number(featherItem?.featherMult || homePhys?.featherMult || 1));
   const unclaimedSE = (homePhys.isEnl || homePhys.isVirt)
     ? 0
-    : Math.floor((rawUnclaimedBase > 0 ? rawUnclaimedBase * pMultEv : estSE) * featherMult);
+    : (rawUnclaimedBase > 0 ? Math.floor(rawUnclaimedBase * pMultEv) : estSE);
   const totalAfter = curSE + unclaimedSE;
   const isFirstPrestige = curSE <= 0 && unclaimedSE > 0;
   const gainPct = curSE > 0 ? (unclaimedSE / curSE) * 100 : (unclaimedSE > 0 ? 100 : 0);
