@@ -699,23 +699,42 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
     if (!detail.includes(note)) detail = detail ? `${detail} | ${note}` : note;
   }
   let waitFor = '';
+  let waitForInfo = null;
   if (!combo.length && cPhys) {
     const popTarget = Math.max(1e6, Math.min(2.5e7, (cPhys.maxCap || 0) * 0.10));
     const nextRes = cResPlan?.nextList?.[0] || null;
     const gap = nextRes ? Math.max(0, Number(nextRes.cost || 0) - Number(cPhys.cash || 0)) : 0;
     const waitM = getMinNextResearchWait(cResPlan);
-    if (cPhys.habPct >= 80) waitFor = `לולים ${cPhys.habPct.toFixed(0)}% — הרחב לפני Tachyon.`;
-    else if (cPhys.shipBottleneck || cPhys.rawShipUtilPct >= 90) waitFor = `משלוחים ${cPhys.rawShipUtilPct.toFixed(0)}% (סף 90%) — שדרג לפני Tachyon.`;
-    else if (cPhys.habPct < 10 && cPhys.estPopNow < popTarget) waitFor = `אוכלוסייה ${fmt(cPhys.estPopNow)}/${fmt(popTarget)} לפני Soul Mirror.`;
-    else if ((cResPlan?.affordableList?.length || 0) > 0) waitFor = `${cResPlan.affordableList.length} מחקרים זמינים — קנה קודם.`;
-    else if (isFinite(waitM) && waitM <= 10) waitFor = `מחקר הבא בעוד ${Math.max(1, Math.round(waitM))} דק׳ (סף בוסט: מעל 10).`;
-    else if (mirrorPick && gap > 0) {
+    let head = '', body = '';
+    if (cPhys.habPct >= 80) {
+      head = 'אל תפעיל בוסט עדיין — הרחב לולים קודם';
+      body = `הלולים מלאים ב-${cPhys.habPct.toFixed(0)}%.`;
+    } else if (cPhys.shipBottleneck || cPhys.rawShipUtilPct >= 90) {
+      head = 'אל תפעיל בוסט עדיין — שדרג משלוחים קודם';
+      body = `המשלוחים ב-${cPhys.rawShipUtilPct.toFixed(0)}% תפוסה.`;
+    } else if (cPhys.habPct < 10 && cPhys.estPopNow < popTarget) {
+      head = 'חכה שהאוכלוסייה תגדל לפני Soul Mirror';
+      body = `כרגע ${fmt(cPhys.estPopNow)} מתוך יעד של ${fmt(popTarget)}.`;
+    } else if ((cResPlan?.affordableList?.length || 0) > 0) {
+      head = `קנה קודם ${cResPlan.affordableList.length} מחקרים זמינים`;
+      body = 'מומלץ לקנות לפני שמפעילים בוסט.';
+    } else if (isFinite(waitM) && waitM <= 10) {
+      head = `אין צורך בבוסט — המחקר הבא בעוד ${Math.max(1, Math.round(waitM))} דק׳`;
+      body = 'חכה לקניית המחקר לפני שאתה משקיע בוסט.';
+    } else if (mirrorPick && gap > 0) {
       const est = Math.max(0, cPhys.eggActivePerSec || 0) * mirrorMult * (mirrorPick.durMin || mirrorPick.power || 10) * 60;
       const pct = gap > 0 ? Math.round(est / gap * 100) : 0;
-      waitFor = `Soul Mirror מכסה ${pct}% מהפער (צריך 50%).`;
-    } else if (!mirrorPick && mirrorMult < 5) waitFor = `Soul Mirror ×${fmt(mirrorMult)} (סף ×5).`;
-    else waitFor = `לולים ${cPhys.habPct.toFixed(0)}%, משלוחים ${cPhys.rawShipUtilPct.toFixed(0)}% — מחכים להאטה במחקרים.`;
+      head = 'מומלץ להמתין עם Soul Mirror';
+      body = `כרגע הוא יכסה רק כ-${pct}% מעלות המחקר הבא.`;
+    } else if (!mirrorPick && mirrorMult < 5) {
+      head = 'אין טעם ב-Soul Mirror בקבוצה הזו';
+      body = `הוא ייתן רק ×${fmt(mirrorMult)} — חלש מדי.`;
+    } else {
+      head = 'שמור בוסטים בינתיים — החווה מתקדמת טוב';
+      body = `לולים ${cPhys.habPct.toFixed(0)}%, משלוחים ${cPhys.rawShipUtilPct.toFixed(0)}%.`;
+    }
     const tach = best1000x || best100x || best10xFree;
+    let tachText = '', tachWarn = false, tachPrefix = 'info';
     if (tach) {
       const free = Math.max(0, (cPhys.maxCap || 0) - (cPhys.estPopNow || 0));
       const tachDur = tach.durMin || 10;
@@ -723,11 +742,24 @@ function planContractBoosts(backup, c, cFarm, cPhys, cResPlan, art, elv, pointsO
       const beacon = (!pointsOnly && tach !== best10xFree) ? (bestBeacon10x || bestBeacon2x) : null;
       const overlap = beacon ? Math.min(tachDur, beacon.durMin || 10) : 0;
       const hatch = (cPhys.ihrOfflinePerMin || 0) * tachPow * ((tachDur - overlap) + overlap * (beacon?.power || 1));
-      const label = beacon ? `${tach.name} + ${beacon.name}` : tach.name;
-      waitFor += ` ${label}: יבקיע ~${fmt(hatch)}/${fmt(free)} מקום פנוי.`;
-    } else waitFor += ' Tachyon: אין זמין/שמור במלאי.';
+      const shortName = tach.name.replace('Tachyon Prism (', 'Tachyon ').replace(')', '');
+      const beaconShort = beacon ? ` + ${beacon.name.replace('Boost Beacon (', 'Beacon ').replace(')', '')}` : '';
+      const label = `${shortName}${beaconShort}`;
+      if (hatch > free) {
+        tachWarn = true;
+        tachPrefix = 'warn';
+        tachText = `${label} יפיק כ-${fmt(hatch)}, אבל יש מקום רק ל-${fmt(free)} בלולים.`;
+      } else {
+        tachPrefix = 'ok';
+        tachText = `${label} יוסיף כ-${fmt(hatch)} תרנגולות (נשאר מקום בלולים).`;
+      }
+    } else {
+      tachText = 'אין כרגע Tachyon פנוי במלאי לחוזה הזה.';
+    }
+    waitForInfo = { head, body, tachText, tachWarn, tachPrefix };
+    waitFor = `${head}. ${body} ${tachText}`;
   }
-  return { stage, activeBoosts, combo, tokensNeeded, walletTokens: wTok, unclaimedTokens, tokenStatus, summary, detail, waitFor };
+  return { stage, activeBoosts, combo, tokensNeeded, walletTokens: wTok, unclaimedTokens, tokenStatus, summary, detail, waitFor, waitForInfo };
 }
 
 export function analyzeContracts(state, art, collegg, homePhys, contractOffline = {}, manualCustomEggs = {}) {

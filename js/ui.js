@@ -622,8 +622,15 @@ export function renderTabContracts(plan) {
 
         const bp = c.boostPlan;
         const hasActualBoost = !!(bp && ((bp.combo && bp.combo.length > 0) || bp.stage === 'ACTIVE_HATCHERY_BOOST' || bp.stage === 'ACTIVE_EARNINGS_BOOST'));
-        const boostWait = (!hasActualBoost && bp?.waitFor)
-          ? `<div class="sub" style="margin:6px 0;color:var(--mut);font-size:.77rem;">בוסטים: ${esc(bp.waitFor)}</div>` : '';
+        const wi = bp?.waitForInfo;
+        const boostWait = (!hasActualBoost && wi)
+          ? `<div style="margin:6px 0;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(165,180,252,.14);font-size:.78rem;line-height:1.45;">
+              <div style="font-weight:700;color:var(--txt);margin-bottom:2px;">${esc(wi.head)}</div>
+              <div style="color:var(--mut);">${esc(wi.body)}</div>
+              <div style="color:var(--mut);margin-top:3px;">${wi.tachPrefix === 'warn' ? '<span style="color:var(--warn);font-weight:600;">שים לב:</span> ' : (wi.tachPrefix === 'ok' ? '<span style="color:var(--ok);font-weight:600;">במלאי:</span> ' : '')}${esc(wi.tachText)}</div>
+            </div>`
+          : ((!hasActualBoost && bp?.waitFor)
+            ? `<div class="sub" style="margin:6px 0;color:var(--mut);font-size:.77rem;">בוסטים: ${esc(bp.waitFor)}</div>` : '');
         const boostBlock = hasActualBoost
           ? `<div class="banner" style="margin:6px 0; padding:6px 8px;"><b>בוסטים: ${esc(bp.summary)}</b>${(bp.detail || bp.tokenStatus) ? `<small>${esc(bp.detail)}${bp.detail && bp.tokenStatus ? ' • ' : ''}${esc(bp.tokenStatus || '')}</small>` : ''}</div>`
           : (bp?.stage === 'EXPAND_HABS' && bp.summary
